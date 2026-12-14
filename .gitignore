@@ -4,3 +4,10 @@
 plugins/**/skills/*.zip
 
 node_modules/
+
+# Local eval runs: fetched reviewer agents and results.
+plugins/*/.eval-cache/
+.eval-results/
+
+# Local secrets for scripts (e.g. TYPESAFE_API_KEY for the review evals).
+.env
