@@ -1,0 +1,208 @@
+# 20. Review pipeline: fixed checks first, models for judgement
+
+[← Index](00-index.md)
+
+---
+
+**Status:** Plan, agreed scope, not started. **Date:** 14-12-2026
+
+This is the one plan for review and for how loop output reads. Change it
+by editing this file, not in chat or in an issue. Work one phase at a
+time; a phase ends with a measurement, and the next phase starts only
+when its entry condition holds.
+
+## Why
+
+The October loop run (21–25-10-2026) gave 217 review findings over 23
+PRs: 81 logic bugs, 45 stale or wrong prose, 26 missing or hollow tests,
+24 ambiguous skill text, 15 error handling, 14 security, 6 naming. A
+single Opus review (`review-loop`) judged all of it, and rounds didn't
+converge: each round found something new to polish. Pre-PR checks and a
+severity rule (2.3.17–2.3.21) took reviews per PR from 3.7 to about 2.2.
+
+Much of what the reviewer found, a tool could have found the same way
+every time: leftover names, unpinned or injectable workflows, shell
+errors, untested lines, prose rules. The model should spend its effort
+only where judgement is needed.
+
+## The shape we're building
+
+```mermaid
+flowchart LR
+    pr[PR head pushed] --> fixed[1 · Fixed checks<br/>CI, same answer every time]
+    fixed -- fail --> rework[rework-loop<br/>existing CI-fail path]
+    fixed -- pass --> jev[2 · Jev triage<br/>typed questions per hunk]
+    jev --> claude[3 · Claude review<br/>escalated hunks + does it do the issue]
+    claude --> check[one review check<br/>pass / fail]
+    check --> worker[Worker reads the check<br/>applies labels]
+```
+
+Rules that hold in every phase:
+
+- **Fixed checks decide first.** A model can soften a verdict, never add
+  a blocking one on its own, and never decide security alone (as in
+  [multi-code-review](https://github.com/phassle/multi-code-review)).
+- **The Worker reads one check.** What produces it stays swappable: our
+  pipeline, multi-code-review, or Claude Code Review and Approvals. This
+  keeps the orchestrator vendor-neutral.
+- **Settled points stay settled.** A decisions file in the repo records
+  "intended" and "won't fix", and every stage reads it.
+- **Skills never write labels** (unchanged).
+- **Test locally before the real world.** A change to the review is tried
+  on the eval suite (Phase 1) first, not on live loop PRs. The cases are
+  real review rounds, so they reflect real use; they run in minutes; and
+  `--model` reruns them on another model. The same suite guards
+  simplifying: a skill can be cut down or de-duplicated as long as its
+  score holds. Review is the trial; other skills follow only if it works.
+
+## Phases
+
+### Phase 0: clear the decks
+
+- Release 2.3.22 (ships #450 and #451).
+- Restart #452 (`ai-stuck`) or close it; decide #453.
+- Replace #359 and #360 with one PR against current `dev`: the
+  `plain-writing` skill with the `pr-body.md` template only (status
+  comments now come from `post-outcome.sh` and the Worker, so
+  `loop-comment.md` goes), the `issue-plan.md` template wired into
+  today's `issue-discuss-loop`, and `good-issues.md`'s writing section
+  reduced to a pointer to `plain-writing`.
+
+**Exit:** `dev` equals the latest release; no stale open PRs.
+
+### Phase 1: measure once, reuse every phase
+
+- A script in `scripts/review-metrics/` that reports, for a date range:
+  reviews per PR, first-review pass rate, findings per category.
+- A **corpus**: the October PRs with every finding tagged by category and
+  by file and line. Every later phase is backtested against it.
+- The corpus as a **`claude plugin eval` suite** for `mcp-review`, under
+  `plugins/mcp-issue-loop/evals/`:
+  - one case per review round: a scaffold script checks the repo out at
+    the reviewed head and writes the diff to `change.diff` (git doesn't
+    run inside the eval sandbox);
+  - graders: an `llm` grader per finding that was later fixed (must
+    report), one per known false positive (must not), and `tool_used`
+    on `Agent` (the fan-out ran);
+  - eval runs load only the plugin under test, not `~/.claude`, so the
+    suite ships the `pr-review-toolkit` agents and `security-reviewer`
+    with it;
+  - 3 runs per case, so run-to-run agreement comes with the score;
+  - planted bugs in a few clean merged PRs, for what October can't show:
+    bugs the review missed.
+
+  **Built 14-12-2026** (`plugins/mcp-issue-loop/evals/review/`, see its
+  README): 8 cases from October's first rounds, 17 known findings and 8
+  known notes. Two kinds of case: e2e (the whole review, about $1.50 a run)
+  and replay (step 4 only, on recorded reviewer reports, about $0.35 a run).
+  Jev (TypeSafe) checks the answer key's labels (`classify.mjs`, 23 of 24
+  agree) and counts minor items a run kept (`noise.mjs`). The judge is
+  Sonnet: Haiku misgraded clear matches. Runs use the Claude login's usage,
+  so large sets go where that's free. Still to do: the metrics script, more
+  cases, planted bugs.
+
+**Exit:** one command reproduces the October baseline, and the eval suite
+scores today's `mcp-review` on the corpus.
+
+### Phase 2: fixed checks, report-only; review rounds converge
+
+- Add to CI, report-only (annotations, no failing status): actionlint,
+  zizmor, gitleaks, shellcheck, osv-scanner, and Vale with the
+  `plain-writing` rules on `plugins/**/*.md` and PR bodies.
+- `review-loop`: from round 2, it only checks that earlier findings were
+  fixed; no new findings below the bar. Add the decisions file and have
+  `review-loop` read it.
+- `mcp-review`'s step 4 verifies instead of filtering on confidence. It
+  fans out one run per lens (`pr-review-toolkit` agents plus
+  `security-reviewer`), and step 4 used to drop findings it judged weak.
+  The suite showed that's where recall was lost: reviewers found the issue,
+  step 4 dropped it. **Done 14-12-2026** (`feat/review-eval-suite`):
+  - minor items (stale comments, docs, wording) are below the bar however
+    many agents raise them;
+  - a non-minor finding two or more agents raise is kept;
+  - a non-minor finding one agent raises is checked against the code and
+    kept unless the code shows it's wrong or not introduced by the change.
+
+  Replays: real findings kept 56% → 67%, noise tests passed 75% → 81%.
+  Full run (8 cases × 3): 79% of known findings kept, and Jev classes none
+  of the ~105 kept findings as minor. Next candidates, each tried on the
+  suite first: Jev deciding "minor or not" inside step 4, and extra
+  `code-reviewer` runs for agreement.
+- Backtest each tool on the corpus: what it would have caught, and its
+  false positives.
+
+**Exit:** each tool marked block, keep as report, or drop, with numbers;
+the review finds the corpus bugs the old review did and gives the same
+verdict on repeat runs.
+
+### Phase 3: fixed checks block; heavier and repo-specific checks
+
+- The Phase 2 keepers become required checks. Failures go to
+  `rework-loop` through the existing CI-fail path: no Worker change.
+- ESLint (typescript-eslint, strict) and diff coverage over changed
+  lines, after a cleanup pass on existing code.
+- Repo-specific scripts:
+  - **Leftover text:** names, labels and step names the diff removes,
+    grepped across the repo (automates pre-PR check 1).
+  - **Labels and outcomes:** every one named in skills and docs exists in
+    `graph/constants/labels.ts` and the Worker's outcome list.
+  - **The label diagram** is generated from `graph.ts`.
+
+**Exit:** findings in stale prose, tests and security drop on live PRs,
+measured with the Phase 1 script.
+
+### Phase 4: Jev triage, backtest then shadow
+
+Uses the prototype on `feat/jev-pr-review-prototype`: Tier 0 fixed
+questions per hunk, Tier 1 follow-ups chosen by rules, Tier 2 escalation
+to Claude. Runs as a GitHub Action, so the Worker stays deterministic.
+
+- **Backtest on the corpus.** Did Tier 0 flag the hunks where the 81
+  logic bugs were? How many hunks did it escalate? Set thresholds here.
+- **Shadow on live loop PRs:** runs and logs, blocks nothing.
+- Prose questions Vale can't answer, such as "does the first line state
+  the result?".
+
+**Entry:** a `TYPESAFE_API_KEY`, and approval to send diffs to TypeSafe.
+**Exit:** recall on real-bug hunks good enough to trust (target ≥ 90%)
+while escalating a minority of hunks. If it isn't, stop here and keep
+Phases 2–3.
+
+### Phase 5: Claude reviews only what needs judgement
+
+- `review-loop` gets the escalated hunks plus one whole-PR question: does
+  this do what the issue asked?
+- The pipeline publishes the one `review` check; the Worker reads it in
+  place of the review outcome.
+
+**Exit:** the targets below, held over real work, not self-made issues.
+
+### Phase 6: the policy layer
+
+When the repo moves to the umbraco org: decide whether Claude Approvals
+(policy per path: how many approvals, when a bot may approve) replaces
+our merge gate's approval rules, and compare a local multi-code-review
+run against ours on a few PRs.
+
+## Targets
+
+| Measure | October | 2.3.21 | Target |
+|---|---|---|---|
+| Reviews per PR | 3.7 | ~2.2 | ≤ 1.5 |
+| Passed first review | 4 of 22 | ~6 of 14 | ≥ 60% |
+| Real bugs missed | — | — | none that review caught before |
+
+## Not in this plan
+
+- Claude writing new Jev questions on the fly (Tier 2 as a generator).
+  Later, from logged escalations.
+- The release reviewer (#453).
+- Changes to how the Worker applies labels.
+
+## Decisions needed
+
+| Decision | Needed by | Default if no answer |
+|---|---|---|
+| Approval to send diffs (code) to TypeSafe; the key is in the repo's `.env`, and today only finding text goes | Phase 4 | Stop after Phase 3 |
+| Where Jev runs | Phase 4 | GitHub Action |
+| Claude Ship plan eligibility | Phase 6 | Keep our own gate |
