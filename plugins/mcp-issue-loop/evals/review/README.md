@@ -1,0 +1,42 @@
+# Review eval suite
+
+Local evals for `mcp-review`, run in report-only mode as `review-loop`'s Step 2 runs it.
+Each case is one real review round: the repo at the reviewed head, an `llm` grader per
+finding that review raised and the next push fixed, and a `noise-` grader per minor item it
+kept as a note. Plan and phases: `docs/agent-orchestration/20-review-pipeline.md` (Phase 1).
+
+```sh
+E=plugins/mcp-issue-loop/evals/review
+$E/run.sh --tag replay --runs 2 -j 3 --json r.json   # step 4 only: about $0.35 a run
+$E/run.sh --tag e2e --case 'pr432-r1' --runs 1       # one whole review: about $1.50
+node $E/noise.mjs r.json                             # how many kept findings are minor
+node $E/classify.mjs                                 # check cases.json's labels with Jev
+```
+
+Two kinds of case, both built from `cases.json` by `build-cases.mjs` (`run.sh` runs it, so
+edit `cases.json`, not the generated directories):
+
+- **e2e** (`pr<N>-r<N>/`): the whole review, reviewers spawned. About $1.50 and 1–3 minutes
+  a run on Opus; the full set at 3 runs is about $38 and 25 minutes. Pass `--keep-temp` to
+  keep traces for recording.
+- **replay** (`pr<N>-r<N>-replay-<n>/`): mcp-review's step 4 only, on reviewer reports
+  recorded from an e2e run. Use these to iterate on the consolidate-and-verify step.
+  `node record.mjs <result.json>` records them from a `--keep-temp` run into
+  `recordings/` (committed).
+
+Runs use your Claude login and count against its usage: run large sets when that's free.
+Results go to `.eval-results/` at the repo root. The judge is Sonnet (`run.sh` sets it):
+Haiku misgraded clear matches.
+
+- **Reviewer agents**: eval runs load only the plugins a case names, and only from inside
+  the plugin under test, not `~/.claude/agents`. `fetch-review-agents.sh` puts Anthropic's
+  `pr-review-toolkit` in this plugin's `.eval-cache/`, at the commit `cloud-skill-sync`
+  pins. Their names carry a plugin prefix here (`pr-review-toolkit:code-reviewer`), which
+  the prompt states.
+- **No git in the sandbox**: each case's `checkout.sh` clones this repo at the reviewed
+  head and writes `change.diff` before the run starts.
+- **Jev** (`jev.mjs`, TypeSafe): one question says what kind of problem a review item is,
+  and a fixed rule maps the kind to finding or minor. `classify.mjs` checks the labels in
+  `cases.json`; `noise.mjs` counts minor items among the findings a run kept. Both send
+  item text and file paths (not code) to api.typesafe.ai, and read `TYPESAFE_API_KEY`
+  from the repo's gitignored `.env`.

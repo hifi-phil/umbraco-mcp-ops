@@ -13,7 +13,7 @@ const MAX_DESCRIPTION = 1024;
 function markdownFiles(dir) {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) return name === "node_modules" ? [] : markdownFiles(p);
+    if (statSync(p).isDirectory()) return ["node_modules", ".eval-cache", "evals"].includes(name) ? [] : markdownFiles(p);
     return name.endsWith(".md") ? [p] : [];
   });
 }
