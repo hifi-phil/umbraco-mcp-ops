@@ -1,8 +1,8 @@
 ---
 name: work-log
 description: >-
-  How a loop records its work in the agent-orchestration work log: a journal of how it
-  made its design decisions (a record of each, written when it's made), the
+  How a loop records its work in the agent-orchestration work log: a journal of the
+  change's design decisions (a record of each, added when it's made), the
   decision list derived from it at the end (one line per choice a person should know
   about), and a build entry of what it verified. When to write each, templates, the four
   categories, good and bad examples, what never goes in an entry, and the log-entry.sh
@@ -19,7 +19,7 @@ umbraco-mcp-ops):
 
 | Kind | What | When |
 |---|---|---|
-| **journal** | A decision record for each design decision: the decision, the options considered, the rationale, what was rejected | Each time you choose, as you choose |
+| **journal** | A decision record for each design decision in the change: the decision, the options considered, the evidence for the one chosen, what was rejected | When the decision is made |
 | **decision** | One line per choice a person should know about, derived from the journal by a fresh subagent, pointing back to it | Once, at the end of the run |
 | **build** | What the run did and checked | Once, at the end of the run |
 
@@ -41,10 +41,10 @@ Every journal entry and every decision has exactly one:
 
 ## Journal entries
 
-**Write one** each time you choose how to do something: between approaches, after trying
-one that didn't work, when you assume something, depart from the issue or a convention, or
-work around a problem. Write it then, not at the end from memory: by then the details are gone,
-and what's left is a justification.
+**Add one** for each design decision in the change: picking between approaches, dropping an
+approach that didn't work, assuming something the issue doesn't say, departing from the issue or
+a convention, or working around a problem. Add it when the decision is made, not all at the end:
+entries written afterwards tend to defend the result rather than record the alternatives.
 
 **Don't write one** for a step with no real alternative (ran the tests, opened the PR, used
 the repo's language) or for every small edit. Write as many as the choices you actually
