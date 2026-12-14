@@ -32,13 +32,13 @@
 # session); the environment *build* log is not visible to the session.
 set -u
 
-VERSION="36"                                  # log marker only: busting the env cache is the stub's `rebuild:`
+VERSION="37"                                  # log marker only: busting the env cache is the stub's `rebuild:`
 REPO="https://github.com/hifi-phil/umbraco-mcp-ops"
 SKILLS_DEST="$HOME/.claude/skills"
 AGENTS_DEST="$HOME/.claude/agents"
 HOOKS_ROOT="$HOME/.claude/ops-hooks"          # plugin-root stand-in for the capture hooks
 SETTINGS="$HOME/.claude/settings.json"
-SKILLS="github-ops loop-dispatch worker-env merge-flow triage-learnings proto-learning-capture dependabot-rollup auto-release-loop release-publish release-and-branching sync-dev rework-loop review-loop agent-outcomes work-log issue-build-loop mcp-review issue-discuss-loop open-work-report branch-housekeeping"
+SKILLS="github-ops loop-dispatch worker-env merge-flow triage-learnings proto-learning-capture dependabot-rollup auto-release-loop release-publish release-and-branching sync-dev rework-loop review-loop agent-outcomes work-log issue-build-loop mcp-review issue-discuss-loop open-work-report branch-housekeeping plain-writing"
 LOG="${SKILL_SYNC_LOG:-$HOME/skill-sync.log}"   # session-refresh.sh logs elsewhere
 
 # Anthropic's pr-review-toolkit code-review agents, used by the mcp-review skill. Routines
