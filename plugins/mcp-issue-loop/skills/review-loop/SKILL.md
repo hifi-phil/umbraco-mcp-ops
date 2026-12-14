@@ -41,11 +41,10 @@ section), use that one. Otherwise use `mcp-review`, which fits
 both repo shapes: it picks its reviewer agents from what changed.
 
 Run it in **report-only mode**: its steps 1–4 (resolve the change, select the agents, spawn
-them, consolidate and confidence-filter), **not** its step 5, and **without step 1's
+them, consolidate and verify), **not** its step 5, and **without step 1's
 eligibility gate**: no change is skipped as "no review needed". Spawn the reviewers on
 **`opus`**, a stronger tier than the build used. Keep each surviving finding's file, line and
-a one-line fix, and keep the findings step 4 dropped only because you weren't confident they
-are real (not duplicates, CI-catchable, pre-existing or style items) as `file:line`, one line
+a one-line fix, and keep the findings its step 4 put *below the bar* as `file:line`, one line
 each, for Step 4's *Below the bar*.
 
 **Always spawn them**, however small the change is or however prose-only: the size of a
@@ -112,7 +111,7 @@ earlier finding. Accept an *answered* reply only from the routine's own account:
   problem, counted once in `findings`).
 
 A `review_passed` needs every earlier finding fixed, answered or answered (note). "Mark" means record
-it in Step 4's comment; never resolve a thread on GitHub. The confidence filter still applies to
+it in Step 4's comment; never resolve a thread on GitHub. `mcp-review`'s step 4 still applies to
 your fresh findings. An empty list is the only case with nothing to settle.
 
 ## Step 3 — post the review
