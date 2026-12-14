@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Cross-repo ops tooling and autonomous workflows for the Umbraco MCP repos — issue automation, branch housekeeping, and the self-learning loop that feeds improvements back into the repos and shared skills.",
-    "version": "2.3.21",
+    "version": "2.3.22",
     "homepage": "https://github.com/hifi-phil/umbraco-mcp-ops"
   },
   "plugins": [
@@ -14,7 +14,7 @@
       "name": "mcp-issue-loop",
       "source": "./plugins/mcp-issue-loop",
       "description": "Label-driven loops that take an issue from rough idea to merged PR: `ai-discussing` talks it into shape before anyone builds it, `ai-ready` builds it to a PR, `auto-reworking` acts on your review feedback. Bundles issue-discuss-loop, issue-build-loop, rework-loop, and mcp-review. Fired by the agent-orchestration Worker as a cloud routine. Repo-agnostic.",
-      "version": "2.1.14",
+      "version": "2.1.15",
       "category": "workflow",
       "author": {
         "name": "Phil W",
@@ -152,7 +152,7 @@
       "name": "plain-writing",
       "source": "./plugins/plain-writing",
       "description": "Shared writing discipline for anything a loop posts for a human to read — issue comments, PR bodies and review comments, Slack messages. Lead with the point, plain words, concise without losing the names/numbers/conditions a reader needs. Bundles a starting-point PR body template. Other loop plugins point here by name instead of each inventing their own prose rules.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "workflow",
       "author": {
         "name": "Phil W",
