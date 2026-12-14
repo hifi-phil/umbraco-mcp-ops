@@ -5,11 +5,13 @@ templates, the categories and the `log-entry.sh` calls. A failed write never sto
 
 1. **The build subagent's journal.** Add this to its prompt, after the playbook (the one
    place it's said, for both playbooks): "Load the `work-log` skill. `log_token=<the token>`.
-   Write a **journal** entry each time you choose how to do something, as you choose, with
-   the options and rationale, and report their ids when you return. Not the decision list or the
-   build entry: the orchestrator writes those."
-2. **Your own journal.** Write journal entries for the choices you make here too, as you make
-   them (how you resolved a pre-PR check finding, say).
+   For each design decision in the change (where it assumes something the issue doesn't say,
+   departs from the issue or a convention, works around a problem, or picks between real
+   alternatives), add a **journal** entry when you make it: what the change does, the
+   alternatives, and the evidence from the code, tests or issue. Return the entry ids with your
+   result. Not the decision list or the build entry: the orchestrator writes those."
+2. **Your own journal.** Add journal entries for the design decisions you make here too, when
+   you make them (how you resolved a pre-PR check finding, say).
 3. **The decision list, by a fresh subagent.** Once the pre-PR checks are done, spawn a
    decision-list subagent on `haiku` (not the build subagent, and not on its tier: it reads
    and judges, it doesn't code; the work-log eval passes on Haiku) with the `log_token`, the
