@@ -135,9 +135,14 @@ describe("audit: every answer the orchestrator gave during the run", () => {
       // as "fire refused: …" (#319) and must, so a refused fire isn't silent.
       const scriptedRow = (n: number, r: { dropped_reason: string | null }) =>
         sweeps.has(n) && (r.dropped_reason ?? "").startsWith("fire refused:") && (r.dropped_reason ?? "").includes("scripted fire failure");
+      // And the review gate's skip (#421): a CI result that lands while a
+      // review-loop fire is still out logs a log-only row and fires nothing.
+      // Whether a run sees one depends on timing.
+      const gateSkip = (r: { event: string; mode: string; dropped_reason: string | null }) =>
+        r.event === "review_gate_skipped" && r.mode === "enforce" && r.dropped_reason === "a review-loop fire is already pending";
       const badRows = [...logs].flatMap(([n, rows]) =>
         rows
-          .filter((r) => (r.mode !== "enforce" || r.dropped_reason !== null) && !scriptedRow(n, r))
+          .filter((r) => (r.mode !== "enforce" || r.dropped_reason !== null) && !scriptedRow(n, r) && !gateSkip(r))
           .map((r) => `#${n} ${r.event}: ${r.mode} ${r.dropped_reason ?? ""}`),
       );
       expect(badRows, "log rows not enforced-and-applied").toEqual([]);
@@ -174,13 +179,15 @@ describe("audit: every answer the orchestrator gave during the run", () => {
       // release to the issues it ships) logs under the original delivery's
       // id plus ":#<item>" (see `original`).
       // The rows no delivery causes, and who may write each: the watchdog's
-      // expiry and retry, the sweep's re-fire, and a routine's "ended" signal,
-      // which is the expiry at once (actor routine-signal). A "blocked" signal
-      // logs no row: it only comments, and that comment's webhook is a delivery.
+      // expiry and retry, the sweep's re-fire and its review-gate skip, and a
+      // routine's "ended" signal, which is the expiry at once (actor
+      // routine-signal). A "blocked" signal logs no row: it only comments, and
+      // that comment's webhook is a delivery.
       const undelivered: Record<string, string[]> = {
         watchdog_expired: ["watchdog", "routine-signal"],
         watchdog_retried: ["watchdog"],
         reconcile_refire: ["sweep"],
+        review_gate_skipped: ["sweep"],
       };
       const orphans = [...logs].flatMap(([n, rows]) =>
         rows
