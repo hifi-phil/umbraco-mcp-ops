@@ -39,7 +39,7 @@ Usage:
   log-entry.sh --help | -h
 
 Kinds (add):
-  journal    a decision record, written as you choose
+  journal    a decision record, one per design decision
   decision   one line per choice a person should know about
   build      what the run did and checked (no category)
 
