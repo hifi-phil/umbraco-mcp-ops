@@ -4,7 +4,7 @@ description: >-
   The review a loop runs over a change before it reaches a human. Thin orchestration over
   real reviewer agents: it spawns Anthropic's pr-review-toolkit code-review agents for code
   quality, and our lightweight security-reviewer agent for vulnerabilities, then merges and
-  confidence-filters the findings and posts them on the PR. Run it from a TOP-LEVEL session
+  verifies the findings and posts them on the PR. Run it from a TOP-LEVEL session
   (orchestrator / rework session), never inside a build subagent. Used by issue-build-loop
   (both repo shapes), rework-loop, and review-loop (report-only mode). Requires github-ops. Invoke as "review PR #N with
   mcp-review".
@@ -64,13 +64,25 @@ Spawn each selected agent via the **Agent tool** with `subagent_type` set to the
 passing: the diff / PR ref, the repo path, and the relevant `CLAUDE.md` paths. Run them in
 parallel — they're independent. Each returns a list of findings.
 
-## 4. Consolidate + confidence-filter
+## 4. Consolidate + verify
 
-Merge the findings; drop duplicates. Drop the false-positive classes the review agents are
-already told to avoid, and keep only findings you're confident are **real and introduced by
-this change**: things CI/typecheck/lint would catch (imports, types, formatting), pre-
-existing issues on untouched lines, and pure style not mandated by `CLAUDE.md` are all out.
-For a security finding, keep it only if the `security-reviewer` gave a concrete exploit path.
+Merge the findings and drop duplicates, noting how many agents raised each one. Then sort
+every finding into one of these:
+
+- **Out**, whoever raised it: what CI, typecheck or lint would catch (imports, types,
+  formatting); a problem on lines this change didn't touch and didn't make wrong or
+  misleading; pure style that `CLAUDE.md` doesn't ask for.
+- **Below the bar**, however many agents raised it: anything minor. Minor means a stale or
+  imprecise code comment, doc or other text that no code, test or agent instruction
+  depends on, or naming and wording with no effect on behaviour. List it as dropped.
+- **Kept**: not minor, and raised independently by two or more agents. Not minor means a
+  bug, a security weakness, a test problem (new behaviour untested, or a test that's
+  stale, duplicated or passes without testing what it claims), or text an agent follows
+  as instructions that it could follow wrongly.
+- **Verify**: not minor, and raised by one agent. Read the code it cites. Keep it unless
+  the code shows it's wrong, or that this change didn't introduce it. "Weak", "unlikely"
+  or "no concrete exploit path" isn't a reason to drop it.
+
 If nothing survives, the change is clean.
 
 ## 5. Act on what survives
@@ -84,7 +96,7 @@ caller posts them; nothing here is fixed or posted.
   non-trivial fix. Post them as a brief PR comment via `github-ops` (cite file + line, no
   emojis) so they're visible.
 - **Nothing survives:** report "reviewed with `mcp-review` — <agents that ran>, no findings
-  above the confidence bar", naming exactly what ran.
+  survived step 4", naming exactly what ran.
 
 ## What this is NOT
 

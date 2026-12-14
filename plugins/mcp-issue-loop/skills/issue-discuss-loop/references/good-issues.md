@@ -62,11 +62,12 @@ wrong or the convention needs an issue of its own.
 
 ## Writing style — this matters as much as the content
 
-- **Simple, domain-specific language.** The words already used for these things: issue, label,
-  loop, skill, PR, CI, test, tool, endpoint. No invented abstractions, no architecture-speak.
-- **Short sentences. Plain English.** No hedging, no filler, no lists of options nobody asked for.
-- **Explain properly.** Say *why*, not just *what*. A plan the user can't follow without a
-  follow-up question is a failed plan.
+Write the way the `plain-writing` skill says: the point first, plain words, short sentences, and
+*why* as well as *what*. A plan the user can't follow without a follow-up question is a failed
+plan. On top of that, for issues:
+
+- **The repo's own words.** The ones already used for these things: issue, label, loop, skill, PR,
+  CI, test, tool, endpoint. No invented abstractions, no architecture-speak.
 - **Take your time.** A thin plan written fast is worse than no plan. Read the code and the thread
   first.
 - **Don't over-complicate.** If the plan needs a diagram to be understood, it's probably wrong.
