@@ -1,0 +1,16 @@
+# gitleaks (fixed checks, report-only): the default rules, minus known fixtures. Every path
+# here was checked by hand: placeholder tokens (ghp_0123456789…) in the credential-redaction
+# tests and the eval recordings of PR #432, a fake log token, a secret's env-var name, and an
+# RSA key the test generates at run time.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test and eval fixtures, checked by hand"
+paths = [
+  '''^plugins/agent-outcomes/hooks/test/run\.sh$''',
+  '''^plugins/mcp-issue-loop/evals/review/recordings/''',
+  '''^e2e/stub/test/index\.test\.ts$''',
+  '''^e2e/driver/hook\.ts$''',
+  '''^worker/test/github-app\.test\.ts$''',
+]

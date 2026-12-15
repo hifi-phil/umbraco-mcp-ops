@@ -27,6 +27,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # Workflows, plus the workflow templates skills hand to other repos (any tracked YAML
+      # with top-level jobs:), where a cross-owner `secrets: inherit` once slipped through.
+      - name: list workflows
+        run: |
+          { git ls-files '.github/workflows/*.yml' '.github/workflows/*.yaml'
+            git ls-files '*.yml' '*.yaml' | grep -v '^.github/workflows/' | xargs -r grep -l '^jobs:'
+          } | sort -u > workflows.txt
+          echo "checking $(wc -l < workflows.txt) workflow files" >> "$GITHUB_STEP_SUMMARY"
       - name: actionlint
         run: |
           set +e
@@ -34,13 +42,13 @@ jobs:
           curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_checksums.txt"
           sha256sum --ignore-missing -c "actionlint_${ACTIONLINT_VERSION}_checksums.txt" || exit 0
           tar xzf "actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" actionlint
-          ./actionlint -format '{{json .}}' > al.json
+          xargs ./actionlint -format '{{json .}}' < workflows.txt > al.json
           jq -r '.[] | "::warning file=\(.filepath),line=\(.line),col=\(.column),title=actionlint \(.kind)::\(.message)"' al.json
           echo "actionlint: $(jq length al.json) findings" >> "$GITHUB_STEP_SUMMARY"
       - name: zizmor
         run: |
           set +e
-          pipx run "zizmor==${ZIZMOR_VERSION}" --format github --no-progress .github/workflows > out.txt
+          xargs pipx run "zizmor==${ZIZMOR_VERSION}" --format github --no-progress < workflows.txt > out.txt
           cat out.txt
           echo "zizmor: $(grep -c '^::' out.txt) findings" >> "$GITHUB_STEP_SUMMARY"
 
