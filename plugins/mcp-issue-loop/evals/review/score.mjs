@@ -85,5 +85,7 @@ function report(label, pick) {
 
 report("mined tune", (n) => mined.get(n)?.holdout === false);
 report("mined holdout", (n) => mined.get(n)?.holdout === true);
-report("october", (n) => !mined.has(n) && !/-replay-\d+$/.test(n));
+report("october", (n) => /^pr\d+-r\d+$/.test(n));
+const stale = [...runs.keys()].filter((n) => !mined.has(n) && !/^pr\d+-r\d+(-replay-\d+)?$/.test(n));
+if (stale.length) console.log(`not in mined.json now (left out above): ${stale.join(", ")}`);
 console.log(`${[...runs.values()].reduce((s, r) => s + r.length, 0)} runs, ${errors} errored, $${cost.toFixed(2)}`);
