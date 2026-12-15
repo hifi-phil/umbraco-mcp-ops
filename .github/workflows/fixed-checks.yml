@@ -1,0 +1,112 @@
+name: fixed checks
+
+# Phase 2 of docs/agent-orchestration/20-review-pipeline.md: fixed tools that find the same
+# problems every time, report-only. Each prints its findings as warning annotations and a
+# count in the job summary, and never fails the PR. On a PR they check what it changed; run
+# by hand (workflow_dispatch) they check the whole repo, for the backtest. Tool versions are
+# pinned and downloads checked against the release's checksums.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ACTIONLINT_VERSION: 1.7.12
+  ZIZMOR_VERSION: 1.33.1
+  GITLEAKS_VERSION: 8.30.1
+  OSV_SCANNER_VERSION: 2.7.1
+
+jobs:
+  workflows:
+    name: actionlint + zizmor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: actionlint
+        run: |
+          set +e
+          curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_checksums.txt"
+          sha256sum --ignore-missing -c "actionlint_${ACTIONLINT_VERSION}_checksums.txt" || exit 0
+          tar xzf "actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" actionlint
+          ./actionlint -format '{{json .}}' > al.json
+          jq -r '.[] | "::warning file=\(.filepath),line=\(.line),col=\(.column),title=actionlint \(.kind)::\(.message)"' al.json
+          echo "actionlint: $(jq length al.json) findings" >> "$GITHUB_STEP_SUMMARY"
+      - name: zizmor
+        run: |
+          set +e
+          pipx run "zizmor==${ZIZMOR_VERSION}" --format github --no-progress .github/workflows > out.txt
+          cat out.txt
+          echo "zizmor: $(grep -c '^::' out.txt) findings" >> "$GITHUB_STEP_SUMMARY"
+
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: shellcheck
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set +e
+          if [ -n "$BASE" ]; then
+            git diff --name-only --diff-filter=d "$BASE" HEAD -- '*.sh' > files.txt
+          else
+            git ls-files '*.sh' > files.txt
+          fi
+          if [ -s files.txt ]; then
+            xargs shellcheck -f json < files.txt > sc.json
+            jq -r '.[] | "::warning file=\(.file),line=\(.line),col=\(.column),title=shellcheck SC\(.code)::\(.message)"' sc.json
+            echo "shellcheck: $(jq length sc.json) findings in $(wc -l < files.txt) files" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "shellcheck: no shell scripts to check" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: gitleaks
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set +e
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          sha256sum --ignore-missing -c "gitleaks_${GITLEAKS_VERSION}_checksums.txt" || exit 0
+          tar xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          # --redact keeps any secret it finds out of the log; the annotation names the rule only.
+          if [ -n "$BASE" ]; then
+            ./gitleaks git --redact --no-banner --log-opts="$BASE..HEAD" --report-format json --report-path gl.json .
+          else
+            ./gitleaks dir --redact --no-banner --report-format json --report-path gl.json .
+          fi
+          jq -r '.[] | "::warning file=\(.File),line=\(.StartLine),title=gitleaks \(.RuleID)::Possible secret (\(.Description)), redacted"' gl.json
+          echo "gitleaks: $(jq length gl.json) findings" >> "$GITHUB_STEP_SUMMARY"
+
+  osv-scanner:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: osv-scanner
+        run: |
+          set +e
+          curl -fsSLO "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          curl -fsSLO "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_SHA256SUMS"
+          sha256sum --ignore-missing -c osv-scanner_SHA256SUMS || exit 0
+          chmod +x osv-scanner_linux_amd64
+          ./osv-scanner_linux_amd64 scan source --recursive --format json . > osv.json
+          jq -r --arg ws "$GITHUB_WORKSPACE/" '.results[]? | (.source.path | ltrimstr($ws)) as $f | .packages[]? | "::warning file=\($f),title=osv-scanner::\(.package.name)@\(.package.version): \([.vulnerabilities[]?.id] | join(", "))"' osv.json
+          echo "osv-scanner: $(jq '[.results[]?.packages[]?.vulnerabilities[]?] | length' osv.json) known vulnerabilities" >> "$GITHUB_STEP_SUMMARY"
