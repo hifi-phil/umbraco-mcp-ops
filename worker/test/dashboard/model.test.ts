@@ -9,6 +9,7 @@ import {
   listHref,
   readFilters,
   visible,
+  waitingOnPermission,
   when,
   type ActivityRow,
   type Filters,
@@ -145,5 +146,14 @@ describe("tone: what each state looks like", () => {
   it(`${LABELS.READY_FOR_REVIEW} waits for a person, like ${LABELS.AI_BLOCKED}: a warning, so it shows under "needs attention"`, () => {
     expect(tone(LABELS.READY_FOR_REVIEW)).toBe("warning");
     expect(tone(LABELS.AI_BLOCKED)).toBe("warning");
+  });
+});
+
+describe("waitingOnPermission", () => {
+  it("only a running item whose last step is a blocked signal", () => {
+    expect(waitingOnPermission({ running: 1, last_step: "blocked: Bash(rm x)" })).toBe(true);
+    expect(waitingOnPermission({ running: 1, last_step: "Skill: loop-dispatch" })).toBe(false);
+    expect(waitingOnPermission({ running: 0, last_step: "blocked: x" })).toBe(false);
+    expect(waitingOnPermission(null)).toBe(false);
   });
 });
