@@ -70,6 +70,13 @@ Rules that hold in every phase:
 
 **Exit:** `dev` equals the latest release; no stale open PRs.
 
+**Done 15-12-2026** (2.3.22–2.3.24): #452 rebuilt as #469, the first loop
+PR under the new step 4 (2 rounds, both findings real); #459 replaced #359
+and #360. On the way: the build subagent's work-log line tripped Sonnet's
+`reasoning_extraction` safeguard (#464, reworded to ask for decisions and
+evidence); two timing-dependent e2e audit checks (#463, #470); the expired
+`E2E_GITHUB_TOKEN`. #453 and #102 are still open.
+
 ### Phase 1: measure once, reuse every phase
 
 - A script in `scripts/review-metrics/` that reports, for a date range:
@@ -87,9 +94,28 @@ Rules that hold in every phase:
   - eval runs load only the plugin under test, not `~/.claude`, so the
     suite ships the `pr-review-toolkit` agents and `security-reviewer`
     with it;
-  - 3 runs per case, so run-to-run agreement comes with the score;
-  - planted bugs in a few clean merged PRs, for what October can't show:
-    bugs the review missed.
+  - 3 runs per case, so run-to-run agreement comes with the score.
+
+  Grow it the way Anthropic's `/eval-builder` builds a set for
+  `/code-review` (it can't test our reviewer: it only runs `/code-review`,
+  which an agent can't call):
+  - **Bugs the review missed**, mined from history: a fix commit or revert,
+    traced back to the PR that introduced the bug. This shows what October
+    can't (its findings are only what review caught) and replaces planted
+    bugs. Mine this repo and the Umbraco MCP repos (`Umbraco-CMS-MCP-Dev`,
+    `-Editor`, `Umbraco-Forms-MCP-Dev`, `Umbraco-Engage-MCP-Dev`,
+    `Umbraco-Automate-MCP-Dev`, `Umbraco-MCP-Base`, …); a case names its repo
+    and the scaffold clones that one.
+  - **Healthy PRs** (no later fix) as the noise measure: any finding on one
+    is noise. Jev still labels what was flagged.
+  - **"Caught" means most runs agree**: a finding counts when more than half
+    of a case's runs keep it as a finding.
+  - **Size**: at least 20 bug cases and as many healthy ones, with a third
+    held out. Tune on the rest; the held-out third only reports a total, so
+    a rule is checked on bugs it wasn't written for.
+  - **Comparing two versions**: run the baseline twice first to see the
+    normal swing; keep the model, the test set and the Claude Code version
+    fixed; keep a change only if it moves a score by more than that swing.
 
   **Built 14-12-2026** (`plugins/mcp-issue-loop/evals/review/`, see its
   README): 8 cases from October's first rounds, 17 known findings and 8
@@ -98,11 +124,12 @@ Rules that hold in every phase:
   Jev (TypeSafe) checks the answer key's labels (`classify.mjs`, 23 of 24
   agree) and counts minor items a run kept (`noise.mjs`). The judge is
   Sonnet: Haiku misgraded clear matches. Runs use the Claude login's usage,
-  so large sets go where that's free. Still to do: the metrics script, more
-  cases, planted bugs.
+  so large sets go where that's free. Still to do: the metrics script, and
+  growing the set as above.
 
-**Exit:** one command reproduces the October baseline, and the eval suite
-scores today's `mcp-review` on the corpus.
+**Exit:** one command reproduces the October baseline; the eval suite
+scores today's `mcp-review` on at least 20 bug and 20 healthy cases, with
+the baseline's run-to-run swing known.
 
 ### Phase 2: fixed checks, report-only; review rounds converge
 
@@ -128,6 +155,9 @@ scores today's `mcp-review` on the corpus.
   of the ~105 kept findings as minor. Next candidates, each tried on the
   suite first: Jev deciding "minor or not" inside step 4, and extra
   `code-reviewer` runs for agreement.
+- `mcp-review` reports each finding with a fixed severity (Important, Nit,
+  Pre-existing, as `/code-review` does), so the suite scores it
+  mechanically and a comparison with `/code-review` is like for like.
 - Backtest each tool on the corpus: what it would have caught, and its
   false positives.
 
@@ -182,7 +212,10 @@ Phases 2–3.
 When the repo moves to the umbraco org: decide whether Claude Approvals
 (policy per path: how many approvals, when a bot may approve) replaces
 our merge gate's approval rules, and compare a local multi-code-review
-run against ours on a few PRs.
+run against ours on a few PRs. If moving review itself to the Code Review
+service comes up, `/eval-builder` on the same history is the evidence: it
+scores `/code-review` (what that service runs) with the same caught and
+noise rules our suite uses.
 
 ## Targets
 
