@@ -209,8 +209,15 @@ describe("audit: every answer the orchestrator gave during the run", () => {
       }
 
       if (runLog.redeliverIssue) {
+        // An applied delivery answered late (202) says only "accepted", so
+        // know it by the row the Worker logged under its id instead.
+        const logged = new Set((logs.get(runLog.redeliverIssue) ?? []).map((r) => r.delivery_id));
         const original = details.find(
-          (d) => d.event === "issues" && d.action === "labeled" && d.numbers.includes(runLog.redeliverIssue!) && d.response.includes('"applied"'),
+          (d) =>
+            d.event === "issues" &&
+            d.action === "labeled" &&
+            d.numbers.includes(runLog.redeliverIssue!) &&
+            (d.response.includes('"applied"') || (d.statusCode === 202 && logged.has(d.guid))),
         );
         expect(original, `#${runLog.redeliverIssue}'s applied label delivery`).toBeTruthy();
         // GitHub's delivery list lags by minutes (#358): look from just before
