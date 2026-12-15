@@ -34,9 +34,9 @@ jobs:
           curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_checksums.txt"
           sha256sum --ignore-missing -c "actionlint_${ACTIONLINT_VERSION}_checksums.txt" || exit 0
           tar xzf "actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" actionlint
-          ./actionlint -format '{{range $e := .}}::warning file={{$e.Filepath}},line={{$e.Line}},col={{$e.Column}},title=actionlint {{$e.Kind}}::{{$e.Message}}{{"\n"}}{{end}}' > out.txt
-          cat out.txt
-          echo "actionlint: $(grep -c '^::warning' out.txt) findings" >> "$GITHUB_STEP_SUMMARY"
+          ./actionlint -format '{{json .}}' > al.json
+          jq -r '.[] | "::warning file=\(.filepath),line=\(.line),col=\(.column),title=actionlint \(.kind)::\(.message)"' al.json
+          echo "actionlint: $(jq length al.json) findings" >> "$GITHUB_STEP_SUMMARY"
       - name: zizmor
         run: |
           set +e
