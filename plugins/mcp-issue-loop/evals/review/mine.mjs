@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Mines merged-PR history for eval cases, the way /eval-builder does for /code-review:
-// - bug cases: a fix or revert PR, traced back by blaming the lines it changed to the PR
+// - bug cases: a fix or revert PR, or a PR that closes an issue, traced back by blaming the lines it changed to the PR
 //   that wrote them (the "introducing" PR, which review should have caught);
 // - healthy cases: older code PRs no later fix traces back to (any finding on one is noise).
 // Clones each repo (full history) and caches its PR list under .eval-cache/mine/, then
@@ -28,12 +28,14 @@ const REPOS = [
 // Not reviewable changes: releases, branch syncs, dependency bumps.
 const SKIP_TITLE = /^(release|chore(\(release\)|: release)|chore\(deps|build\(deps|bump|merge|sync)|\bmerge (main|dev)\b|main.{0,6}(in)?to.{0,6}dev|release\/|v\d+\/main/i;
 const FIX_TITLE = /^(fix|revert)|^Revert|\bfix(es|ed)?\b|\bbug\b/i;
+// A backport repeats a fix already mined on the main line.
+const BACKPORT = /backport|^\[v\d+\]|\bport\b|\(v\d+( port)?\)$/i;
 // Lines worth blaming: source, not generated files, lockfiles, versions or tests.
 const SKIP_PATH = /(^|\/)(package-lock\.json|CHANGELOG\.md|VERSION|marketplace\.json|plugin\.json|package\.json)$|\.snap$|__snapshots__|(^|\/)(dist|generated|api\/generated)\/|\.generated\.|(^|\/)(__tests__|tests?)\/|\.(test|spec)\.[cm]?[jt]sx?$|\.e2e\./;
 // How old a PR must be, with no fix traced to it, to count as healthy.
 const HEALTHY_AGE_DAYS = 30;
 
-/** @typedef {{ number: number, title: string, baseRefName: string, mergeCommit: { oid: string } | null, mergedAt: string, additions: number, deletions: number, changedFiles: number, author: { login: string } }} Pr */
+/** @typedef {{ number: number, title: string, body: string, baseRefName: string, mergeCommit: { oid: string } | null, mergedAt: string, additions: number, deletions: number, changedFiles: number, author: { login: string } }} Pr */
 /** @typedef {{ repo: string, fix: number, fixTitle: string, intro: number, introTitle: string, introSize: number, share: number, lines: number, files: string[] }} BugCandidate */
 /** @typedef {{ repo: string, pr: number, title: string, size: number }} HealthyCandidate */
 
@@ -48,10 +50,11 @@ function load(repo) {
   else git(dir, ["fetch", "-q", "origin", "+refs/heads/*:refs/remotes/origin/*"]);
   const prsFile = join(cache, `${name}.prs.json`);
   const json = execFileSync("gh", ["pr", "list", "-R", repo, "--state", "merged", "--limit", "2000",
-    "--json", "number,title,baseRefName,mergeCommit,mergedAt,additions,deletions,changedFiles,author"],
+    "--json", "number,title,body,baseRefName,mergeCommit,mergedAt,additions,deletions,changedFiles,author"],
     { encoding: "utf8", maxBuffer: 1 << 26 });
   writeFileSync(prsFile, json);
-  return { dir, prs: JSON.parse(json), commits: prCommits(repo) };
+  const issues = execFileSync("gh", ["issue", "list", "-R", repo, "--state", "closed", "--limit", "2000", "--json", "number,title", "-q", '.[] | select(.title | test("release"; "i") | not) | .number'], { encoding: "utf8" });
+  return { dir, prs: JSON.parse(json), commits: prCommits(repo), issues: new Set(issues.split("\n").filter(Boolean).map(Number)) };
 }
 
 const COMMITS_QUERY = `query($owner: String!, $name: String!, $endCursor: String) {
@@ -195,12 +198,14 @@ function fromSubject(dir, sha, prs) {
 
 /** @param {string} repo */
 function mineRepo(repo) {
-  const { dir, prs, commits } = load(repo);
+  const { dir, prs, commits, issues } = load(repo);
   const byNumber = new Map(prs.map((p) => [p.number, p]));
   const owner = commitToPr(dir, prs, commits);
   /** @type {BugCandidate[]} */
   const bugs = [];
-  const fixes = prs.filter((p) => p.mergeCommit && !skipped(p) && FIX_TITLE.test(p.title));
+  // Many fixes don't say "fix": they close or name a reported issue instead.
+  const closesIssue = (/** @type {Pr} */ p) => [...`${p.title} ${p.body ?? ""}`.matchAll(/#(\d+)\b/g)].some((m) => issues.has(Number(m[1])));
+  const fixes = prs.filter((p) => p.mergeCommit && !skipped(p) && !BACKPORT.test(p.title) && (FIX_TITLE.test(p.title) || closesIssue(p)));
   for (const fix of fixes) {
     const changed = changedRanges(dir, /** @type {{ oid: string }} */ (fix.mergeCommit).oid);
     if (!changed) continue;
@@ -232,7 +237,7 @@ function mineRepo(repo) {
   const cutoff = new Date(Date.now() - HEALTHY_AGE_DAYS * 864e5).toISOString();
   /** @type {HealthyCandidate[]} */
   const healthy = prs
-    .filter((p) => !skipped(p) && !FIX_TITLE.test(p.title) && !traced.has(p.number) && p.mergedAt < cutoff)
+    .filter((p) => !skipped(p) && !fixes.includes(p) && !traced.has(p.number) && p.mergedAt < cutoff)
     .map((p) => ({ repo, pr: p.number, title: p.title, size: p.additions + p.deletions }));
   console.error(`${repo}: ${fixes.length} fix PRs, ${bugs.length} traced, ${healthy.length} healthy`);
   return { bugs, healthy };
