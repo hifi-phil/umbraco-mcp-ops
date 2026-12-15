@@ -182,6 +182,25 @@ graders; healthy cases wait on the grader rework).
 - Backtest each tool on the corpus: what it would have caught, and its
   false positives.
 
+  **CI added 15-12-2026** (#478, #479): `fixed-checks.yml`, report-only, all
+  but Vale. Vale needs a style written from the `plain-writing` skill first.
+  **First backtest** (whole repo at `dev`, 15-12-2026), with a proposed
+  verdict for each tool:
+
+  | Tool | Findings | False positives | Proposed |
+  |---|---|---|---|
+  | actionlint | 0 on 18 workflow files | — | block (Phase 3) |
+  | zizmor | 67: unpinned actions 28, artipacked 17, broad permissions 12, template injection 4, dangerous triggers 2, secrets-inherit 1, cache poisoning 1 | the first three are repo-wide conventions, not bugs | block on the high-signal audits (secrets-inherit, template injection, dangerous triggers, cache poisoning); report the rest until a cleanup PR |
+  | gitleaks | 15, all fixtures, each checked by hand | 15 of 15 | block, with `.gitleaks.toml` allow-listing the fixtures (0 after) |
+  | shellcheck | 45 in 32 scripts: 1 error, 9 warnings, 35 info or style (mostly SC2015) | mostly style | block on warning and above after a cleanup; report the rest |
+  | osv-scanner | about 10 vulnerable npm packages (hono, cross-spawn, …) | — | report only; `dependabot-rollup` does the upgrades |
+
+  **Against known bugs:** zizmor's `secrets-inherit` flags mined bug case ops
+  #29 (a cross-owner `secrets: inherit`), once it scans workflow templates
+  under `plugins/` as well as `.github/workflows` (#479). Not yet checked
+  against October's 14 security findings, most of which are in skill text
+  that none of these tools read.
+
 **Exit:** each tool marked block, keep as report, or drop, with numbers;
 the review finds the corpus bugs the old review did and gives the same
 verdict on repeat runs.
