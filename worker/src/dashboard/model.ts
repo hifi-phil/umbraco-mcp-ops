@@ -217,6 +217,11 @@ export function when(at: string): string {
   return `${p(d.getUTCDate())}-${p(d.getUTCMonth() + 1)}-${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())} UTC`;
 }
 
+/** A running item whose latest step is a `blocked:` signal: waiting on a permission prompt nobody can answer. */
+export function waitingOnPermission(status: { running: number; last_step: string | null } | null | undefined): boolean {
+  return !!status?.running && !!status.last_step?.startsWith("blocked:");
+}
+
 /** The portal's tag colour for a state: trouble, waiting on a person, or done. */
 export function tone(state: string): string {
   if (state === LABELS.AI_STUCK || state === LABELS.MERGE_BLOCKED) return "danger";
