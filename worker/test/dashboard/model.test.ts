@@ -155,5 +155,7 @@ describe("waitingOnPermission", () => {
     expect(waitingOnPermission({ running: 1, last_step: "Skill: loop-dispatch" })).toBe(false);
     expect(waitingOnPermission({ running: 0, last_step: "blocked: x" })).toBe(false);
     expect(waitingOnPermission(null)).toBe(false);
+    expect(waitingOnPermission({ running: 1, last_step: null })).toBe(false);
+    expect(waitingOnPermission(undefined)).toBe(false);
   });
 });
