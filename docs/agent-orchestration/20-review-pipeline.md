@@ -124,12 +124,33 @@ evidence); two timing-dependent e2e audit checks (#463, #470); the expired
   Jev (TypeSafe) checks the answer key's labels (`classify.mjs`, 23 of 24
   agree) and counts minor items a run kept (`noise.mjs`). The judge is
   Sonnet: Haiku misgraded clear matches. Runs use the Claude login's usage,
-  so large sets go where that's free. Still to do: the metrics script, and
-  growing the set as above.
+  so large sets go where that's free.
 
-**Exit:** one command reproduces the October baseline; the eval suite
+  **Grown 15-12-2026** (#475): `mine.mjs` traces fix PRs, and PRs that
+  close an issue, back to the PR (or, where no PR wrote the lines, the
+  commit) that introduced the bug, across this repo and six Umbraco MCP
+  repos; Jev and a reader keep only bugs visible in the diff. 23 bug cases
+  and 29 healthy ones, a third held out. Anthropic's toolkit agents are
+  pinned, so their reports are recorded once and only the content we own is
+  re-run: replay for step 4 ($0.61 a run, about $30 a pass), our
+  `security-reviewer` alone ($0.38 a run), e2e only when reviewer models or
+  the pin change ($2.28 a run). First numbers on Opus: e2e October recall
+  14 of 16, replay 61 of 70, `security-reviewer` alone 4 of 8 security
+  bugs. The "healthy" PRs weren't: review found real unfixed problems on
+  most, so the healthy grader needs rework (count only wrong or minor
+  findings as noise) before noise is measured.
+
+  **Metrics script built 15-12-2026** (`scripts/review-metrics/`): picks PRs
+  by their first `review-loop` round and counts every round they took. It
+  gives October (first review 21–23-10) as 24 PRs, 3.79 reviews per PR, 4 of
+  24 passing first review (the hand count, taken mid-way on 24-10, had 23,
+  3.7 and 4 of 22), and 24–31-10 as 2.39 per PR, 9 of 23. `--kinds` adds
+  findings by kind with Jev.
+
+**Exit:** one command reproduces the October baseline (met); the eval suite
 scores today's `mcp-review` on at least 20 bug and 20 healthy cases, with
-the baseline's run-to-run swing known.
+the baseline's run-to-run swing known (bug cases met, 3 runs agree on 84% of
+graders; healthy cases wait on the grader rework).
 
 ### Phase 2: fixed checks, report-only; review rounds converge
 
@@ -235,10 +256,10 @@ noise rules our suite uses.
 
 ## Targets
 
-| Measure | October | 2.3.21 | Target |
+| Measure | October (21–23-10) | 2.3.21 (24–31-10) | Target |
 |---|---|---|---|
-| Reviews per PR | 3.7 | ~2.2 | ≤ 1.5 |
-| Passed first review | 4 of 22 | ~6 of 14 | ≥ 60% |
+| Reviews per PR | 3.79 | 2.39 | ≤ 1.5 |
+| Passed first review | 4 of 24 | 9 of 23 | ≥ 60% |
 | Real bugs missed | — | — | none that review caught before |
 
 ## Not in this plan
