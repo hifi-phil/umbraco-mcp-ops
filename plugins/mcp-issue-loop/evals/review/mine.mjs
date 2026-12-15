@@ -26,7 +26,7 @@ const REPOS = [
 ];
 
 // Not reviewable changes: releases, branch syncs, dependency bumps.
-const SKIP_TITLE = /^(release|chore\(release\)|chore\(deps|build\(deps|bump|merge|sync)|\bmerge (main|dev)\b|main.{0,6}(in)?to.{0,6}dev|release\/|v\d+\/main/i;
+const SKIP_TITLE = /^(release|chore(\(release\)|: release)|chore\(deps|build\(deps|bump|merge|sync)|\bmerge (main|dev)\b|main.{0,6}(in)?to.{0,6}dev|release\/|v\d+\/main/i;
 const FIX_TITLE = /^(fix|revert)|^Revert|\bfix(es|ed)?\b|\bbug\b/i;
 // Lines worth blaming: source, not generated files, lockfiles, versions or tests.
 const SKIP_PATH = /(^|\/)(package-lock\.json|CHANGELOG\.md|VERSION|marketplace\.json|plugin\.json|package\.json)$|\.snap$|__snapshots__|(^|\/)(dist|generated|api\/generated)\/|\.generated\.|(^|\/)(__tests__|tests?)\/|\.(test|spec)\.[cm]?[jt]sx?$|\.e2e\./;
@@ -51,7 +51,30 @@ function load(repo) {
     "--json", "number,title,baseRefName,mergeCommit,mergedAt,additions,deletions,changedFiles,author"],
     { encoding: "utf8", maxBuffer: 1 << 26 });
   writeFileSync(prsFile, json);
-  return { dir, prs: JSON.parse(json) };
+  return { dir, prs: JSON.parse(json), commits: prCommits(repo) };
+}
+
+const COMMITS_QUERY = `query($owner: String!, $name: String!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: MERGED, first: 50, after: $endCursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number commits(first: 250) { nodes { commit { oid } } } }
+    }
+  }
+}`;
+
+/**
+ * Each merged PR's own commits, as GitHub lists them. A merge-commit PR's branch can carry
+ * commits that aren't its work (a branch cut from another line brings that line's history),
+ * so the merge's ancestry alone over-credits it.
+ * @param {string} repo @returns {Map<number, string[]>}
+ */
+function prCommits(repo) {
+  const [owner, name] = repo.split("/");
+  const out = execFileSync("gh", ["api", "graphql", "--paginate", "-F", `owner=${owner}`, "-F", `name=${name}`, "-f", `query=${COMMITS_QUERY}`,
+    "--jq", ".data.repository.pullRequests.nodes[] | [.number, [.commits.nodes[].commit.oid]] | @json"],
+    { encoding: "utf8", maxBuffer: 1 << 26 });
+  return new Map(out.split("\n").filter(Boolean).map((l) => JSON.parse(l)));
 }
 
 /** @param {string} dir @param {string} sha @returns {string[]} */
@@ -64,10 +87,10 @@ const skipped = (p) => SKIP_TITLE.test(p.title) || /\[bot\]|^app\//.test(p.autho
 
 /**
  * Maps each commit to the PR that first landed it: the squash commit itself, or for a
- * merge commit every commit the merge brought in.
- * @param {string} dir @param {Pr[]} prs @returns {Map<string, number>}
+ * merge commit the PR's own commits (GitHub's list) that the merge brought in.
+ * @param {string} dir @param {Pr[]} prs @param {Map<number, string[]>} commits @returns {Map<string, number>}
  */
-function commitToPr(dir, prs) {
+function commitToPr(dir, prs, commits) {
   /** @type {Map<string, number>} */
   const map = new Map();
   const ordered = [...prs].filter((p) => p.mergeCommit && !skipped(p)).sort((a, b) => a.mergedAt.localeCompare(b.mergedAt));
@@ -76,8 +99,9 @@ function commitToPr(dir, prs) {
     const ps = parents(dir, sha);
     if (!map.has(sha)) map.set(sha, p.number);
     if (ps.length === 2) {
+      const own = new Set(commits.get(p.number) ?? []);
       for (const c of git(dir, ["rev-list", `${ps[0]}..${ps[1]}`]).split("\n").filter(Boolean)) {
-        if (!map.has(c)) map.set(c, p.number);
+        if (own.has(c) && !map.has(c)) map.set(c, p.number);
       }
     }
   }
@@ -85,7 +109,8 @@ function commitToPr(dir, prs) {
 }
 
 /**
- * The lines a fix PR removed or changed, as old-side ranges at the revision it built on.
+ * The lines a fix PR removed or changed (or inserted next to), as old-side ranges at the
+ * revision it built on.
  * @param {string} dir @param {string} sha @returns {{ base: string, ranges: { file: string, start: number, count: number }[] } | null}
  */
 function changedRanges(dir, sha) {
@@ -101,25 +126,78 @@ function changedRanges(dir, sha) {
     const m = /^@@ -(\d+)(?:,(\d+))? /.exec(line);
     if (m && file && !SKIP_PATH.test(file)) {
       const count = m[2] === undefined ? 1 : Number(m[2]);
-      if (count > 0) ranges.push({ file, start: Number(m[1]), count });
+      const start = Number(m[1]);
+      if (count > 0) ranges.push({ file, start, count });
+      // A pure insertion (a missing check, a guard) changes no old line: blame the lines
+      // either side of it instead, which belong to the code it completes.
+      else if (start > 0) ranges.push({ file, start, count: 2 });
     }
   }
   return { base, ranges };
 }
 
-/** @param {string} dir @param {string} rev @param {string} file @param {number} start @param {number} count @returns {string[]} */
+/** @param {string} dir @param {string} rev @param {string} file @param {number} start @param {number} count @returns {{ sha: string, text: string }[]} */
 function blame(dir, rev, file, start, count) {
   try {
     const out = git(dir, ["blame", "--porcelain", "-L", `${start},+${count}`, rev, "--", file]);
-    return out.split("\n").filter((l) => /^[0-9a-f]{40} \d+ \d+/.test(l)).map((l) => l.slice(0, 40));
+    /** @type {{ sha: string, text: string }[]} */
+    const lines = [];
+    let sha = "";
+    for (const l of out.split("\n")) {
+      if (/^[0-9a-f]{40} \d+ \d+/.test(l)) sha = l.slice(0, 40);
+      else if (l.startsWith("\t")) lines.push({ sha, text: l.slice(1) });
+    }
+    return lines;
   } catch { return []; }
+}
+
+/** @type {Map<string, Set<string>>} */
+const addedCache = new Map();
+/**
+ * The lines a PR's own diff adds, as "file\0text". A PR is credited with a blamed line only
+ * when it added that line itself: a merge that carried in another line's history, or a
+ * release PR, doesn't own the code it brought along.
+ * @param {string} dir @param {Pr} pr
+ */
+function added(dir, pr) {
+  const key = `${dir}#${pr.number}`;
+  if (!addedCache.has(key)) {
+    /** @type {Set<string>} */
+    const set = new Set();
+    const ps = parents(dir, /** @type {{ oid: string }} */ (pr.mergeCommit).oid);
+    if (ps.length) {
+      const [base, head] = ps.length === 2 ? [git(dir, ["merge-base", ps[0], ps[1]]).trim(), ps[1]] : [ps[0], /** @type {{ oid: string }} */ (pr.mergeCommit).oid];
+      let file = "";
+      for (const l of git(dir, ["diff", "-U0", "--no-renames", base, head]).split("\n")) {
+        if (l.startsWith("+++ ")) file = l.slice(6);
+        else if (l.startsWith("+")) set.add(`${file}\0${l.slice(1)}`);
+      }
+    }
+    addedCache.set(key, set);
+  }
+  return /** @type {Set<string>} */ (addedCache.get(key));
+}
+
+/** @type {Map<string, number | undefined>} */
+const subjects = new Map();
+/**
+ * A squash commit the merge map missed (its PR merged into a branch since deleted, say)
+ * still names its PR at the end of its subject: "... (#67)".
+ * @param {string} dir @param {string} sha @param {Map<number, Pr>} prs
+ */
+function fromSubject(dir, sha, prs) {
+  if (!subjects.has(sha)) {
+    const n = Number(/\(#(\d+)\)$/.exec(git(dir, ["log", "-1", "--format=%s", sha]).trim())?.[1]);
+    subjects.set(sha, prs.has(n) && !skipped(/** @type {Pr} */ (prs.get(n))) ? n : undefined);
+  }
+  return subjects.get(sha);
 }
 
 /** @param {string} repo */
 function mineRepo(repo) {
-  const { dir, prs } = load(repo);
+  const { dir, prs, commits } = load(repo);
   const byNumber = new Map(prs.map((p) => [p.number, p]));
-  const owner = commitToPr(dir, prs);
+  const owner = commitToPr(dir, prs, commits);
   /** @type {BugCandidate[]} */
   const bugs = [];
   const fixes = prs.filter((p) => p.mergeCommit && !skipped(p) && FIX_TITLE.test(p.title));
@@ -130,10 +208,11 @@ function mineRepo(repo) {
     const tally = new Map();
     let total = 0;
     for (const r of changed.ranges) {
-      for (const sha of blame(dir, changed.base, r.file, r.start, r.count)) {
+      for (const { sha, text } of blame(dir, changed.base, r.file, r.start, r.count)) {
         total++;
-        const pr = owner.get(sha);
+        const pr = owner.get(sha) ?? fromSubject(dir, sha, byNumber);
         if (pr === undefined || pr === fix.number) continue;
+        if (!added(dir, /** @type {Pr} */ (byNumber.get(pr))).has(`${r.file}\0${text}`)) continue;
         const t = tally.get(pr) ?? { lines: 0, files: new Set() };
         t.lines++; t.files.add(r.file);
         tally.set(pr, t);

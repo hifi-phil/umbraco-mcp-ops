@@ -18,12 +18,14 @@ const here = dirname(fileURLToPath(import.meta.url));
 const cache = join(here, "../../../../.eval-cache/mine");
 const ENDPOINT = "https://api.typesafe.ai/v1/systemone";
 
-// A candidate is worth checking when most of the fix's changed lines came from one PR
-// small enough to review in one sitting.
-const MIN_SHARE = 0.5;
+// A candidate is worth checking when a good share of the fix's changed lines came from one
+// PR small enough to review in one sitting.
+const MIN_SHARE = 0.3;
 const MIN_LINES = 2;
-const MAX_INTRO_SIZE = 1500;
+const MAX_INTRO_SIZE = 5000;
 const DIFF_CHARS = 8000;
+// Jev's "could review see it" is a rough cut; the reader makes the real call.
+const MIN_VISIBLE = 0.4;
 
 export const FIX_KINDS = {
   bug: "The fix corrects code, a script, config or agent instructions that did the wrong thing as written: wrong logic, a missed case, a crash, a race, a leak, a broken command.",
@@ -121,7 +123,7 @@ for (const c of picked) {
   try { triaged.push(await ask(c)); } catch (e) { console.error(`${c.repo}#${c.fix}: ${/** @type {Error} */ (e).message}`); }
 }
 writeFileSync(join(cache, "triaged.json"), JSON.stringify(triaged, null, 2) + "\n");
-const keep = triaged.filter((t) => t.kind === "bug" && t.visible >= 0.5);
+const keep = triaged.filter((t) => t.kind === "bug" && t.visible >= MIN_VISIBLE);
 mkdirSync(join(cache, "packets"), { recursive: true });
 for (const c of keep) {
   const prs = prsOf(c.repo);
@@ -134,7 +136,7 @@ for (const c of keep) {
     `# ${c.repo} #${c.intro} <- fixed by #${c.fix}\n\nrepo: ${c.repo}\nintroducing PR: #${c.intro} ${intro.title}\nhead: ${head}\nbase: ${base}\n` +
       `blamed files: ${c.files.join(", ")}\nJev: kind=${c.kind} visible=${c.visible}\n\n` +
       `## Fix #${c.fix}: ${fix.title}\n\n${bodyOf(c.repo, c.fix)}\n\n### Fix diff (blamed files)${fence}${diffOf(dir, fix.mergeCommit.oid, c.files, 40000)}${fence}\n` +
-      `## Introducing #${c.intro}: ${intro.title}\n\n${bodyOf(c.repo, c.intro)}\n\n### Introducing diff (whole PR)${fence}${diffOf(dir, intro.mergeCommit.oid, [], 60000)}${fence}`,
+      `## Introducing #${c.intro}: ${intro.title}\n\n${bodyOf(c.repo, c.intro)}\n\n### Introducing diff (whole PR)${fence}${diffOf(dir, intro.mergeCommit.oid, [], 250000)}${fence}`,
   );
 }
 console.error(`${picked.length} after filter and dedupe; ${keep.length} are bugs review could have seen -> .eval-cache/mine/triaged.json`);

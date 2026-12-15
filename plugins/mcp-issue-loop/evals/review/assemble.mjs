@@ -21,7 +21,7 @@ const HEALTHY_SIZE = [40, 1500];
 const DOCS = /(^|\/)(README|CHANGELOG|CONTRIBUTING)[^/]*$|^docs\/|\.(png|jpg|svg)$/i;
 
 /** @typedef {{ id: string, weight: number, criteria: string }} Finding */
-/** @typedef {{ name: string, kind: "bug" | "healthy", holdout: boolean, repo: string, pr: number, fix?: number, summary: string, head: string, base: string, findings: Finding[], notFindings: never[] }} MinedCase */
+/** @typedef {{ name: string, kind: "bug" | "healthy", holdout: boolean, repo: string, pr: number, summary: string, head: string, base: string, findings: Finding[], notFindings: never[] }} MinedCase */
 
 /** @param {string} dir @param {string[]} args */
 const git = (dir, args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] });
@@ -39,12 +39,19 @@ function reviewed(dir, sha) {
 const previous = existsSync(join(here, "mined.json")) ? JSON.parse(readFileSync(join(here, "mined.json"), "utf8")) : [];
 const wasHeldOut = new Map(previous.map((c) => [c.name, c.holdout]));
 
-/** @type {MinedCase[]} */
-const bugs = readdirSync(cache)
+// One case per introducing PR: keys from different fixes of the same PR merge their findings.
+/** @type {Map<string, MinedCase>} */
+const byPr = new Map();
+for (const k of readdirSync(cache)
   .filter((f) => /^keys-\d+\.json$/.test(f))
   .flatMap((f) => JSON.parse(readFileSync(join(cache, f), "utf8")))
-  .filter((k) => k.verdict === "keep" && k.findings.length)
-  .map((k) => ({ name: k.name, kind: "bug", holdout: false, repo: k.repo, pr: k.pr, fix: k.fix, summary: k.summary, head: k.head, base: k.base, findings: k.findings, notFindings: [] }));
+  .filter((k) => k.verdict === "keep" && k.findings.length)) {
+  const name = `${k.repo.split("/")[1].toLowerCase()}-pr${k.pr}`;
+  const c = byPr.get(name);
+  if (c) c.findings.push(...k.findings.filter((/** @type {Finding} */ f) => !c.findings.some((g) => g.id === f.id)));
+  else byPr.set(name, { name, kind: "bug", holdout: false, repo: k.repo, pr: k.pr, summary: k.summary, head: k.head, base: k.base, findings: [...k.findings], notFindings: [] });
+}
+const bugs = [...byPr.values()];
 
 /** @type {{ healthy: { repo: string, pr: number, title: string, size: number }[] }} */
 const { healthy } = JSON.parse(readFileSync(join(cache, "candidates.json"), "utf8"));
