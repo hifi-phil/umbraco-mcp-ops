@@ -58,6 +58,13 @@ function diffOf(dir, sha, files = [], max = DIFF_CHARS) {
   return d.length > max ? d.slice(0, max) + "\n[... diff truncated]" : d;
 }
 
+/** The introducing change: a PR, or a commit (`introCommit`) no PR owns. @param {BugCandidate} c @param {Map<number, any>} prs */
+function introOf(c, prs) {
+  if (!c.introCommit) return prs.get(c.intro);
+  const dir = join(cache, c.repo.split("/")[1]);
+  return { title: git(dir, ["log", "-1", "--format=%s", c.introCommit]).trim(), body: git(dir, ["log", "-1", "--format=%b", c.introCommit]).slice(0, 3000), mergeCommit: { oid: c.introCommit } };
+}
+
 /** @param {string} repo @param {number} n */
 function bodyOf(repo, n) {
   const f = join(cache, `${repo.split("/")[1]}.body-${n}.txt`);
@@ -72,7 +79,7 @@ const titleKey = (t) => t.toLowerCase().replace(/\(#\d+\)|#\d+|\[v?\d+[^\]]*\]|\
 async function ask(c) {
   const prs = prsOf(c.repo);
   const dir = join(cache, c.repo.split("/")[1]);
-  const fix = prs.get(c.fix), intro = prs.get(c.intro);
+  const fix = prs.get(c.fix), intro = introOf(c, prs);
   const state = {
     introducing_pr: { title: intro.title, diff: diffOf(dir, intro.mergeCommit.oid, c.files) },
     fix_pr: { title: fix.title, body: bodyOf(c.repo, c.fix), diff: diffOf(dir, fix.mergeCommit.oid, c.files) },
@@ -128,15 +135,19 @@ mkdirSync(join(cache, "packets"), { recursive: true });
 for (const c of keep) {
   const prs = prsOf(c.repo);
   const dir = join(cache, c.repo.split("/")[1]);
-  const fix = prs.get(c.fix), intro = prs.get(c.intro);
+  const fix = prs.get(c.fix), intro = introOf(c, prs);
   const { head, base } = reviewed(dir, intro.mergeCommit.oid);
   const fence = "\n````\n";
   writeFileSync(
     join(cache, "packets", `${c.repo.split("/")[1]}-${c.fix}.md`),
-    `# ${c.repo} #${c.intro} <- fixed by #${c.fix}\n\nrepo: ${c.repo}\nintroducing PR: #${c.intro} ${intro.title}\nhead: ${head}\nbase: ${base}\n` +
+    `# ${c.repo} ${c.introCommit ? `commit ${c.introCommit.slice(0, 7)}` : `#${c.intro}`} <- fixed by #${c.fix}\n\nrepo: ${c.repo}\n` +
+      (c.introCommit
+        ? `introducing change: commit ${c.introCommit} ${intro.title} (no PR in this repo wrote these lines; the commit is the change)\ncase name: ${c.repo.split("/")[1].toLowerCase()}-c${c.introCommit.slice(0, 7)}\ncommit: ${c.introCommit}\n`
+        : `introducing PR: #${c.intro} ${intro.title}\ncase name: ${c.repo.split("/")[1].toLowerCase()}-pr${c.intro}\n`) +
+      `head: ${head}\nbase: ${base}\n` +
       `blamed files: ${c.files.join(", ")}\nJev: kind=${c.kind} visible=${c.visible}\n\n` +
       `## Fix #${c.fix}: ${fix.title}\n\n${bodyOf(c.repo, c.fix)}\n\n### Fix diff (blamed files)${fence}${diffOf(dir, fix.mergeCommit.oid, c.files, 40000)}${fence}\n` +
-      `## Introducing #${c.intro}: ${intro.title}\n\n${bodyOf(c.repo, c.intro)}\n\n### Introducing diff (whole PR)${fence}${diffOf(dir, intro.mergeCommit.oid, [], 250000)}${fence}`,
+      `## Introducing ${c.introCommit ? "commit" : `#${c.intro}`}: ${intro.title}\n\n${c.introCommit ? intro.body : bodyOf(c.repo, c.intro)}\n\n### Introducing diff (whole PR)${fence}${diffOf(dir, intro.mergeCommit.oid, [], 250000)}${fence}`,
   );
 }
 console.error(`${picked.length} after filter and dedupe; ${keep.length} are bugs review could have seen -> .eval-cache/mine/triaged.json`);

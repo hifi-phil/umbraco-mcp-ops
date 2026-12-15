@@ -21,7 +21,7 @@ const HEALTHY_SIZE = [40, 1500];
 const DOCS = /(^|\/)(README|CHANGELOG|CONTRIBUTING)[^/]*$|^docs\/|\.(png|jpg|svg)$/i;
 
 /** @typedef {{ id: string, weight: number, criteria: string }} Finding */
-/** @typedef {{ name: string, kind: "bug" | "healthy", holdout: boolean, repo: string, pr: number, summary: string, head: string, base: string, findings: Finding[], notFindings: never[] }} MinedCase */
+/** @typedef {{ name: string, kind: "bug" | "healthy", holdout: boolean, repo: string, pr: number, commit?: string, summary: string, head: string, base: string, findings: Finding[], notFindings: never[] }} MinedCase */
 
 /** @param {string} dir @param {string[]} args */
 const git = (dir, args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] });
@@ -46,10 +46,11 @@ for (const k of readdirSync(cache)
   .filter((f) => /^keys-\d+\.json$/.test(f))
   .flatMap((f) => JSON.parse(readFileSync(join(cache, f), "utf8")))
   .filter((k) => k.verdict === "keep" && k.findings.length)) {
-  const name = `${k.repo.split("/")[1].toLowerCase()}-pr${k.pr}`;
+  // A commit no PR owns is its own change: named -c<sha>, with no PR number.
+  const name = `${k.repo.split("/")[1].toLowerCase()}-${k.commit ? `c${k.commit.slice(0, 7)}` : `pr${k.pr}`}`;
   const c = byPr.get(name);
   if (c) c.findings.push(...k.findings.filter((/** @type {Finding} */ f) => !c.findings.some((g) => g.id === f.id)));
-  else byPr.set(name, { name, kind: "bug", holdout: false, repo: k.repo, pr: k.pr, summary: k.summary, head: k.head, base: k.base, findings: [...k.findings], notFindings: [] });
+  else byPr.set(name, { name, kind: "bug", holdout: false, repo: k.repo, pr: k.commit ? 0 : k.pr, ...(k.commit ? { commit: k.commit } : {}), summary: k.summary, head: k.head, base: k.base, findings: [...k.findings], notFindings: [] });
 }
 const bugs = [...byPr.values()];
 

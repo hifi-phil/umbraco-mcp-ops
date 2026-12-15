@@ -47,7 +47,7 @@ Haiku misgraded clear matches.
 way Anthropic's `/eval-builder` builds a set for `/code-review`. They're e2e only, named
 `<repo>-pr<N>`, and tagged `mined`, `bug` or `healthy`, and `tune` or `holdout`.
 
-- **bug**: a PR a later fix traces back to. Its grader is the defect the fix corrected.
+- **bug**: a PR a later fix traces back to, or the commit where no PR wrote the lines (`<repo>-c<sha>`: history copied in, a direct push). Its grader is the defect the fix corrected. A fix is a PR titled fix or revert, or one that names a closed issue.
 - **healthy**: an older PR no fix traces back to. Its grader passes only when the review
   keeps no findings, so anything it keeps is noise.
 - **holdout**: a fixed third of each kind. Tune on `tune`; run `holdout` only to report a
@@ -62,6 +62,7 @@ node $E/triage.mjs     # Jev: was it a bug, could review have seen it; writes a 
 # read each packet in .eval-cache/mine/packets/ and write keys-<n>.json (keep or reject,
 # and the answer key): see mined.json for the shape
 node $E/assemble.mjs   # kept keys + as many healthy PRs -> mined.json
+node $E/score.mjs r.json   # recall on bugs (most runs agree), noise on healthy, by tune/holdout
 ```
 
 `triage.mjs` sends PR titles, bodies and diffs to api.typesafe.ai; every repo mined is

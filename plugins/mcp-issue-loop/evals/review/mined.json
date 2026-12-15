@@ -375,6 +375,73 @@
     "notFindings": []
   },
   {
+    "name": "umbraco-cms-mcp-editor-c99ae22a",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-CMS-MCP-Editor",
+    "pr": 0,
+    "commit": "99ae22acf16f727034106eedea79567756e70ab8",
+    "summary": "Adds a site-structure collection with tree-summary, orphan-pages and deep-pages report tools.",
+    "head": "99ae22acf16f727034106eedea79567756e70ab8",
+    "base": "4576055b4c75357a5b2836ff908a876f090a9ccd",
+    "findings": [
+      {
+        "id": "unbounded-serial-tree-walk",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/site-structure/get/report-site-tree-summary.ts` (around lines 50-92): `buildTreeNodes` awaits one chained children request per page with children, strictly one after another, and has no cap on total pages or time. `maxDepth` is an unbounded `z.number()`. On a large site the tool makes hundreds of sequential round trips and can run for minutes or hit tool timeouts. Suggesting bounded parallel fetching, a page/time budget with a truncation flag, or validating/capping maxDepth counts."
+      },
+      {
+        "id": "silent-child-truncation",
+        "weight": 1,
+        "criteria": "`src/umbraco-api/tools/site-structure/get/report-site-tree-summary.ts` (around lines 40-48): `fetchTreeLevel` asks for only `take: 100, skip: 0` and never pages further, and returns `[]` when the call errors. A page with more than 100 children, or a failed request, silently produces an incomplete tree with wrong `totalPages`/`childCount`, and nothing signals it. Suggesting pagination, or reporting truncation/errors in the output, counts."
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-cms-mcp-editor-cf8a81d7",
+    "kind": "bug",
+    "holdout": true,
+    "repo": "umbraco/Umbraco-CMS-MCP-Editor",
+    "pr": 0,
+    "commit": "f8a81d7e6a4d00555ee9f09283e1448f6cd7e046",
+    "summary": "Adds post-save server-side validation and preview/published URLs to content write tools.",
+    "head": "f8a81d7e6a4d00555ee9f09283e1448f6cd7e046",
+    "base": "3eee32bf9b710873b146fcb284856a5ea566208c",
+    "findings": [
+      {
+        "id": "validation-call-failure-reported-as-invalid",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/helpers/validate-document.ts` (around lines 96-109): after a successful save, the helper calls the chained `validate-document` tool. That is the create-validation endpoint (POST /document/validate), not the update-validation endpoint for an existing document. Any non-ok result, including a 401/403 because the user lacks permission for that endpoint, is mapped to `valid: false` with a `__document__` error. Tools then tell the agent a correctly saved page is broken and unpublishable. This contradicts the doc comment, which says validation that can't be reached returns valid. Suggesting that auth/permission (or other non-validation) failures be reported as 'validation unavailable' rather than invalid, or switching to the per-document update-validation endpoint, counts."
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-engage-mcp-dev-c05a80b8",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-Engage-MCP-Dev",
+    "pr": 0,
+    "commit": "05a80b858e7d504739fa2c3ad62a52bb5f97a52f",
+    "summary": "Replaces post-ab-test's raw full-entity input with a minimal schema and synthesizes the request body in the handler.",
+    "head": "05a80b858e7d504739fa2c3ad62a52bb5f97a52f",
+    "base": "c4ce6573df598688b2b7fc3a969817ce7c838078",
+    "findings": [
+      {
+        "id": "projectid-hardcoded-null",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/ab-test/post/post-ab-test.ts` (around line 85): the synthesized body always sends `projectId: null`, and the new input schema has no project field. The previous full-body schema let callers set it. Every test created through the tool is ungrouped and can't be placed under an A/B test project, so it won't show when browsing by project. Suggesting an optional projectId input that is wired through counts."
+      },
+      {
+        "id": "spliturl-single-page",
+        "weight": 1,
+        "criteria": "`src/umbraco-api/tools/ab-test/post/post-ab-test.ts` (around lines 24 and 116): `testType` accepts 'SplitUrl', but the handler always builds a single `umbracoPageVariants` entry from `pageUnique`, and both variants get `redirectNodeKey: null`. A split-URL test has no second page to redirect the variant to, so it cannot be created correctly. Suggesting a second page input for SplitUrl, pinned through each variant's redirectNodeKey, or rejecting/removing SplitUrl, counts."
+      }
+    ],
+    "notFindings": []
+  },
+  {
     "name": "umbraco-mcp-ops-pr1",
     "kind": "healthy",
     "holdout": true,
@@ -507,26 +574,50 @@
     "notFindings": []
   },
   {
-    "name": "umbraco-cms-mcp-editor-pr61",
+    "name": "umbraco-cms-mcp-editor-pr60",
     "kind": "healthy",
     "holdout": false,
     "repo": "umbraco/Umbraco-CMS-MCP-Editor",
-    "pr": 61,
-    "summary": "feat: support --sqlite in bootstrap-demo-site.sh (backport from v18) …",
+    "pr": 60,
+    "summary": "feat: support --sqlite in bootstrap-demo-site.sh (backport from v18)",
     "head": "abcdf4cecbf868e64a33c40c309698517eb6df1a",
     "base": "19de4848cce43e18875c38b353a42d9376ec0b8f",
     "findings": [],
     "notFindings": []
   },
   {
-    "name": "umbraco-cms-mcp-editor-pr219",
+    "name": "umbraco-cms-mcp-editor-pr94",
     "kind": "healthy",
     "holdout": false,
     "repo": "umbraco/Umbraco-CMS-MCP-Editor",
-    "pr": 219,
-    "summary": "Load mcp-dev's collections on first request, not at Worker startup (v17 line)",
-    "head": "f0406ac9ac96b1e8974556244c853391dc9d1995",
-    "base": "ecc40b94db0a6ff075cc97fad2c06b1a875bb220",
+    "pr": 94,
+    "summary": "Port rename-page to use update-document-name",
+    "head": "0bf1d46aa019cf5d81288f22611dbcc55acdb8be",
+    "base": "07e36498f40877ce7c268f423c87470469eab640",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-cms-mcp-editor-pr203",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-CMS-MCP-Editor",
+    "pr": 203,
+    "summary": "Normalize thrown chained-tool errors in chainCms (port from v17)",
+    "head": "0f33c790c859ad8ab341a702836da0e6e9dd4ac8",
+    "base": "8885c81e9d49b04d38f8610bc400fb8304bac449",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-cms-mcp-editor-pr238",
+    "kind": "healthy",
+    "holdout": true,
+    "repo": "umbraco/Umbraco-CMS-MCP-Editor",
+    "pr": 238,
+    "summary": "[v17] Backport #233: empty page URLs, unbounded URL batches, search-content description",
+    "head": "f0654702ed9d40e22f4880ce10fd4cfe93d8ecf8",
+    "base": "bcd7f64200fac41c67cc9109d163d1a106d3481c",
     "findings": [],
     "notFindings": []
   },
@@ -591,14 +682,14 @@
     "notFindings": []
   },
   {
-    "name": "umbraco-automate-mcp-dev-pr19",
+    "name": "umbraco-automate-mcp-dev-pr18",
     "kind": "healthy",
     "holdout": false,
     "repo": "umbraco/Umbraco-Automate-MCP-Dev",
-    "pr": 19,
-    "summary": "chore: Add azure pipeline.yml to project root",
-    "head": "3a7915db30f1b6812d3b732701f97d0664842bc0",
-    "base": "a0fb842d2408f1a737f24dae66a22a85c266fd45",
+    "pr": 18,
+    "summary": "chore: Add azure-pipelines.yml to project root",
+    "head": "e29d3850f11d60b190795f2ce44e9eaf7054953c",
+    "base": "3212e0827380ab6cedddb1ecd89be2548a8eae8f",
     "findings": [],
     "notFindings": []
   },

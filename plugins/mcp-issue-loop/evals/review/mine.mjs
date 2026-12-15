@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Mines merged-PR history for eval cases, the way /eval-builder does for /code-review:
-// - bug cases: a fix or revert PR, or a PR that closes an issue, traced back by blaming the lines it changed to the PR
-//   that wrote them (the "introducing" PR, which review should have caught);
+//   that wrote them (the "introducing" PR, which review should have caught), or to the commit
+//   that wrote them where no PR did (history copied in, a direct push); (the "introducing" PR, which review should have caught);
 // - healthy cases: older code PRs no later fix traces back to (any finding on one is noise).
 // Clones each repo (full history) and caches its PR list under .eval-cache/mine/, then
 // writes candidates to .eval-cache/mine/candidates.json. Candidates still need checking
@@ -36,7 +36,8 @@ const SKIP_PATH = /(^|\/)(package-lock\.json|CHANGELOG\.md|VERSION|marketplace\.
 const HEALTHY_AGE_DAYS = 30;
 
 /** @typedef {{ number: number, title: string, body: string, baseRefName: string, mergeCommit: { oid: string } | null, mergedAt: string, additions: number, deletions: number, changedFiles: number, author: { login: string } }} Pr */
-/** @typedef {{ repo: string, fix: number, fixTitle: string, intro: number, introTitle: string, introSize: number, share: number, lines: number, files: string[] }} BugCandidate */
+/** `intro` is 0 and `introCommit` set when a commit, not a PR, wrote the lines. */
+/** @typedef {{ repo: string, introCommit?: string, fix: number, fixTitle: string, intro: number, introTitle: string, introSize: number, share: number, lines: number, files: string[] }} BugCandidate */
 /** @typedef {{ repo: string, pr: number, title: string, size: number }} HealthyCandidate */
 
 /** @param {string} dir @param {string[]} args */
@@ -163,7 +164,7 @@ const addedCache = new Map();
  * @param {string} dir @param {Pr} pr
  */
 function added(dir, pr) {
-  const key = `${dir}#${pr.number}`;
+  const key = `${dir}#${/** @type {{ oid: string }} */ (pr.mergeCommit).oid}`;
   if (!addedCache.has(key)) {
     /** @type {Set<string>} */
     const set = new Set();
@@ -179,6 +180,26 @@ function added(dir, pr) {
     addedCache.set(key, set);
   }
   return /** @type {Set<string>} */ (addedCache.get(key));
+}
+
+/** @type {Map<string, Pr | null>} */
+const commitChanges = new Map();
+/**
+ * A non-merge commit as a change of its own, shaped like a PR (number 0), when it added
+ * `line` itself. @param {string} dir @param {string} sha @param {string} line
+ */
+function asCommit(dir, sha, line) {
+  if (!commitChanges.has(sha)) {
+    const ps = parents(dir, sha);
+    if (ps.length !== 1) commitChanges.set(sha, null);
+    else {
+      const [title, date] = git(dir, ["log", "-1", "--format=%s%x00%cI", sha]).trim().split("\0");
+      const size = git(dir, ["diff", "--numstat", ps[0], sha]).split("\n").reduce((n, l) => n + (Number(l.split("\t")[0]) || 0) + (Number(l.split("\t")[1]) || 0), 0);
+      commitChanges.set(sha, /** @type {Pr} */ ({ number: 0, title, body: "", baseRefName: "", mergeCommit: { oid: sha }, mergedAt: new Date(date).toISOString(), additions: size, deletions: 0, changedFiles: 0, author: { login: "" } }));
+    }
+  }
+  const pr = commitChanges.get(sha);
+  return pr && added(dir, pr).has(line) ? { key: `c${sha}`, pr, commit: sha } : null;
 }
 
 /** @type {Map<string, number | undefined>} */
@@ -209,31 +230,34 @@ function mineRepo(repo) {
   for (const fix of fixes) {
     const changed = changedRanges(dir, /** @type {{ oid: string }} */ (fix.mergeCommit).oid);
     if (!changed) continue;
-    /** @type {Map<number, { lines: number, files: Set<string> }>} */
+    /** Keyed by PR number, or "c<sha>" for a commit no PR owns. @type {Map<number | string, { pr: Pr, commit?: string, lines: number, files: Set<string> }>} */
     const tally = new Map();
     let total = 0;
     for (const r of changed.ranges) {
       for (const { sha, text } of blame(dir, changed.base, r.file, r.start, r.count)) {
         total++;
-        const pr = owner.get(sha) ?? fromSubject(dir, sha, byNumber);
-        if (pr === undefined || pr === fix.number) continue;
-        if (!added(dir, /** @type {Pr} */ (byNumber.get(pr))).has(`${r.file}\0${text}`)) continue;
-        const t = tally.get(pr) ?? { lines: 0, files: new Set() };
+        const num = owner.get(sha) ?? fromSubject(dir, sha, byNumber);
+        if (num === fix.number) continue;
+        const line = `${r.file}\0${text}`;
+        const byPr = num === undefined ? undefined : byNumber.get(num);
+        // No PR wrote the line: the commit that did is the change a reviewer would have seen.
+        const owned = byPr && added(dir, byPr).has(line) ? { key: /** @type {number | string} */ (num), pr: byPr, commit: undefined } : asCommit(dir, sha, line);
+        if (!owned) continue;
+        const t = tally.get(owned.key) ?? { pr: owned.pr, commit: owned.commit, lines: 0, files: new Set() };
         t.lines++; t.files.add(r.file);
-        tally.set(pr, t);
+        tally.set(owned.key, t);
       }
     }
-    const top = [...tally.entries()].sort((a, b) => b[1].lines - a[1].lines)[0];
-    if (!top) continue;
-    const intro = byNumber.get(top[0]);
-    if (!intro || intro.mergedAt > fix.mergedAt) continue;
+    const top = [...tally.values()].sort((a, b) => b.lines - a.lines)[0];
+    if (!top || top.pr.mergedAt > fix.mergedAt) continue;
+    const intro = top.pr;
     bugs.push({
-      repo, fix: fix.number, fixTitle: fix.title, intro: intro.number, introTitle: intro.title,
-      introSize: intro.additions + intro.deletions, share: Math.round((100 * top[1].lines) / total) / 100,
-      lines: top[1].lines, files: [...top[1].files],
+      repo, ...(top.commit ? { introCommit: top.commit } : {}), fix: fix.number, fixTitle: fix.title, intro: intro.number,
+      introTitle: intro.title, introSize: intro.additions + intro.deletions, share: Math.round((100 * top.lines) / total) / 100,
+      lines: top.lines, files: [...top.files],
     });
   }
-  const traced = new Set(bugs.map((b) => b.intro));
+  const traced = new Set(bugs.filter((b) => !b.introCommit).map((b) => b.intro));
   const cutoff = new Date(Date.now() - HEALTHY_AGE_DAYS * 864e5).toISOString();
   /** @type {HealthyCandidate[]} */
   const healthy = prs
