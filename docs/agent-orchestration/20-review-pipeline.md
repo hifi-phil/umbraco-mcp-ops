@@ -204,8 +204,24 @@ Phases 2–3.
   this do what the issue asked?
 - The pipeline publishes the one `review` check; the Worker reads it in
   place of the review outcome.
+- **Choose a model for each step, by measurement.** With Jev in front,
+  review is a chain of steps, each with its own model:
+  - Jev triage per hunk (cheapest);
+  - the orchestrator and step 4 (consolidate, verify);
+  - each reviewer agent;
+  - an optional advisor (Opus or Fable) consulted only for the hard calls
+    in verify.
 
-**Exit:** the targets below, held over real work, not self-made issues.
+  Use the cheapest model that holds recall at each step, measured against
+  the Phase 1 baseline with the eval tier for that step: replay for step 4,
+  a single-agent run for each reviewer, and one e2e run to confirm the
+  whole chain. Jev's escalation decides which steps run on a PR at all,
+  so measure the chain with Jev in front, not each step alone. Anthropic's
+  agents set `model: inherit`, so the skill names the model each one runs
+  on.
+
+**Exit:** the targets below, held over real work, not self-made issues,
+with each step's model chosen from eval results.
 
 ### Phase 6: the policy layer
 
