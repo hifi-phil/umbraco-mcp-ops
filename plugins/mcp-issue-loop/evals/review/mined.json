@@ -12,7 +12,8 @@
       {
         "id": "grid-depth-double-counted",
         "weight": 2,
-        "criteria": "`src/umbraco-api/tools/helpers/block-inspector.ts` (around lines 197-211, `walkLayoutKeys`): one Block Grid nesting level costs two depth steps, because the walk adds 1 going into a block's `areas` and adds 1 again going into each area's `items`, and every editor-alias root array costs one more. With `MAX_BLOCK_WALK_DEPTH` = 20, only about 10 grid levels get walked. Blocks deeper than that are left out of the display order, and `inDisplayOrder` then marks them `orphaned: true` even though they are displayed. Suggesting that areas-then-items count as a single level, or a depth limit that matches real grid depth, counts."
+        "criteria": "`src/umbraco-api/tools/helpers/block-inspector.ts` (around lines 197-211, `walkLayoutKeys`): one Block Grid nesting level costs two depth steps, because the walk adds 1 going into a block's `areas` and adds 1 again going into each area's `items`, and every editor-alias root array costs one more. With `MAX_BLOCK_WALK_DEPTH` = 20, only about 10 grid levels get walked. Blocks deeper than that are left out of the display order, and `inDisplayOrder` then marks them `orphaned: true` even though they are displayed. Suggesting that areas-then-items count as a single level, or a depth limit that matches real grid depth, counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -30,7 +31,8 @@
       {
         "id": "version-check-compares-own-package-major",
         "weight": 2,
-        "criteria": "`template/src/index.ts` (around line 119), with `packages/mcp-server-sdk/src/version-check/check-umbraco-version.ts` (around line 111): the template passes `mcpVersion: packageJson.version`, and the check compares that version's major with the connected Umbraco's major. The template's own version is `1.0.0-beta.x` (scaffolded projects start at `1.0.0`), which has nothing to do with the Umbraco major it targets. So every new server sees major `1` against Umbraco 15-18, reports a mismatch, and now that the hook is wired in, blocks the first tool call with a false warning. Suggesting a comparison against an explicit or derived target Umbraco major (or not blocking unless one is configured) counts."
+        "criteria": "`template/src/index.ts` (around line 119), with `packages/mcp-server-sdk/src/version-check/check-umbraco-version.ts` (around line 111): the template passes `mcpVersion: packageJson.version`, and the check compares that version's major with the connected Umbraco's major. The template's own version is `1.0.0-beta.x` (scaffolded projects start at `1.0.0`), which has nothing to do with the Umbraco major it targets. So every new server sees major `1` against Umbraco 15-18, reports a mismatch, and now that the hook is wired in, blocks the first tool call with a false warning. Suggesting a comparison against an explicit or derived target Umbraco major (or not blocking unless one is configured) counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -48,7 +50,8 @@
       {
         "id": "debug-console-log-to-stdout",
         "weight": 2,
-        "criteria": "`packages/mcp-server-sdk/src/http/umbraco-fetch-client.ts` (around lines 522-543): leftover debug logging runs on every request, whatever `enableLogging` says. `console.log(\"[sdk-fetch] body shape:\", ...)` always runs, and for Web FormData so does `console.log(\"[sdk-fetch] web formdata entries:\", ...)`. They write to stdout, which in a stdio MCP server carries the JSON-RPC protocol, so every API call puts non-protocol output into the stream. They also log request URLs and upload details in production. Suggesting removing the debug blocks, or gating them behind logging and sending them to stderr, counts."
+        "criteria": "`packages/mcp-server-sdk/src/http/umbraco-fetch-client.ts` (around lines 522-543): leftover debug logging runs on every request, whatever `enableLogging` says. `console.log(\"[sdk-fetch] body shape:\", ...)` always runs, and for Web FormData so does `console.log(\"[sdk-fetch] web formdata entries:\", ...)`. They write to stdout, which in a stdio MCP server carries the JSON-RPC protocol, so every API call puts non-protocol output into the stream. They also log request URLs and upload details in production. Suggesting removing the debug blocks, or gating them behind logging and sending them to stderr, counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -66,7 +69,8 @@
       {
         "id": "secrets-inherit-cross-owner",
         "weight": 2,
-        "criteria": "`plugins/loop-dispatch/skills/new-loop-routine/references/caller-workflow.yml` (around line 24), with `.github/workflows/loop-dispatch.yml` (around line 15): the caller in each target repo (the umbraco/* MCP repos) calls `hifi-phil/umbraco-mcp-ops/.github/workflows/loop-dispatch.yml@main` with `secrets: inherit`, and the reusable workflow declares `workflow_call: {}` with no secrets. `secrets: inherit` only forwards secrets when caller and called workflow are in the same org/enterprise, so across owners LOOP_DISPATCH_FIRE_URL and LOOP_DISPATCH_TOKEN arrive empty and the fire step fails. Suggesting declaring the secrets under `workflow_call.secrets` and passing them explicitly from the caller, or otherwise noting that inherit won't forward across the owner boundary, counts."
+        "criteria": "`plugins/loop-dispatch/skills/new-loop-routine/references/caller-workflow.yml` (around line 24), with `.github/workflows/loop-dispatch.yml` (around line 15): the caller in each target repo (the umbraco/* MCP repos) calls `hifi-phil/umbraco-mcp-ops/.github/workflows/loop-dispatch.yml@main` with `secrets: inherit`, and the reusable workflow declares `workflow_call: {}` with no secrets. `secrets: inherit` only forwards secrets when caller and called workflow are in the same org/enterprise, so across owners LOOP_DISPATCH_FIRE_URL and LOOP_DISPATCH_TOKEN arrive empty and the fire step fails. Suggesting declaring the secrets under `workflow_call.secrets` and passing them explicitly from the caller, or otherwise noting that inherit won't forward across the owner boundary, counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -84,7 +88,8 @@
       {
         "id": "review-not-pinned-to-head-sha",
         "weight": 2,
-        "criteria": "`plugins/release-flow/agents/release-reviewer.md` (around line 22), with Step 2.5 of `plugins/release-flow/skills/auto-release-loop/SKILL.md` (around line 66): the reviewer is told 'the release branch is checked out, so you may Read repo files directly' and judges version files and changelog from whatever local working tree the session has. Nothing records or verifies the PR's head commit SHA, so if someone pushes to the release branch after the last fetch, or the session's checkout is stale or on another branch, the gate judges different content from what CI passed and what Step 3 merges, giving a wrong PASS or BLOCK before an irreversible publish. Suggesting the loop re-fetch the PR head SHA and read the files pinned to that SHA (e.g. via the GitHub API), or check the head is unchanged before merging, counts."
+        "criteria": "`plugins/release-flow/agents/release-reviewer.md` (around line 22), with Step 2.5 of `plugins/release-flow/skills/auto-release-loop/SKILL.md` (around line 66): the reviewer is told 'the release branch is checked out, so you may Read repo files directly' and judges version files and changelog from whatever local working tree the session has. Nothing records or verifies the PR's head commit SHA, so if someone pushes to the release branch after the last fetch, or the session's checkout is stale or on another branch, the gate judges different content from what CI passed and what Step 3 merges, giving a wrong PASS or BLOCK before an irreversible publish. Suggesting the loop re-fetch the PR head SHA and read the files pinned to that SHA (e.g. via the GitHub API), or check the head is unchanged before merging, counts.",
+        "kind": "agent_instructions"
       }
     ],
     "notFindings": []
@@ -102,7 +107,8 @@
       {
         "id": "stale-pr-by-branch-name",
         "weight": 2,
-        "criteria": "`.github/workflows/sync-main-to-dev.yml` (around lines 74-83): the PR is found and merged by branch name (`gh pr view chore/merge-main-to-dev`, `gh pr merge chore/merge-main-to-dev`), but that same branch name is reused every release. From the second release on, `gh pr view` matches the previous release's already-merged PR, so no new PR is created, and `gh pr merge` resolves to that merged PR and no-ops with exit 0, leaving dev un-synced while the run shows green. Suggesting looking up only an open PR for this head/base (e.g. `gh pr list --state open`) and merging by the PR number it returns or that `gh pr create` prints, or adding a check that dev contains main afterwards, counts."
+        "criteria": "`.github/workflows/sync-main-to-dev.yml` (around lines 74-83): the PR is found and merged by branch name (`gh pr view chore/merge-main-to-dev`, `gh pr merge chore/merge-main-to-dev`), but that same branch name is reused every release. From the second release on, `gh pr view` matches the previous release's already-merged PR, so no new PR is created, and `gh pr merge` resolves to that merged PR and no-ops with exit 0, leaving dev un-synced while the run shows green. Suggesting looking up only an open PR for this head/base (e.g. `gh pr list --state open`) and merging by the PR number it returns or that `gh pr create` prints, or adding a check that dev contains main afterwards, counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -120,7 +126,8 @@
       {
         "id": "rest-create-failure-swallowed",
         "weight": 1,
-        "criteria": "`plugins/mcp-issue-loop/hooks/capture-proto-learning.sh` (around lines 110-121): the REST issue create uses `curl -sS` with no `--fail` and no status check, pipes the body straight into `jq -r '.html_url // empty'`, and on an empty result logs only `REST issue create failed for: <title>`. Any error response (a 401/403 for a token without access, a 422 for a missing label) is thrown away, so the hook fails silently in exactly the unattended cloud case it was added for, with nothing in the log saying why. Suggesting capturing the HTTP status (e.g. `-w '%{http_code}'`) and logging it with the response body on any non-201 counts."
+        "criteria": "`plugins/mcp-issue-loop/hooks/capture-proto-learning.sh` (around lines 110-121): the REST issue create uses `curl -sS` with no `--fail` and no status check, pipes the body straight into `jq -r '.html_url // empty'`, and on an empty result logs only `REST issue create failed for: <title>`. Any error response (a 401/403 for a token without access, a 422 for a missing label) is thrown away, so the hook fails silently in exactly the unattended cloud case it was added for, with nothing in the log saying why. Suggesting capturing the HTTP status (e.g. `-w '%{http_code}'`) and logging it with the response body on any non-201 counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -138,7 +145,8 @@
       {
         "id": "merged-release-refires-before-part",
         "weight": 2,
-        "criteria": "`worker/src/coordinate/release.ts` (around line 62) with the new `graph/graph.ts` rules: after the Worker merges the release PR, both the `release_approved` and `release_merged` rules go to `noop`, so the issue stays in plain `auto-releasing` and nothing records that the merge happened. If firing `release-publish` is lost or it times out (watchdog, `ai-stuck`), anything that recovers the issue from its label (the sweep re-firing the label's routine, or a person re-adding `auto-releasing`) starts `auto-release-loop` again on a version already merged into main, rather than re-running `release-publish`. Suggesting persisting a merged marker (or a distinct state/label) after the merge and routing retries to `release-publish` when it is set, cleared on `release_published`, counts."
+        "criteria": "`worker/src/coordinate/release.ts` (around line 62) with the new `graph/graph.ts` rules: after the Worker merges the release PR, both the `release_approved` and `release_merged` rules go to `noop`, so the issue stays in plain `auto-releasing` and nothing records that the merge happened. If firing `release-publish` is lost or it times out (watchdog, `ai-stuck`), anything that recovers the issue from its label (the sweep re-firing the label's routine, or a person re-adding `auto-releasing`) starts `auto-release-loop` again on a version already merged into main, rather than re-running `release-publish`. Suggesting persisting a merged marker (or a distinct state/label) after the merge and routing retries to `release-publish` when it is set, cleared on `release_published`, counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -156,7 +164,8 @@
       {
         "id": "git-push-allow-bypasses-force-deny",
         "weight": 2,
-        "criteria": "`scripts/cloud-skill-sync/cloud-skill-sync.sh` (around lines 84-88): it allows `Bash(git push:*)` for unattended routines and tries to block force-pushes with prefix deny rules (`git push --force:*`, `git push -f:*`, `git push --force-with-lease:*`). Those only match the flag written directly after `push`, so `git push origin main --force`, `git push origin +main`, `git push --delete`/`origin :branch`, `--mirror` or a push straight to `main`/`dev` all run without approval. Suggesting not allowing `git push` broadly, e.g. a narrow wrapper script that pushes only the current branch without force and refuses protected branches, counts."
+        "criteria": "`scripts/cloud-skill-sync/cloud-skill-sync.sh` (around lines 84-88): it allows `Bash(git push:*)` for unattended routines and tries to block force-pushes with prefix deny rules (`git push --force:*`, `git push -f:*`, `git push --force-with-lease:*`). Those only match the flag written directly after `push`, so `git push origin main --force`, `git push origin +main`, `git push --delete`/`origin :branch`, `--mirror` or a push straight to `main`/`dev` all run without approval. Suggesting not allowing `git push` broadly, e.g. a narrow wrapper script that pushes only the current branch without force and refuses protected branches, counts.",
+        "kind": "security"
       }
     ],
     "notFindings": []
@@ -174,7 +183,8 @@
       {
         "id": "create-element-ignores-composition-properties",
         "weight": 2,
-        "criteria": "`src/umbraco-api/tools/element/post/create-element.ts` (around lines 35-59): the editorAlias lookup is built only from `typeResult.data.properties`, the element type's own properties, so a value for a property inherited through a composition finds no entry and is sent with `editorAlias: \"\"` (the `?? \"\"` fallback also hides aliases that don't exist at all), and Umbraco rejects the create with an opaque 400. Suggesting resolving composition-inherited properties too (walking the type's `compositions`), or failing early with a clear error for aliases that can't be resolved instead of sending an empty editorAlias, counts."
+        "criteria": "`src/umbraco-api/tools/element/post/create-element.ts` (around lines 35-59): the editorAlias lookup is built only from `typeResult.data.properties`, the element type's own properties, so a value for a property inherited through a composition finds no entry and is sent with `editorAlias: \"\"` (the `?? \"\"` fallback also hides aliases that don't exist at all), and Umbraco rejects the create with an opaque 400. Suggesting resolving composition-inherited properties too (walking the type's `compositions`), or failing early with a clear error for aliases that can't be resolved instead of sending an empty editorAlias, counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -192,7 +202,8 @@
       {
         "id": "starter-kit-not-pinned-for-stable-cms",
         "weight": 2,
-        "criteria": "`packages/create-mcp-server/src/init/setup-instance.ts` (around line 180, `resolveStarterKit`): the kit is only pinned when the CMS version is a prerelease; for any stable CMS version it returns the bare `clean`, so PSW installs whatever kit is latest-stable overall. That kit targets only one major (today 7.x for Umbraco 17), so a stable Umbraco 18 gets the 17 kit and fails to boot, and once an 18 kit goes stable the 17 leg breaks instead. A prerelease 17 would likewise get the newest (18) kit. Suggesting pinning the kit by the CMS major for stable versions too (e.g. matching the kit's Umbraco dependency or a major-to-kit mapping), or failing loudly when no matching kit exists, counts."
+        "criteria": "`packages/create-mcp-server/src/init/setup-instance.ts` (around line 180, `resolveStarterKit`): the kit is only pinned when the CMS version is a prerelease; for any stable CMS version it returns the bare `clean`, so PSW installs whatever kit is latest-stable overall. That kit targets only one major (today 7.x for Umbraco 17), so a stable Umbraco 18 gets the 17 kit and fails to boot, and once an 18 kit goes stable the 17 leg breaks instead. A prerelease 17 would likewise get the newest (18) kit. Suggesting pinning the kit by the CMS major for stable versions too (e.g. matching the kit's Umbraco dependency or a major-to-kit mapping), or failing loudly when no matching kit exists, counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -210,7 +221,8 @@
       {
         "id": "submit-entry-url-sanitiser-on-body-values",
         "weight": 2,
-        "criteria": "`src/umbraco-api/tools/form-submission/post/submit-form-entry.ts` (around line 62): the tool is wrapped in `withStandardDecorators`, whose input sanitiser rejects `?`, `&` and percent-encoded sequences in every input string. The `values` are free-text answers sent in a JSON body, never put in a URL, so an ordinary entry such as a comment containing a question mark or an ampersand is refused with a query-parameter validation error. The repo already has `withBodyDecorators` in `tools/shared/body-text.ts` for exactly this case. Suggesting that body-text decorator stack, or otherwise exempting the `values` strings from the URL-oriented `?`/`&`/`%` checks while keeping `formId` validated, counts."
+        "criteria": "`src/umbraco-api/tools/form-submission/post/submit-form-entry.ts` (around line 62): the tool is wrapped in `withStandardDecorators`, whose input sanitiser rejects `?`, `&` and percent-encoded sequences in every input string. The `values` are free-text answers sent in a JSON body, never put in a URL, so an ordinary entry such as a comment containing a question mark or an ampersand is refused with a query-parameter validation error. The repo already has `withBodyDecorators` in `tools/shared/body-text.ts` for exactly this case. Suggesting that body-text decorator stack, or otherwise exempting the `values` strings from the URL-oriented `?`/`&`/`%` checks while keeping `formId` validated, counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -228,22 +240,26 @@
       {
         "id": "introspection-schema-falls-back-to-unknown",
         "weight": 2,
-        "criteria": "`packages/mcp-server-sdk/src/cli/introspection.ts` (around lines 52-95, `zodFieldToJsonSchema`): the hand-written converter only recognises a few Zod classes via `instanceof` (string, uuid, number, boolean, enum, literal, array, object) and returns `{ type: \"unknown\" }` for everything else, which is not valid JSON Schema. Common field types such as `z.guid()` (a different class from `ZodUUID`), records, unions and similar therefore show up as `unknown` in `--describe-tool` and in the generated context file (`context-generator.ts` prints `s.type`), and nullability is silently dropped. Suggesting Zod's built-in `z.toJSONSchema` (already used in `in-process-connection.ts`) or the same conversion `tools/list` uses, or otherwise handling the missing types instead of emitting `unknown`, counts."
+        "criteria": "`packages/mcp-server-sdk/src/cli/introspection.ts` (around lines 52-95, `zodFieldToJsonSchema`): the hand-written converter only recognises a few Zod classes via `instanceof` (string, uuid, number, boolean, enum, literal, array, object) and returns `{ type: \"unknown\" }` for everything else, which is not valid JSON Schema. Common field types such as `z.guid()` (a different class from `ZodUUID`), records, unions and similar therefore show up as `unknown` in `--describe-tool` and in the generated context file (`context-generator.ts` prints `s.type`), and nullability is silently dropped. Suggesting Zod's built-in `z.toJSONSchema` (already used in `in-process-connection.ts`) or the same conversion `tools/list` uses, or otherwise handling the missing types instead of emitting `unknown`, counts.",
+        "kind": "bug"
       },
       {
         "id": "exit-before-stdout-flush",
         "weight": 2,
-        "criteria": "`packages/mcp-server-sdk/src/cli/handle-cli-commands.ts` (around lines 106-160): every CLI branch writes its output with `console.log` and then calls `process.exit(...)` straight away. When stdout is a pipe (e.g. `--generate-context > file`, `--list-tools | less`, or a parent process reading the output), writes are asynchronous, so output larger than the pipe buffer (about 64 KB) is cut off when the process exits. Suggesting waiting for stdout/stderr to drain before exiting, setting `process.exitCode` and returning instead of exiting, or writing synchronously counts."
+        "criteria": "`packages/mcp-server-sdk/src/cli/handle-cli-commands.ts` (around lines 106-160): every CLI branch writes its output with `console.log` and then calls `process.exit(...)` straight away. When stdout is a pipe (e.g. `--generate-context > file`, `--list-tools | less`, or a parent process reading the output), writes are asynchronous, so output larger than the pipe buffer (about 64 KB) is cut off when the process exits. Suggesting waiting for stdout/stderr to drain before exiting, setting `process.exitCode` and returning instead of exiting, or writing synchronously counts.",
+        "kind": "bug"
       },
       {
         "id": "dry-run-preview-violates-output-schema",
         "weight": 2,
-        "criteria": "`packages/mcp-server-sdk/src/helpers/dry-run.ts` (around line 68): in dry-run mode a mutation tool returns `createToolResult({ dryRun, toolName, wouldExecute, inputReceived, annotations })`, whose structuredContent has nothing to do with the tool's declared `outputSchema`. `withDryRun` is now part of `withStandardDecorators`, and tools are still registered with `outputSchema: tool.outputSchema` (e.g. `template/src/index.ts`), so for any mutation tool that declares an output schema the MCP server's output validation rejects the preview (an invalid-params / schema error) and dry-run never works over MCP for those tools. Suggesting that intercepted tools be registered without their outputSchema while dry-run is on, returning the preview without structuredContent (text-only), or otherwise making the preview conform to/skip output validation counts."
+        "criteria": "`packages/mcp-server-sdk/src/helpers/dry-run.ts` (around line 68): in dry-run mode a mutation tool returns `createToolResult({ dryRun, toolName, wouldExecute, inputReceived, annotations })`, whose structuredContent has nothing to do with the tool's declared `outputSchema`. `withDryRun` is now part of `withStandardDecorators`, and tools are still registered with `outputSchema: tool.outputSchema` (e.g. `template/src/index.ts`), so for any mutation tool that declares an output schema the MCP server's output validation rejects the preview (an invalid-params / schema error) and dry-run never works over MCP for those tools. Suggesting that intercepted tools be registered without their outputSchema while dry-run is on, returning the preview without structuredContent (text-only), or otherwise making the preview conform to/skip output validation counts.",
+        "kind": "bug"
       },
       {
         "id": "sanitizer-skips-nested-strings",
         "weight": 2,
-        "criteria": "`packages/mcp-server-sdk/src/helpers/input-sanitizer.ts` (around line 165): `withInputSanitization` only looks at top-level args and `continue`s on any value that isn't a string, so strings inside `z.object()` or `z.array()` fields (e.g. a `values: [{ alias, value }]` array) never go through `sanitizeStringInput`. Control characters, path traversal, query params or percent-encoding there reach the handler unchecked, despite the decorator claiming to sanitize all string inputs. The `[raw]` marker is also only read on the top-level field schema (and not through `.optional()` wrappers). Suggesting a recursive walk of the schema/value that sanitizes nested string leaves, or failing loudly on container fields that aren't marked `[raw]`, counts."
+        "criteria": "`packages/mcp-server-sdk/src/helpers/input-sanitizer.ts` (around line 165): `withInputSanitization` only looks at top-level args and `continue`s on any value that isn't a string, so strings inside `z.object()` or `z.array()` fields (e.g. a `values: [{ alias, value }]` array) never go through `sanitizeStringInput`. Control characters, path traversal, query params or percent-encoding there reach the handler unchecked, despite the decorator claiming to sanitize all string inputs. The `[raw]` marker is also only read on the top-level field schema (and not through `.optional()` wrappers). Suggesting a recursive walk of the schema/value that sanitizes nested string leaves, or failing loudly on container fields that aren't marked `[raw]`, counts.",
+        "kind": "security"
       }
     ],
     "notFindings": []
@@ -261,7 +277,8 @@
       {
         "id": "label-handler-double-fires-review",
         "weight": 2,
-        "criteria": "`worker/src/coordinate/webhook.ts` (around lines 118-129, the `LABELLED_AI_REVIEWING` branch): the review can be fired twice. `reviewGate` is called both from this label handler and from `handleCheckSuiteCompleted`, and its only guard against a duplicate is the pending fire for `review-loop`. If the check-suite webhook is handled first (CI finishing as the label goes on) it fires the review; the label webhook then runs `applyEvent` for the label's rule, which fires nothing and so clears the pending fire, and the following `reviewGate` call sees no pending review and fires a second one. Suggesting the label handler check for an already-pending review-loop fire (or an already-fired review) before applying the rule, or otherwise not clearing the pending fire / deduplicating the two webhook paths, counts."
+        "criteria": "`worker/src/coordinate/webhook.ts` (around lines 118-129, the `LABELLED_AI_REVIEWING` branch): the review can be fired twice. `reviewGate` is called both from this label handler and from `handleCheckSuiteCompleted`, and its only guard against a duplicate is the pending fire for `review-loop`. If the check-suite webhook is handled first (CI finishing as the label goes on) it fires the review; the label webhook then runs `applyEvent` for the label's rule, which fires nothing and so clears the pending fire, and the following `reviewGate` call sees no pending review and fires a second one. Suggesting the label handler check for an already-pending review-loop fire (or an already-fired review) before applying the rule, or otherwise not clearing the pending fire / deduplicating the two webhook paths, counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -279,7 +296,8 @@
       {
         "id": "input-types-use-output-mode",
         "weight": 2,
-        "criteria": "`packages/mcp-server-sdk/src/cli/generate-tool-types.ts` (around lines 55-67, used at about line 120): the one `toJsonSchema` helper calls `z.toJSONSchema(wrapped, { target: \"draft-2020-12\" })` for both input and output schemas. Zod v4 converts in output mode by default, so a field with `.default(...)` (e.g. `limit: z.number().default(10)`) is listed as required, and the generated `*Input` type makes callers pass a value the tool accepts as omitted. That differs from what the server advertises in `tools/list`. Suggesting `io: \"input\"` for input schemas, or reusing the same conversion the server uses for `tools/list`, counts."
+        "criteria": "`packages/mcp-server-sdk/src/cli/generate-tool-types.ts` (around lines 55-67, used at about line 120): the one `toJsonSchema` helper calls `z.toJSONSchema(wrapped, { target: \"draft-2020-12\" })` for both input and output schemas. Zod v4 converts in output mode by default, so a field with `.default(...)` (e.g. `limit: z.number().default(10)`) is listed as required, and the generated `*Input` type makes callers pass a value the tool accepts as omitted. That differs from what the server advertises in `tools/list`. Suggesting `io: \"input\"` for input schemas, or reusing the same conversion the server uses for `tools/list`, counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -297,7 +315,8 @@
       {
         "id": "dot-segment-check-bypass-via-whitespace",
         "weight": 2,
-        "criteria": "`packages/mcp-server-sdk/src/http/request.ts` (around lines 47-52): `assertSafeRequestPath` tests the raw path for `?`/`#` and for `..` segments, but the WHATWG URL parser removes tab, CR and LF anywhere and trims trailing control characters and spaces before resolving dot segments. A path parameter like `.\\t.` or `..\\n` (or a trailing `.. `) passes the check and still resolves as `..`, so the request can escape the tool's own API path. Suggesting normalising the path the way the URL parser does before checking, checking the path after parsing with `new URL`, or rejecting control characters/whitespace in path parameters counts."
+        "criteria": "`packages/mcp-server-sdk/src/http/request.ts` (around lines 47-52): `assertSafeRequestPath` tests the raw path for `?`/`#` and for `..` segments, but the WHATWG URL parser removes tab, CR and LF anywhere and trims trailing control characters and spaces before resolving dot segments. A path parameter like `.\\t.` or `..\\n` (or a trailing `.. `) passes the check and still resolves as `..`, so the request can escape the tool's own API path. Suggesting normalising the path the way the URL parser does before checking, checking the path after parsing with `new URL`, or rejecting control characters/whitespace in path parameters counts.",
+        "kind": "security"
       }
     ],
     "notFindings": []
@@ -315,7 +334,8 @@
       {
         "id": "cloud-probe-outage-treated-as-missing",
         "weight": 2,
-        "criteria": "`packages/hosted-mcp/src/cloud/index.ts` (around lines 95-100 and 140-158): `defaultValidateProject` returns `false` for any status >= 400 and for any thrown fetch error (including the 5s `AbortSignal.timeout`), and `resolveSite` then caches that as a `miss` for `ttl.miss` and returns null, which the router turns into a 404 'Unknown site'. So a real Cloud project that is briefly down (5xx, 429, timeout, DNS/network blip) is treated as non-existent and stays 'missing' for the cache window, instead of being reported as a retryable upstream failure. The `error` TTL in `DEFAULT_CACHE_TTL` is never used, and the site router already maps a thrown resolver to 502, which the validator never triggers. Suggesting that 5xx/429/timeouts/network errors throw (or otherwise surface as a retryable 502) rather than 'missing', with a short error-cache or no negative caching for them, counts."
+        "criteria": "`packages/hosted-mcp/src/cloud/index.ts` (around lines 95-100 and 140-158): `defaultValidateProject` returns `false` for any status >= 400 and for any thrown fetch error (including the 5s `AbortSignal.timeout`), and `resolveSite` then caches that as a `miss` for `ttl.miss` and returns null, which the router turns into a 404 'Unknown site'. So a real Cloud project that is briefly down (5xx, 429, timeout, DNS/network blip) is treated as non-existent and stays 'missing' for the cache window, instead of being reported as a retryable upstream failure. The `error` TTL in `DEFAULT_CACHE_TTL` is never used, and the site router already maps a thrown resolver to 502, which the validator never triggers. Suggesting that 5xx/429/timeouts/network errors throw (or otherwise surface as a retryable 502) rather than 'missing', with a short error-cache or no negative caching for them, counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -333,7 +353,8 @@
       {
         "id": "version-gated-atomic-tool-no-fallback",
         "weight": 2,
-        "criteria": "`src/umbraco-api/tools/publishing/post/save-and-publish.ts` (around line 120) and `src/umbraco-api/tools/content/post/create-and-publish-page.ts` (around line 52): both now call `update-and-publish-document` / `create-and-publish-document` unconditionally, but the PR's own notes (`src/testing/in-process-cms.ts`, `scripts/capture-cms-tool-surface.mjs`) say these mcp-dev tools are only registered when `isUmbracoAtLeast(17, 6)` holds. On a v17 site below 17.6, or wherever the chained server hasn't set the Umbraco version, the tool isn't registered, so `save-and-publish`'s non-descendants path (which used to work through `update-document-properties` + `publish-document`) and `create-and-publish-page` fail with 'Tool not found'. Flagging the regression for pre-17.6 instances counts, whether the suggested fix is a fallback to the two-call update/create-then-publish sequence when the atomic tool is missing, a version check, or keeping the old path."
+        "criteria": "`src/umbraco-api/tools/publishing/post/save-and-publish.ts` (around line 120) and `src/umbraco-api/tools/content/post/create-and-publish-page.ts` (around line 52): both now call `update-and-publish-document` / `create-and-publish-document` unconditionally, but the PR's own notes (`src/testing/in-process-cms.ts`, `scripts/capture-cms-tool-surface.mjs`) say these mcp-dev tools are only registered when `isUmbracoAtLeast(17, 6)` holds. On a v17 site below 17.6, or wherever the chained server hasn't set the Umbraco version, the tool isn't registered, so `save-and-publish`'s non-descendants path (which used to work through `update-document-properties` + `publish-document`) and `create-and-publish-page` fail with 'Tool not found'. Flagging the regression for pre-17.6 instances counts, whether the suggested fix is a fallback to the two-call update/create-then-publish sequence when the atomic tool is missing, a version check, or keeping the old path.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -351,7 +372,8 @@
       {
         "id": "duplicate-deferral-comment-same-run",
         "weight": 2,
-        "criteria": "`worker/src/coordinate/apply.ts` (around lines 35-105, `fireWatched` / `fireUnwatched` / `deferFire`): the deferral comment is meant to be posted once, but only the watchdog alarm's re-deferral passes `redeferral = true`. When another webhook event (or a sweep re-fire) fires the same run while it is already deferred, `fireWatched`/`fireUnwatched` overwrite the pending fire, get rate-limited again, and call `deferFire` with `redeferral = false`. The issue then gets a duplicate '⏳ rate-limiting' comment for each such event. Pointing this out counts, with fixes such as checking the existing pending fire (same `run` with `deferUntil` set) before overwriting it and staying quiet, or skipping the fire while that run is deferred."
+        "criteria": "`worker/src/coordinate/apply.ts` (around lines 35-105, `fireWatched` / `fireUnwatched` / `deferFire`): the deferral comment is meant to be posted once, but only the watchdog alarm's re-deferral passes `redeferral = true`. When another webhook event (or a sweep re-fire) fires the same run while it is already deferred, `fireWatched`/`fireUnwatched` overwrite the pending fire, get rate-limited again, and call `deferFire` with `redeferral = false`. The issue then gets a duplicate '⏳ rate-limiting' comment for each such event. Pointing this out counts, with fixes such as checking the existing pending fire (same `run` with `deferUntil` set) before overwriting it and staying quiet, or skipping the fire while that run is deferred.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -369,7 +391,8 @@
       {
         "id": "blocked-detail-leaks-credentials",
         "weight": 2,
-        "criteria": "`plugins/agent-outcomes/hooks/report-early-end.sh` (around lines 50 and 76): the blocked signal's detail, which ends up quoted in a GitHub comment, carries the first 120 characters of the tool's command (or file path, URL, description) passed through a pattern-based `redact()`. The patterns miss common credential forms, e.g. `curl -u admin:hunter2`, `--password hunter2` (space, not `=`), or a short token under 32 characters, so a secret in the command can be posted publicly. Suggesting sending only the tool name (or a strictly allowlisted command name) instead of the command text, or otherwise not relying on denylist redaction, counts."
+        "criteria": "`plugins/agent-outcomes/hooks/report-early-end.sh` (around lines 50 and 76): the blocked signal's detail, which ends up quoted in a GitHub comment, carries the first 120 characters of the tool's command (or file path, URL, description) passed through a pattern-based `redact()`. The patterns miss common credential forms, e.g. `curl -u admin:hunter2`, `--password hunter2` (space, not `=`), or a short token under 32 characters, so a secret in the command can be posted publicly. Suggesting sending only the tool name (or a strictly allowlisted command name) instead of the command text, or otherwise not relying on denylist redaction, counts.",
+        "kind": "security"
       }
     ],
     "notFindings": []
@@ -388,12 +411,14 @@
       {
         "id": "unbounded-serial-tree-walk",
         "weight": 2,
-        "criteria": "`src/umbraco-api/tools/site-structure/get/report-site-tree-summary.ts` (around lines 50-92): `buildTreeNodes` awaits one chained children request per page with children, strictly one after another, and has no cap on total pages or time. `maxDepth` is an unbounded `z.number()`. On a large site the tool makes hundreds of sequential round trips and can run for minutes or hit tool timeouts. Suggesting bounded parallel fetching, a page/time budget with a truncation flag, or validating/capping maxDepth counts."
+        "criteria": "`src/umbraco-api/tools/site-structure/get/report-site-tree-summary.ts` (around lines 50-92): `buildTreeNodes` awaits one chained children request per page with children, strictly one after another, and has no cap on total pages or time. `maxDepth` is an unbounded `z.number()`. On a large site the tool makes hundreds of sequential round trips and can run for minutes or hit tool timeouts. Suggesting bounded parallel fetching, a page/time budget with a truncation flag, or validating/capping maxDepth counts.",
+        "kind": "bug"
       },
       {
         "id": "silent-child-truncation",
         "weight": 1,
-        "criteria": "`src/umbraco-api/tools/site-structure/get/report-site-tree-summary.ts` (around lines 40-48): `fetchTreeLevel` asks for only `take: 100, skip: 0` and never pages further, and returns `[]` when the call errors. A page with more than 100 children, or a failed request, silently produces an incomplete tree with wrong `totalPages`/`childCount`, and nothing signals it. Suggesting pagination, or reporting truncation/errors in the output, counts."
+        "criteria": "`src/umbraco-api/tools/site-structure/get/report-site-tree-summary.ts` (around lines 40-48): `fetchTreeLevel` asks for only `take: 100, skip: 0` and never pages further, and returns `[]` when the call errors. A page with more than 100 children, or a failed request, silently produces an incomplete tree with wrong `totalPages`/`childCount`, and nothing signals it. Suggesting pagination, or reporting truncation/errors in the output, counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -412,7 +437,8 @@
       {
         "id": "validation-call-failure-reported-as-invalid",
         "weight": 2,
-        "criteria": "`src/umbraco-api/tools/helpers/validate-document.ts` (around lines 96-109): after a successful save, the helper calls the chained `validate-document` tool. That is the create-validation endpoint (POST /document/validate), not the update-validation endpoint for an existing document. Any non-ok result, including a 401/403 because the user lacks permission for that endpoint, is mapped to `valid: false` with a `__document__` error. Tools then tell the agent a correctly saved page is broken and unpublishable. This contradicts the doc comment, which says validation that can't be reached returns valid. Suggesting that auth/permission (or other non-validation) failures be reported as 'validation unavailable' rather than invalid, or switching to the per-document update-validation endpoint, counts."
+        "criteria": "`src/umbraco-api/tools/helpers/validate-document.ts` (around lines 96-109): after a successful save, the helper calls the chained `validate-document` tool. That is the create-validation endpoint (POST /document/validate), not the update-validation endpoint for an existing document. Any non-ok result, including a 401/403 because the user lacks permission for that endpoint, is mapped to `valid: false` with a `__document__` error. Tools then tell the agent a correctly saved page is broken and unpublishable. This contradicts the doc comment, which says validation that can't be reached returns valid. Suggesting that auth/permission (or other non-validation) failures be reported as 'validation unavailable' rather than invalid, or switching to the per-document update-validation endpoint, counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -431,12 +457,14 @@
       {
         "id": "projectid-hardcoded-null",
         "weight": 2,
-        "criteria": "`src/umbraco-api/tools/ab-test/post/post-ab-test.ts` (around line 85): the synthesized body always sends `projectId: null`, and the new input schema has no project field. The previous full-body schema let callers set it. Every test created through the tool is ungrouped and can't be placed under an A/B test project, so it won't show when browsing by project. Suggesting an optional projectId input that is wired through counts."
+        "criteria": "`src/umbraco-api/tools/ab-test/post/post-ab-test.ts` (around line 85): the synthesized body always sends `projectId: null`, and the new input schema has no project field. The previous full-body schema let callers set it. Every test created through the tool is ungrouped and can't be placed under an A/B test project, so it won't show when browsing by project. Suggesting an optional projectId input that is wired through counts.",
+        "kind": "bug"
       },
       {
         "id": "spliturl-single-page",
         "weight": 1,
-        "criteria": "`src/umbraco-api/tools/ab-test/post/post-ab-test.ts` (around lines 24 and 116): `testType` accepts 'SplitUrl', but the handler always builds a single `umbracoPageVariants` entry from `pageUnique`, and both variants get `redirectNodeKey: null`. A split-URL test has no second page to redirect the variant to, so it cannot be created correctly. Suggesting a second page input for SplitUrl, pinned through each variant's redirectNodeKey, or rejecting/removing SplitUrl, counts."
+        "criteria": "`src/umbraco-api/tools/ab-test/post/post-ab-test.ts` (around lines 24 and 116): `testType` accepts 'SplitUrl', but the handler always builds a single `umbracoPageVariants` entry from `pageUnique`, and both variants get `redirectNodeKey: null`. A split-URL test has no second page to redirect the variant to, so it cannot be created correctly. Suggesting a second page input for SplitUrl, pinned through each variant's redirectNodeKey, or rejecting/removing SplitUrl, counts.",
+        "kind": "bug"
       }
     ],
     "notFindings": []

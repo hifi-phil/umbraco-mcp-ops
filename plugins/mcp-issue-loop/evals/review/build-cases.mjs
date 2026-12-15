@@ -4,8 +4,11 @@
 // - `<name>-replay-<n>/` (tag replay): step 4 only, on reviewer reports recorded from an
 //   e2e run (recordings/<name>/run-<n>.json, written by record.mjs). A few cents a run.
 // Each gets one llm grader per known finding. Re-run after editing cases.json or recording.
-// Also writes the mined cases in mined.json (assemble.mjs), e2e only: `<repo>-pr<N>/`, the
-// PR's own repo at its reviewed head, tagged bug or healthy and tune or holdout.
+// Also writes the mined cases in mined.json (assemble.mjs): `<repo>-pr<N>/` (or `-c<sha>`),
+// the PR's own repo at its reviewed head, tagged bug or healthy and tune or holdout.
+// And `<name>-security/` (tag agent): only our security-reviewer, on cases with a finding
+// kinds.mjs marked security, graded on those findings. Anthropic's pr-review-toolkit agents
+// are pinned and not ours to change, so evals of our own content skip re-running them.
 // Usage: node build-cases.mjs   (EVAL_REVIEWER_MODEL sets the reviewers' model, default opus)
 import { readFileSync, writeFileSync, mkdirSync, rmSync, chmodSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -14,7 +17,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const reviewerModel = process.env.EVAL_REVIEWER_MODEL || "opus";
 
-/** @typedef {{ id: string, weight: number, criteria: string }} Finding */
+/** @typedef {{ id: string, weight: number, criteria: string, kind?: string }} Finding */
 /** @typedef {{ id: string, criteria: string }} NotFinding */
 /** @typedef {{ name: string, pr: number, summary: string, head: string, base: string, findings: Finding[], notFindings: NotFinding[], repo?: string, commit?: string, kind?: "bug" | "healthy", holdout?: boolean }} Case */
 /** @typedef {{ agent: string, output: string }} Report */
@@ -61,6 +64,18 @@ ${REPLY}
 /** @param {string} repo */
 const source = (repo) => `repo="$case_dir/../../../../../.eval-cache/mine/${repo.split("/")[1]}"
 [ -d "$repo" ] || repo="https://github.com/${repo}.git"`;
+
+const SECURITY_PROMPT = `---
+plugins: ["${PLUGIN}"]
+max_turns: 30
+timeout_seconds: 900
+allowed_tools: [Read, Glob, Grep, Agent]
+---
+
+Spawn the \`mcp-issue-loop:security-reviewer\` agent once, on ${reviewerModel}, to review the change in \`change.diff\`. The repository is checked out at the change's head; there's no git or GitHub access here, so the agent should use \`change.diff\` as the change and Read files for context. Don't review the change yourself.
+
+Reply with the agent's findings as it reported them, each with file, line and fix.
+`;
 
 /** @param {Case} c @param {boolean} replay */
 const checkout = (c, replay) => `#!/usr/bin/env bash
@@ -121,7 +136,8 @@ min: 2
 function writeCase(dir, c, tag, prompt, replay) {
   mkdirSync(join(dir, "graders"), { recursive: true });
   const name = dir.slice(here.length + 1);
-  const tags = c.kind ? [tag, "mined", c.kind, c.holdout ? "holdout" : "tune"] : [tag];
+  const split = c.kind ? [c.holdout ? "holdout" : "tune"] : [];
+  const tags = tag === "agent" ? [tag, "security-reviewer", ...split] : c.kind ? [tag, "mined", c.kind, ...split] : [tag];
   const what = c.repo ? `${c.repo} ${c.commit ? "commit" : `PR #${c.pr}`} at ${c.head.slice(0, 8)} (${c.kind})` : `PR #${c.pr} at ${c.head.slice(0, 8)}, review-loop's first round`;
   writeFileSync(
     join(dir, "case.yaml"),
@@ -136,17 +152,14 @@ function writeCase(dir, c, tag, prompt, replay) {
 
 for (const name of readdirSync(here)) {
   const p = join(here, name);
-  if (statSync(p).isDirectory() && /^(pr\d+-r\d+(-replay-\d+)?|[\w-]+-pr\d+)$/.test(name)) rmSync(p, { recursive: true });
+  if (statSync(p).isDirectory() && /^(pr\d+-r\d+|[\w-]+-(pr\d+|c[0-9a-f]{7}))(-replay-\d+|-security)?$/.test(name)) rmSync(p, { recursive: true });
 }
 
-let replays = 0;
-for (const c of cases) {
-  const dir = join(here, c.name);
-  writeCase(dir, c, "e2e", E2E_PROMPT, false);
-  writeFileSync(join(dir, "graders", "fanned-out.md"), FANNED_OUT);
-
+/** Writes a replay case per recorded run of `c`; returns how many. @param {Case} c */
+function writeReplays(c) {
   const rec = join(here, "recordings", c.name);
-  if (!existsSync(rec)) continue;
+  if (!existsSync(rec)) return 0;
+  let n = 0;
   for (const file of readdirSync(rec).filter((f) => /^run-\d+\.json$/.test(f)).sort()) {
     /** @type {{ reports: Report[] }} */
     const { reports } = JSON.parse(readFileSync(join(rec, file), "utf8"));
@@ -157,13 +170,34 @@ for (const c of cases) {
     reports.forEach((r, i) =>
       writeFileSync(join(rdir, "reviewers", `${i + 1}-${r.agent.replace(/[^\w.-]+/g, "_")}.md`), r.output),
     );
-    replays++;
+    n++;
   }
+  return n;
+}
+
+let replays = 0;
+for (const c of cases) {
+  const dir = join(here, c.name);
+  writeCase(dir, c, "e2e", E2E_PROMPT, false);
+  writeFileSync(join(dir, "graders", "fanned-out.md"), FANNED_OUT);
+
+  replays += writeReplays(c);
 }
 for (const c of mined) {
   const dir = join(here, c.name);
   writeCase(dir, c, "e2e", E2E_PROMPT, false);
   writeFileSync(join(dir, "graders", "fanned-out.md"), FANNED_OUT);
   if (c.kind === "healthy") writeFileSync(join(dir, "graders", "no-findings.md"), NO_FINDINGS);
+  replays += writeReplays(c);
 }
+
+let agentCases = 0;
+for (const c of [...cases, ...mined]) {
+  const security = c.findings.filter((f) => f.kind === "security");
+  if (!security.length) continue;
+  const dir = join(here, `${c.name}-security`);
+  writeCase(dir, { ...c, findings: security, notFindings: [] }, "agent", SECURITY_PROMPT, false);
+  agentCases++;
+}
+console.log(`wrote ${agentCases} security-reviewer cases`);
 console.log(`wrote ${cases.length + mined.length} e2e cases (${mined.length} mined) and ${replays} replay cases (reviewers on ${reviewerModel})`);

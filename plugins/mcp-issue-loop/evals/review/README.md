@@ -41,6 +41,23 @@ Haiku misgraded clear matches.
   item text and file paths (not code) to api.typesafe.ai, and read `TYPESAFE_API_KEY`
   from the repo's gitignored `.env`.
 
+## What to run for a change
+
+Only the content we control needs testing each time. Anthropic's `pr-review-toolkit` agents
+are pinned and don't change unless we bump the pin, so their reports are recorded once and
+replayed.
+
+| Changed | Run | About |
+|---|---|---|
+| `mcp-review` step 4 (consolidate, verify, the bar) | `run.sh --tag replay --runs 1` | $15 |
+| our `security-reviewer` agent | `run.sh --tag agent --runs 1` | $3 |
+| which agents run, their model, or the toolkit pin | `run.sh --tag e2e` (overnight) | $70 a run of each case |
+
+Use `--runs 3` only when a result is close to the run-to-run swing. After adding cases,
+record them once: `run.sh --tag bug --runs 1 --keep-temp --json r.json`, then
+`node record.mjs r.json` and `node kinds.mjs` (Jev tags each finding's kind; the
+security-reviewer cases are the ones with a security finding).
+
 ## Mined cases
 
 `mined.json` holds cases mined from merged PRs in this repo and the Umbraco MCP repos, the

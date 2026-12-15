@@ -20,7 +20,7 @@ const HEALTHY_SIZE = [40, 1500];
 // Docs nothing runs or follows; skills and agent files count as code here.
 const DOCS = /(^|\/)(README|CHANGELOG|CONTRIBUTING)[^/]*$|^docs\/|\.(png|jpg|svg)$/i;
 
-/** @typedef {{ id: string, weight: number, criteria: string }} Finding */
+/** @typedef {{ id: string, weight: number, criteria: string, kind?: string }} Finding */
 /** @typedef {{ name: string, kind: "bug" | "healthy", holdout: boolean, repo: string, pr: number, commit?: string, summary: string, head: string, base: string, findings: Finding[], notFindings: never[] }} MinedCase */
 
 /** @param {string} dir @param {string[]} args */
@@ -85,7 +85,13 @@ for (const [repo, list] of byRepo) {
   }
 }
 
-const cases = [...bugs, ...healthyCases].map((c) => ({ ...c, holdout: wasHeldOut.get(c.name) ?? holdout(c.name) }));
+// Keep each finding's kind (kinds.mjs) across rebuilds.
+const kindOf = new Map(previous.flatMap((c) => c.findings.map((f) => [`${c.name}/${f.id}`, f.kind])));
+const cases = [...bugs, ...healthyCases].map((c) => ({
+  ...c,
+  holdout: wasHeldOut.get(c.name) ?? holdout(c.name),
+  findings: c.findings.map((f) => (kindOf.get(`${c.name}/${f.id}`) ? { ...f, kind: kindOf.get(`${c.name}/${f.id}`) } : f)),
+}));
 writeFileSync(join(here, "mined.json"), JSON.stringify(cases, null, 2) + "\n");
 const count = (/** @type {string} */ kind, /** @type {boolean} */ h) => cases.filter((c) => c.kind === kind && c.holdout === h).length;
 console.error(`mined.json: ${bugs.length} bug (${count("bug", true)} held out), ${healthyCases.length} healthy (${count("healthy", true)} held out)`);
