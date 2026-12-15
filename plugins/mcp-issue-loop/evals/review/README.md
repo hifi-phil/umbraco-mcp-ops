@@ -40,3 +40,48 @@ Haiku misgraded clear matches.
   `cases.json`; `noise.mjs` counts minor items among the findings a run kept. Both send
   item text and file paths (not code) to api.typesafe.ai, and read `TYPESAFE_API_KEY`
   from the repo's gitignored `.env`.
+
+## What to run for a change
+
+Only the content we control needs testing each time. Anthropic's `pr-review-toolkit` agents
+are pinned and don't change unless we bump the pin, so their reports are recorded once and
+replayed.
+
+| Changed | Run | About |
+|---|---|---|
+| `mcp-review` step 4 (consolidate, verify, the bar) | `run.sh --tag replay --runs 1` | $15 |
+| our `security-reviewer` agent | `run.sh --tag agent --runs 1` | $3 |
+| which agents run, their model, or the toolkit pin | `run.sh --tag e2e` (overnight) | $70 a run of each case |
+
+Use `--runs 3` only when a result is close to the run-to-run swing. After adding cases,
+record them once: `run.sh --tag bug --runs 1 --keep-temp --json r.json`, then
+`node record.mjs r.json` and `node kinds.mjs` (Jev tags each finding's kind; the
+security-reviewer cases are the ones with a security finding).
+
+## Mined cases
+
+`mined.json` holds cases mined from merged PRs in this repo and the Umbraco MCP repos, the
+way Anthropic's `/eval-builder` builds a set for `/code-review`. They're e2e only, named
+`<repo>-pr<N>`, and tagged `mined`, `bug` or `healthy`, and `tune` or `holdout`.
+
+- **bug**: a PR a later fix traces back to, or the commit where no PR wrote the lines (`<repo>-c<sha>`: history copied in, a direct push). Its grader is the defect the fix corrected. A fix is a PR titled fix or revert, or one that names a closed issue.
+- **healthy**: an older PR no fix traces back to. Its grader passes only when the review
+  keeps no findings, so anything it keeps is noise.
+- **holdout**: a fixed third of each kind. Tune on `tune`; run `holdout` only to report a
+  total, so a rule is checked on cases it wasn't written for.
+
+Rebuilding the set, from the repo root (the clones and working files go to
+`.eval-cache/mine/`, gitignored):
+
+```sh
+node $E/mine.mjs       # clone, blame each fix PR's changed lines to the PR that wrote them
+node $E/triage.mjs     # Jev: was it a bug, could review have seen it; writes a packet each
+# read each packet in .eval-cache/mine/packets/ and write keys-<n>.json (keep or reject,
+# and the answer key): see mined.json for the shape
+node $E/assemble.mjs   # kept keys + as many healthy PRs -> mined.json
+node $E/score.mjs r.json   # recall on bugs (most runs agree), noise on healthy, by tune/holdout
+```
+
+`triage.mjs` sends PR titles, bodies and diffs to api.typesafe.ai; every repo mined is
+public. A mined case's `checkout.sh` clones from `.eval-cache/mine/` when it's there, and
+from GitHub when it isn't.

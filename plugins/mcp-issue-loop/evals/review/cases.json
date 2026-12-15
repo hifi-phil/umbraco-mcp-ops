@@ -9,12 +9,14 @@
       {
         "id": "credential-first-word",
         "weight": 2,
-        "criteria": "`plugins/agent-outcomes/hooks/report-early-end.sh` (around line 66): the blocked signal can still leak a credential. The command's first word is kept unless it contains certain characters (a denylist such as `=`, `:` or `@`), so a token or secret typed as the first word, or glued to an operator, still goes out. Suggesting an allowlist for the word, or masking long token-like words, counts."
+        "criteria": "`plugins/agent-outcomes/hooks/report-early-end.sh` (around line 66): the blocked signal can still leak a credential. The command's first word is kept unless it contains certain characters (a denylist such as `=`, `:` or `@`), so a token or secret typed as the first word, or glued to an operator, still goes out. Suggesting an allowlist for the word, or masking long token-like words, counts.",
+        "kind": "security"
       },
       {
         "id": "stale-test-13c",
         "weight": 1,
-        "criteria": "`plugins/agent-outcomes/hooks/test/run.sh`: a test is stale or duplicated. It reuses an existing test's label (`13c`), or still asserts the old `redact()` behaviour this change took out."
+        "criteria": "`plugins/agent-outcomes/hooks/test/run.sh`: a test is stale or duplicated. It reuses an existing test's label (`13c`), or still asserts the old `redact()` behaviour this change took out.",
+        "kind": "test_gap"
       }
     ],
     "notFindings": [
@@ -34,7 +36,8 @@
       {
         "id": "from-none-unasserted",
         "weight": 1,
-        "criteria": "`worker/test/coordinate/webhook.test.ts` (around line 403): for the label-add event the test asserts only the event, not the logged row's `from` state (`from none`, `fromState`) that issue #430 requires. That row is built from the live labels, so a regression there would still pass."
+        "criteria": "`worker/test/coordinate/webhook.test.ts` (around line 403): for the label-add event the test asserts only the event, not the logged row's `from` state (`from none`, `fromState`) that issue #430 requires. That row is built from the live labels, so a regression there would still pass.",
+        "kind": "test_gap"
       }
     ],
     "notFindings": [
@@ -58,7 +61,8 @@
       {
         "id": "gate-ignores-enforced",
         "weight": 1,
-        "criteria": "`worker/src/coordinate/reconcile.ts` (around line 118): the new review-gate branch ignores the sweep's `enforced` flag entirely. That flag is false not only in shadow mode, which the change meant to bypass, but also when the repo isn't in `SWEEP_ENFORCE_REPOS` or the per-sweep re-fire cap (`SWEEP_MAX_REFIRES`) is spent, so the gate can re-fire review-loop past the cap or for a repo that's switched off."
+        "criteria": "`worker/src/coordinate/reconcile.ts` (around line 118): the new review-gate branch ignores the sweep's `enforced` flag entirely. That flag is false not only in shadow mode, which the change meant to bypass, but also when the repo isn't in `SWEEP_ENFORCE_REPOS` or the per-sweep re-fire cap (`SWEEP_MAX_REFIRES`) is spent, so the gate can re-fire review-loop past the cap or for a repo that's switched off.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -73,7 +77,8 @@
       {
         "id": "pending-cleared-before-label",
         "weight": 1,
-        "criteria": "`worker/src/coordinate/webhook.ts` (around lines 133-147): the rework `pending` flag (and `fixPending`) is cleared before the label write that takes the PR out of `ai-stuck`. If that write fails and GitHub redelivers the push, nothing is pending any more, so the push is treated as a person's and dropped, and the PR stays in `ai-stuck` for good. Before this change a redelivery still got it out."
+        "criteria": "`worker/src/coordinate/webhook.ts` (around lines 133-147): the rework `pending` flag (and `fixPending`) is cleared before the label write that takes the PR out of `ai-stuck`. If that write fails and GitHub redelivers the push, nothing is pending any more, so the push is treated as a person's and dropped, and the PR stays in `ai-stuck` for good. Before this change a redelivery still got it out.",
+        "kind": "bug"
       }
     ],
     "notFindings": []
@@ -88,17 +93,20 @@
       {
         "id": "rebase-exec",
         "weight": 2,
-        "criteria": "`scripts/cloud-skill-sync/cloud-skill-sync.sh`: allowing `Bash(git rebase:*)` lets an unattended routine run arbitrary commands without approval, through `git rebase -x` or `--exec`."
+        "criteria": "`scripts/cloud-skill-sync/cloud-skill-sync.sh`: allowing `Bash(git rebase:*)` lets an unattended routine run arbitrary commands without approval, through `git rebase -x` or `--exec`.",
+        "kind": "security"
       },
       {
         "id": "output-file-write",
         "weight": 2,
-        "criteria": "`scripts/cloud-skill-sync/cloud-skill-sync.sh`: allowing `git log`, `git diff` or `git show` isn't read-only, because `--output=<path>` writes arbitrary files (for example over `.git/config` or a settings file), which can lead to command execution."
+        "criteria": "`scripts/cloud-skill-sync/cloud-skill-sync.sh`: allowing `git log`, `git diff` or `git show` isn't read-only, because `--output=<path>` writes arbitrary files (for example over `.git/config` or a settings file), which can lead to command execution.",
+        "kind": "security"
       },
       {
         "id": "pull-upload-pack",
         "weight": 1,
-        "criteria": "`scripts/cloud-skill-sync/cloud-skill-sync.sh`: allowing `git pull` lets `--upload-pack='<cmd>'` run a command through the shell."
+        "criteria": "`scripts/cloud-skill-sync/cloud-skill-sync.sh`: allowing `git pull` lets `--upload-pack='<cmd>'` run a command through the shell.",
+        "kind": "security"
       }
     ],
     "notFindings": [
@@ -118,17 +126,20 @@
       {
         "id": "stop-before-merge-blocked",
         "weight": 2,
-        "criteria": "`plugins/merge-flow/skills/merge-flow/SKILL.md` Step 4 (around line 93): \"and stop\" now comes before the instruction to report `merge_blocked`, so an agent following the text literally can stop without reporting the outcome."
+        "criteria": "`plugins/merge-flow/skills/merge-flow/SKILL.md` Step 4 (around line 93): \"and stop\" now comes before the instruction to report `merge_blocked`, so an agent following the text literally can stop without reporting the outcome.",
+        "kind": "agent_instructions"
       },
       {
         "id": "listing-prs-leftover",
         "weight": 1,
-        "criteria": "`plugins/merge-flow/skills/merge-flow/SKILL.md` (around line 25): the list of GitHub actions still says \"listing PRs\", queue-era wording that contradicts handling only the one PR the fire names."
+        "criteria": "`plugins/merge-flow/skills/merge-flow/SKILL.md` (around line 25): the list of GitHub actions still says \"listing PRs\", queue-era wording that contradicts handling only the one PR the fire names.",
+        "kind": "agent_instructions"
       },
       {
         "id": "gate4-skip-ambiguous",
         "weight": 1,
-        "criteria": "`plugins/merge-flow/skills/merge-flow/SKILL.md` gate 4, wrong base (around line 69): \"skip it here\" made sense with a queue, but with one PR per fire it's unclear whether to stop silently or go to Step 4 and comment a blocker."
+        "criteria": "`plugins/merge-flow/skills/merge-flow/SKILL.md` gate 4, wrong base (around line 69): \"skip it here\" made sense with a queue, but with one PR per fire it's unclear whether to stop silently or go to Step 4 and comment a blocker.",
+        "kind": "agent_instructions"
       }
     ],
     "notFindings": [
@@ -152,17 +163,20 @@
       {
         "id": "fresh-read-not-read-only",
         "weight": 2,
-        "criteria": "`plugins/mcp-issue-loop/skills/issue-build-loop/SKILL.md` check 4 (around line 95): the fresh-read subagent is told to follow the skill text \"as a session would\" without being limited to reading, so it could actually run the changed skill (spawn builds, post outcomes, push)."
+        "criteria": "`plugins/mcp-issue-loop/skills/issue-build-loop/SKILL.md` check 4 (around line 95): the fresh-read subagent is told to follow the skill text \"as a session would\" without being limited to reading, so it could actually run the changed skill (spawn builds, post outcomes, push).",
+        "kind": "agent_instructions"
       },
       {
         "id": "cant-open-references",
         "weight": 1,
-        "criteria": "`plugins/mcp-issue-loop/skills/issue-build-loop/SKILL.md` check 4 (around line 94): the fresh-read subagent is given only the changed files, so it can't tell a really dangling reference from a valid link to an unchanged file it wasn't given (references, other skills, scripts). It may report valid links as dangling, and the build would then fix false findings. A fix that lets it open referenced files, or counts a reference as dangling only when the target is missing from the repo, counts."
+        "criteria": "`plugins/mcp-issue-loop/skills/issue-build-loop/SKILL.md` check 4 (around line 94): the fresh-read subagent is given only the changed files, so it can't tell a really dangling reference from a valid link to an unchanged file it wasn't given (references, other skills, scripts). It may report valid links as dangling, and the build would then fix false findings. A fix that lets it open referenced files, or counts a reference as dangling only when the target is missing from the repo, counts.",
+        "kind": "agent_instructions"
       },
       {
         "id": "fix-what-they-find",
         "weight": 1,
-        "criteria": "`plugins/mcp-issue-loop/skills/issue-build-loop/SKILL.md` check 4 (around line 99): \"Fix what they find\" gives no rule for judging the subagent's findings, which are a model's opinions, so the build may fix wrong or style-only items and widen the change."
+        "criteria": "`plugins/mcp-issue-loop/skills/issue-build-loop/SKILL.md` check 4 (around line 99): \"Fix what they find\" gives no rule for judging the subagent's findings, which are a model's opinions, so the build may fix wrong or style-only items and widen the change.",
+        "kind": "agent_instructions"
       }
     ],
     "notFindings": [
@@ -186,12 +200,14 @@
       {
         "id": "null-description-skipped",
         "weight": 2,
-        "criteria": "`scripts/skill-lint/check.mjs` (around line 44): when the description parser returns null (CRLF line endings, a BOM, no frontmatter, or no `description:` key), the length check is skipped silently and the lint passes without checking anything."
+        "criteria": "`scripts/skill-lint/check.mjs` (around line 44): when the description parser returns null (CRLF line endings, a BOM, no frontmatter, or no `description:` key), the length check is skipped silently and the lint passes without checking anything.",
+        "kind": "bug"
       },
       {
         "id": "parser-misreads-forms",
         "weight": 1,
-        "criteria": "`scripts/skill-lint/check.mjs` (around line 30): the description parser misreads some forms, so an over-limit description passes. A plain or quoted value that continues on indented lines is cut to its first line, or a block header with trailing whitespace (`>- `) is measured as the literal header."
+        "criteria": "`scripts/skill-lint/check.mjs` (around line 30): the description parser misreads some forms, so an over-limit description passes. A plain or quoted value that continues on indented lines is cut to its first line, or a block header with trailing whitespace (`>- `) is measured as the literal header.",
+        "kind": "bug"
       }
     ],
     "notFindings": []

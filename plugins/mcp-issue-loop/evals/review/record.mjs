@@ -64,7 +64,7 @@ function reports(trace) {
 
 let written = 0;
 for (const c of result.cases) {
-  if (!/^pr\d+-r\d+$/.test(c.name)) continue;
+  if (/-replay-\d+$/.test(c.name)) continue;
   c.arms.with.forEach((run, i) => {
     if (!run.tracePath || !existsSync(run.tracePath)) {
       console.warn(`${c.name} run ${i + 1}: no trace (run with --keep-temp)`);
