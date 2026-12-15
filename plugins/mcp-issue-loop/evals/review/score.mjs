@@ -83,9 +83,11 @@ function report(label, pick) {
   if (missed.length) console.log(`  missed: ${missed.join(", ")}`);
 }
 
-report("mined tune", (n) => mined.get(n)?.holdout === false);
-report("mined holdout", (n) => mined.get(n)?.holdout === true);
-report("october", (n) => /^pr\d+-r\d+$/.test(n));
-const stale = [...runs.keys()].filter((n) => !mined.has(n) && !/^pr\d+-r\d+(-replay-\d+)?$/.test(n));
+// Replay and single-agent cases score under the case they were built from.
+const base = (/** @type {string} */ n) => n.replace(/-(replay-\d+|security)$/, "");
+report("mined tune", (n) => mined.get(base(n))?.holdout === false);
+report("mined holdout", (n) => mined.get(base(n))?.holdout === true);
+report("october", (n) => /^pr\d+-r\d+$/.test(base(n)));
+const stale = [...runs.keys()].filter((n) => !mined.has(base(n)) && !/^pr\d+-r\d+$/.test(base(n)));
 if (stale.length) console.log(`not in mined.json now (left out above): ${stale.join(", ")}`);
 console.log(`${[...runs.values()].reduce((s, r) => s + r.length, 0)} runs, ${errors} errored, $${cost.toFixed(2)}`);
