@@ -20,6 +20,7 @@ import {
   rowId,
   tone,
   visible,
+  waitingOnPermission,
   when,
   type Filters,
   type Item,
@@ -39,12 +40,19 @@ export type ListPageProps = {
 
 const E2e = () => <span class="e2e">e2e</span>;
 
-const Running = () => (
-  <span class="tag running">
-    <span class="dot" />
-    Running
-  </span>
-);
+const Running = ({ status }: { status: { running: number; last_step: string | null } | null }) => {
+  if (!waitingOnPermission(status)) {
+    return (
+      <span class="tag running">
+        <span class="dot" />
+        Running
+      </span>
+    );
+  }
+  // The detail is shown, not a hover tooltip: touch, keyboard and screen-reader users need it too.
+  const detail = status?.last_step?.replace(/^blocked:\s*/, "").trim();
+  return <span class="tag warning">{detail ? `Waiting on a permission prompt: ${detail}` : "Waiting on a permission prompt"}</span>;
+};
 
 function StateTag({ item }: { item: Item }) {
   if (item.status) return <span class={`tag ${tone(item.status.state)}`}>{item.status.state}</span>;
@@ -173,7 +181,7 @@ export function Panel({
             <div>
               <div class="label">Routine</div>
               {s.routine ?? "—"}
-              {s.running ? <> <Running /></> : null}
+              {s.running ? <> <Running status={s} /></> : null}
             </div>
             <div>
               <div class="label">Attempt</div>
@@ -281,7 +289,7 @@ function Row({ item: i, f, selected, sandbox, now, panel }: { item: Item; f: Fil
         </span>
         <span class="row-meta">
           <StateTag item={i} />
-          {i.status?.running ? <> <Running /></> : null}
+          {i.status?.running ? <> <Running status={i.status} /></> : null}
           {i.status?.routine && (
             <>
               {" "}

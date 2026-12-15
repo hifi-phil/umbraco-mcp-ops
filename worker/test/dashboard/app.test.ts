@@ -117,6 +117,19 @@ describe("GET /status — the list", () => {
     expect(html).toContain("Showing all 4");
   });
 
+  it("a running item blocked on a permission prompt shows the detail in the row and panel; a plain one shows Running", async () => {
+    const db = await seeded();
+    const plain = await (await get(db, `/status?open=${OPS}/1`)).text();
+    expect(plain).toContain('class="tag running"');
+    expect(plain).not.toContain("Waiting on a permission prompt");
+    await issueStatus.setStep(db, { owner: "hifi-phil", repo: "umbraco-mcp-ops", issueNumber: 1 }, "blocked: Bash: rm", "2026-12-15T07:00:00Z");
+    for (const path of ["/status", `/status?open=${OPS}/1`]) {
+      const html = await (await get(db, path)).text();
+      expect(html).toContain("Waiting on a permission prompt: Bash: rm");
+      expect(html).not.toContain('class="tag running"');
+    }
+  });
+
   it("pills count within the other filters, and narrow the list", async () => {
     const db = await seeded();
     const all = await (await get(db, "/status")).text();
