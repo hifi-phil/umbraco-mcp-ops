@@ -91,11 +91,13 @@ export default {
   fetch: (request: Request, env: Env, ctx?: ExecutionContext) => app.fetch(request, env, ctx ?? noCtx),
 };
 
-export const ANSWER_WITHIN_MS = 8_000;
+export const ANSWER_WITHIN_MS = 5_000;
 
 // GitHub drops a webhook it gets no answer to within 10 s, and never retries
-// it (e2e #689, 05-10-2026). So answer by 8 s: the work's own answer if it's
-// done, else 202 while it finishes in the background.
+// it (e2e #689, 05-10-2026). Its 10 s includes its own connection time, and
+// 8 s wasn't margin enough when GitHub was slow (2.3.27 e2e, 16-12-2026). So
+// answer by 5 s: the work's own answer if it's done, else 202 while it
+// finishes in the background.
 async function answerInTime(work: Promise<Response>, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
   const late = Response.json({ accepted: true }, { status: 202 });
   const res = await Promise.race([work, new Promise<Response>((r) => setTimeout(() => r(late), ANSWER_WITHIN_MS))]);

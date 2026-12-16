@@ -5,7 +5,7 @@
 // just the scenarios whose name contains one of them.
 
 import { describe, expect, it } from "vitest";
-import { deliveriesSince, deliveryDetail, redeliver, REPO, sleep, transitions, workerHook, type DeliveryDetail } from "./github";
+import { deliveriesSince, deliveryDetail, redeliver, REPO, sleep, transitions, workerHook, timedOutAtGitHub, type DeliveryDetail } from "./github";
 import { inScenario, progress } from "./progress";
 import { runItems, runLog, scenarios } from "./scenarios";
 
@@ -115,7 +115,12 @@ describe("audit: every answer the orchestrator gave during the run", () => {
       const sweeps = new Set(runLog.sweepIssues ?? []);
       const scripted = (d: DeliveryDetail) => d.numbers.some((n) => sweeps.has(n)) && d.response.includes("scripted fire failure");
       const failed = details.filter((d) => (d.statusCode >= 400 || d.response.includes('"outcome":"error"')) && !scripted(d));
-      expect(failed.map(line), "deliveries the Worker failed").toEqual([]);
+      // A delivery GitHub gave up on (its 10 s ran out) is told apart from one
+      // the Worker answered with an error: the first is GitHub's clock (or the
+      // Worker's answer deadline being too close to it), the second a Worker bug.
+      const timedOut = failed.filter(timedOutAtGitHub);
+      expect(timedOut.map((d) => `${line(d)} [${d.status}, ${d.duration}s]`), "deliveries GitHub timed out on (no answer within its 10 s)").toEqual([]);
+      expect(failed.filter((d) => !timedOutAtGitHub(d)).map(line), "deliveries the Worker answered with an error").toEqual([]);
       // Answered 202 (the Worker's answer deadline, under GitHub's 10 s):
       // not a failure, the work finished in the background, but worth seeing.
       const late = details.filter((d) => d.statusCode === 202);

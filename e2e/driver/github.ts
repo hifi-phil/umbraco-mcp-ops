@@ -301,9 +301,23 @@ export type DeliveryDetail = {
   event: string;
   action: string | null;
   statusCode: number;
+  /** GitHub's own status text for the delivery ("OK", "Timed out", ...). */
+  status: string;
+  /** Seconds GitHub spent on the delivery. */
+  duration: number;
   numbers: number[];
   response: string;
 };
+
+/**
+ * GitHub gives a webhook 10 s. A delivery it gave up on shows as an empty
+ * failure with a ~10 s duration (or a timeout status): that's GitHub's clock
+ * running out, not the Worker answering with an error.
+ */
+export function timedOutAtGitHub(d: Pick<DeliveryDetail, "statusCode" | "status" | "duration" | "response">): boolean {
+  if (/time(d)?[ -]?out/i.test(d.status)) return true;
+  return d.statusCode !== 202 && d.statusCode !== 200 && d.response === "" && d.duration >= 9;
+}
 
 /** The parts of a webhook delivery's payload the audit reads. */
 type DeliveryPayload = {
@@ -320,6 +334,8 @@ export async function deliveryDetail(hook: Hook, id: string): Promise<DeliveryDe
     event: string;
     action: string | null;
     status_code: number;
+    status?: string;
+    duration?: number;
     request: { payload: DeliveryPayload | null };
     response: { payload: string | null };
   };
@@ -336,6 +352,8 @@ export async function deliveryDetail(hook: Hook, id: string): Promise<DeliveryDe
     event: d.event,
     action: d.action,
     statusCode: d.status_code,
+    status: d.status ?? "",
+    duration: d.duration ?? 0,
     numbers,
     response: d.response.payload ?? "",
   };
