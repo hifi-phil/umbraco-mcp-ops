@@ -291,8 +291,22 @@ to Claude. Runs as a GitHub Action, so the Worker stays deterministic.
   the result?".
 
 **Entry:** a `TYPESAFE_API_KEY`, and approval to send diffs to TypeSafe.
+
+**Backtest done 16-12-2026** (`scripts/jev-triage/`, see its README). On the eval suite's 44
+located bugs (23 mined cases, 8 October) and 29 healthy PRs, 1,262 hunks:
+- The prototype's tiers as written caught 36% at 13% of hunks escalated, and its risk score at
+  best 92% at 50%: risk measures how much a wrong change could hurt, not whether it's wrong.
+- One direct question per hunk works: `defect_likely` ≥ 0.34, chosen on the tune split, catches
+  97% on tune and 88% on holdout (7 of 8), **42 of 44 (95%) overall, escalating about 41% of
+  hunks**, at about a fifth of the tiers' tokens. The misses: ops #19 (just under the line) and
+  October #446's leftover wording, which the leftover-text check covers.
+
+**Shadow started 16-12-2026:** the `jev triage (shadow)` job in `fixed-checks.yml` asks the three
+defect questions on every PR from this repo, annotates the hunks it would escalate, and saves
+its answers as an artifact. It blocks nothing; it needs the `TYPESAFE_API_KEY` Actions secret.
 **Exit:** recall on real-bug hunks good enough to trust (target ≥ 90%)
-while escalating a minority of hunks. If it isn't, stop here and keep
+while escalating a minority of hunks. **Met on the backtest** (95% overall at about 41%); the
+shadow run on live PRs checks it holds outside the suite. If it isn't, stop here and keep
 Phases 2–3.
 
 ### Phase 5: Claude reviews only what needs judgement
@@ -405,6 +419,6 @@ fewer on average, measured with `scripts/review-metrics/`.
 
 | Decision | Needed by | Default if no answer |
 |---|---|---|
-| Approval to send diffs (code) to TypeSafe; the key is in the repo's `.env`, and today only finding text goes | Phase 4 | Stop after Phase 3 |
-| Where Jev runs | Phase 4 | GitHub Action |
+| Approval to send diffs (code) to TypeSafe | Phase 4 | **Decided 16-12-2026: yes, public repos only** |
+| Where Jev runs | Phase 4 | **Decided 16-12-2026: a GitHub Action** (report-only in shadow; revisit at Phase 5 if the Worker should act on it) |
 | Claude Ship plan eligibility | Phase 6 | Keep our own gate |

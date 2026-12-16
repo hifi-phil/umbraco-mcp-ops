@@ -249,3 +249,32 @@ jobs:
           npm run coverage --silent > /dev/null 2>&1 || echo "::warning title=diff coverage::the test run failed; coverage may be partial"
           node scripts/diff-coverage/check.mjs "$BASE" HEAD | tee out.txt
           head -1 out.txt >> "$GITHUB_STEP_SUMMARY"
+
+  jev-triage:
+    name: jev triage (shadow)
+    # Phase 4: report-only. Sends diff hunks to TypeSafe, so only on a public repo, and only for
+    # branches of this repo (fork PRs get no secrets anyway).
+    if: github.event_name == 'pull_request' && !github.event.repository.private && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: jev triage
+        env:
+          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          node scripts/jev-triage/shadow.mjs "$BASE" HEAD --title "$TITLE" --json jev-triage.json | tee out.txt || echo "jev triage: failed, ignored (shadow)"
+          head -1 out.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jev-triage
+          path: jev-triage.json
+          if-no-files-found: ignore
