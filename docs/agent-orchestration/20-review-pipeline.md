@@ -243,7 +243,10 @@ verdict on repeat runs.
   - **Leftover text:** names, labels and step names the diff removes,
     grepped across the repo (automates pre-PR check 1).
   - **Labels and outcomes:** every one named in skills and docs exists in
-    `graph/constants/labels.ts` and the Worker's outcome list.
+    `graph/constants/labels.ts` and the Worker's outcome list. **Done
+    16-12-2026** (`scripts/labels-check/`, blocking in `fixed-checks.yml`):
+    covers `plugins/` and `CLAUDE.md`, not the design docs, which record old
+    spellings on purpose; outcomes include the Worker's events.
   - **The label diagram** is generated from `graph.ts`.
 
 **Exit:** findings in stale prose, tests and security drop on live PRs,
