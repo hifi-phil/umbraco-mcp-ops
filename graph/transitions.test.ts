@@ -33,7 +33,7 @@ describe("04-architecture.md, The labels", () => {
   it("draws only transitions the rules make", () => {
     const section = labelsSection(readFileSync(DOC, "utf8"));
     const chart = section.slice(section.indexOf("```mermaid"), section.indexOf("```", section.indexOf("```mermaid") + 3));
-    // Node ids to labels: `A[ai-ready]`. Ids for anything else ((merged), (released)) map to nothing.
+    // Node ids to labels: `A[<label>]`. Ids for anything else ((merged), (released)) map to nothing.
     const labelOf = new Map<string, string>();
     for (const [, id = "", label = ""] of chart.matchAll(/\b([A-Za-z0-9]+)\[([a-z-]+)\]/g)) {
       if ((ALL_LABELS as readonly string[]).includes(label)) labelOf.set(id, label);
