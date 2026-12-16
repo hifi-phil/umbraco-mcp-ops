@@ -90,7 +90,15 @@ changes what runs (a logic bug, error handling, security, a missing or hollow te
 behaviour), and any text an agent or loop follows as instructions (a `SKILL.md`, its
 references, agent definitions, `CLAUDE.md`, docs a skill tells the agent to read or follow, MCP tool names and descriptions, prompts, or any other text shipped for an LLM to read), wherever it lives,
 because agents follow instruction text literally, so stale or ambiguous instructions get
-carried out. A review whose only concerns are notes is a `review_passed`.
+carried out.
+
+**Asked for by the issue.** An item the issue's agreed outcome or requirements explicitly ask
+for (say, that comments about X no longer describe it) is a finding, even when the cases
+above, `mcp-review`'s Nit or Pre-existing label, or the round-2 rule would set it aside. When
+its line isn't in the PR's diff, list it in the review body under *Findings* with its
+`file:line`, and count it in `findings`.
+
+A review whose only concerns are notes is a `review_passed`.
 
 Then judge the change as a whole against the issue it closes: does it do what the issue
 asked, and is the approach sound? Something that can't be fixed by changing lines, because
@@ -148,8 +156,8 @@ comment on the PR with the **required** body it printed, in a separate comment, 
 Name the reviewers that ran and the head SHA reviewed. Whatever the verdict, list each
 earlier finding's status (fixed / answered / answered (note) / answered (settled) / still open), one line per finding.
 - No in-scope finding survived (out-of-scope items and notes don't count), and every earlier finding is fixed, answered, answered (note) or answered (settled) → `review_passed`.
-- Findings → `review_findings` with `findings`: how many inline comments you posted (notes
-  aren't counted).
+- Findings → `review_findings` with `findings`: how many inline comments you posted, plus
+  any findings listed in the review body (notes aren't counted).
 - The approach is wrong, or the reviewers couldn't be spawned (Step 2) → `review_blocked`
   with a one-line `reason`.
 
