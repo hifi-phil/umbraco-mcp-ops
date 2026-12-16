@@ -352,6 +352,16 @@ diff-based check also saw the base's newer commits. They now diff against `HEAD^
   another part of it wrong?") didn't separate the hunks reviewers flag.
 - The two code misses are tests that can't fail; both scored 0.31, just under the line.
 
+**Tests that don't check the change: mutation testing, report-only (16-12-2026).** Most code
+misses were tests that pass whatever the code does, and a Jev question about test hunks didn't
+help (`scripts/jev-triage/README.md`). The `mutation (changed lines)` job in `fixed-checks.yml`
+(`scripts/mutation/check.mjs`, Stryker 10.1.1) changes the lines a PR adds in `worker/src` and
+reruns the unit and db tests; each change no test notices is a warning. About 7 seconds for a
+110-line file. On #385's reviewed head it found the gap a reviewer had found by deleting lines
+by hand (`webhook.ts:207`, the `setReworkExpired(false)` no test checks), with 22 of 62
+mutants surviving. It stays report-only until its warnings are worth acting on; `graph/` and
+the MCP repos could follow.
+
 **Wiring, shadow first.** The `jev triage (shadow)` job prints each hunk's route (`jev route:` in
 the job summary) and saves it in the `jev-triage` artifact. Next, review-loop reads that
 artifact and sends light-pass hunks to one cheap reviewer instead of all five. Before it does

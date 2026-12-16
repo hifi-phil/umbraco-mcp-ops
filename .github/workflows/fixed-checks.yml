@@ -260,6 +260,30 @@ jobs:
           node scripts/diff-coverage/check.mjs "$BASE" HEAD | tee out.txt
           head -1 out.txt >> "$GITHUB_STEP_SUMMARY"
 
+  mutation:
+    name: mutation (changed lines)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: "Install (npm workspaces: one install at the root)"
+        run: npm ci
+      # Report-only: each small change to this PR's added lines in worker/src that no test notices.
+      - name: mutation
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # base.sha is the base when the PR was opened; HEAD is its merge with today's base.
+          if [ -n "$BASE" ]; then BASE=$(git rev-parse HEAD^1); fi
+          node scripts/mutation/check.mjs "$BASE" HEAD | tee out.txt
+          grep '^mutation:' out.txt >> "$GITHUB_STEP_SUMMARY" || true
+
   jev-triage:
     name: jev triage (shadow)
     # Phase 4: report-only. Sends diff hunks to TypeSafe, so only on a public repo, and only for
