@@ -1,0 +1,14 @@
+# plain-writing: "Cut instead: hedging ('it might be worth considering')".
+extends: existence
+message: "Hedging: '%s'. Say what is, or what to do."
+level: warning
+ignorecase: true
+tokens:
+  - it might be worth
+  - might be worth considering
+  - you may want to consider
+  - it (?:seems|appears) (?:that|like)
+  - arguably
+  - I think
+  - I believe
+  - perhaps

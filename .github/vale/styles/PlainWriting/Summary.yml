@@ -1,0 +1,10 @@
+# plain-writing: "no closing summary that repeats the comment above it".
+extends: existence
+message: "Closing summary: '%s'. Cut it if it repeats what's above."
+level: suggestion
+ignorecase: true
+tokens:
+  - in summary
+  - to summari[sz]e
+  - in conclusion
+  - to sum up
