@@ -12,6 +12,13 @@ a symptom, say what the underlying cause is and which one this issue fixes.}
 
 **Out of scope:** {named explicitly — what this issue deliberately does not cover.}
 
+## Situations
+
+{Only when the change is to text an agent follows (a `SKILL.md`, its references, an agent
+file, a prompt); drop this section otherwise. One line per situation the change covers:
+"When {situation}: {what the agent does}". Include the edge and failure cases. The build and
+the review both work to this list: a situation it doesn't name is out of scope.}
+
 ## Plan
 
 {The smallest, most surgical change. Follows the existing pattern; one concern per change.}
