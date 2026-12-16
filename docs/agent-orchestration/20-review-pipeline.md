@@ -227,14 +227,49 @@ verdict on repeat runs.
 
 - The Phase 2 keepers become required checks. Failures go to
   `rework-loop` through the existing CI-fail path: no Worker change.
+  **Done 16-12-2026:** actionlint, gitleaks, zizmor's high-signal audits
+  (secrets-inherit, template injection, dangerous triggers, cache poisoning)
+  and shellcheck warnings and errors in changed scripts now fail
+  `fixed-checks.yml`. First the existing findings were cleared: the
+  release-tag template injection fixed (both copies), the deploy's same-repo
+  `secrets: inherit`, the caller's routing triggers and a cacheless
+  `setup-node` marked intended inline, and 10 shellcheck warnings fixed
+  (including `grep -q` in a pipe under `pipefail`, which can fail at
+  random). osv-scanner, Vale and zizmor's convention audits stay
+  report-only.
 - ESLint (typescript-eslint, strict) and diff coverage over changed
   lines, after a cleanup pass on existing code.
+  **ESLint done 16-12-2026** (`eslint.config.mjs`, `npm run lint`, blocking
+  on errors in `fixed-checks.yml`): strict found 193 problems. 130 were
+  non-null assertions in tests (allowed there) and 32 in source (now
+  warnings: each is a judgement about production behaviour); `_` names and
+  `LABELS` imported for doc links are allowed; the rest were fixed (an
+  unused import, an `any`, a useless assignment) or marked intended (the
+  control-character filter on redirect paths). 0 errors, 32 warnings; tests
+  762/762. The 32 source `x!` were then removed (#492) and the rule blocks in
+  source: regex groups and length-checked elements read with defaults, the
+  optional `env` settings through `required()`, which throws naming the
+  setting. Diff coverage still to do.
 - Repo-specific scripts:
   - **Leftover text:** names, labels and step names the diff removes,
-    grepped across the repo (automates pre-PR check 1).
+    grepped across the repo (automates pre-PR check 1). **Report-only
+    16-12-2026** (`scripts/leftover-check/`): a removed name is a backticked
+    token or step heading the change took out of every file it touched and
+    that isn't an existing path. Backtest on 8 October PRs: 6 report
+    nothing, #371 reports 8 places: the Worker still sends the
+    `orchestrated=true` marker no skill reads any more (harmless: the fire
+    text explains itself), and `/goal clear`, which another skill still uses
+    on purpose. Block once the false positives are known.
   - **Labels and outcomes:** every one named in skills and docs exists in
-    `graph/constants/labels.ts` and the Worker's outcome list.
-  - **The label diagram** is generated from `graph.ts`.
+    `graph/constants/labels.ts` and the Worker's outcome list. **Done
+    16-12-2026** (`scripts/labels-check/`, blocking in `fixed-checks.yml`):
+    covers `plugins/` and `CLAUDE.md`, not the design docs, which record old
+    spellings on purpose; outcomes include the Worker's events.
+  - **The label diagram** is generated from `graph.ts`. **Done 16-12-2026**
+    (`graph/transitions.ts`): the hand-drawn diagram stays for the main
+    paths, and a test fails when it draws a transition the rules don't make;
+    a generated table under it lists all 44 transitions with their events,
+    kept current by the same test (`UPDATE_DOCS=1` rewrites it).
 
 **Exit:** findings in stale prose, tests and security drop on live PRs,
 measured with the Phase 1 script.

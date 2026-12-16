@@ -172,11 +172,11 @@ export function Panel({
         </div>
       </div>
       <div class="panel-facts">
-        {s ? (
+        {s && item ? (
           <div class="facts">
             <div>
               <div class="label">State</div>
-              <StateTag item={item!} />
+              <StateTag item={item} />
             </div>
             <div>
               <div class="label">Routine</div>
@@ -322,11 +322,12 @@ export function ListPage(p: ListPageProps) {
   const sandbox = p.sandbox ?? [];
   const sweepOff = p.sweepOff ?? [];
   const shown = visible(items, f);
+  const next = shown[f.limit];
   const byType = items.filter((i) => matches(i, f, "type"));
   const byStatus = items.filter((i) => matches(i, f, "status"));
   const inRepo = (r: string | null) => items.filter((i) => matches(i, { ...f, repo: r })).length;
-  const panel = selected ? (
-    <Panel item={selected.item} open={f.open!} log={selected.log} workLog={selected.workLog} now={now} filters={f} />
+  const panel = selected && f.open ? (
+    <Panel item={selected.item} open={f.open} log={selected.log} workLog={selected.workLog} now={now} filters={f} />
   ) : (
     <div class="box pad panel-empty">
       <p class="lead">Pick an issue or pull request to see its log.</p>
@@ -411,8 +412,8 @@ export function ListPage(p: ListPageProps) {
               <Row item={i} f={f} selected={!!f.open && f.open.repo === i.repo && f.open.n === i.n} sandbox={sandbox.includes(i.repo)} now={now} panel={panel} />
             ))
           )}
-          {shown.length > f.limit && (
-            <a class="more" href={`${listHref(f, { limit: Math.min(f.limit + PAGE, MAX_SHOWN) })}#${rowId(shown[f.limit]!)}`}>
+          {next && (
+            <a class="more" href={`${listHref(f, { limit: Math.min(f.limit + PAGE, MAX_SHOWN) })}#${rowId(next)}`}>
               Show {Math.min(PAGE, shown.length - f.limit)} more of {shown.length - f.limit}
             </a>
           )}

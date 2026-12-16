@@ -106,7 +106,7 @@ export function readFilters(url: URL, repos: string[]): Filters {
   const status = p.get("status");
   const n = Number(p.get("n"));
   const open = /^([^/]+\/[^/]+)\/(\d+)$/.exec(p.get("open") ?? "");
-  const openRepo = open ? pickRepo(repos, open[1]!) : null;
+  const openRepo = open ? pickRepo(repos, open[1] ?? "") : null;
   const limit = Number(p.get("limit"));
   return {
     repo: pickRepo(repos, p.get("repo")),

@@ -12,7 +12,7 @@
 //
 // Only the sandbox repo (E2E_REPO) is ever acted on, whatever a request says.
 
-import { act, mergeIfGreen, type Fire, type Gh, type LogWriter, type Signal } from "./loops";
+import { act, type Fire, type Gh, type LogWriter, type Signal } from "./loops";
 import { forgetInstallationToken, installationToken } from "../../../worker/src/github-app";
 import type { LABELS } from "@orchestrator/graph/constants/labels"; // for the {@link LABELS.…} references in its doc comments
 

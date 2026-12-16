@@ -28,7 +28,7 @@ async function tokenFor(env: GitHubEnv, path: string): Promise<string> {
   }
   const m = path.match(/^\/repos\/([^/]+)\/([^/]+)\//);
   if (!m) throw new Error(`no repo in GitHub path ${path}`);
-  return installationToken(env, m[1]!, m[2]!);
+  return installationToken(env, m[1] ?? "", m[2] ?? "");
 }
 
 /** Whether the Worker can call GitHub at all: the App, or (locally) a token. */
@@ -83,7 +83,7 @@ async function gh(
   }
   const repo = path.match(/^\/repos\/([^/]+)\/([^/]+)\//);
   if (res.status === 403 && appConfigured(env) && repo) {
-    forgetInstallationToken(repo[1]!, repo[2]!);
+    forgetInstallationToken(repo[1] ?? "", repo[2] ?? "");
     res = await call();
   }
   if (!res.ok && !(allow404 && res.status === 404)) {
@@ -224,8 +224,9 @@ export async function getLatestReviewState(
 ): Promise<"approved" | "changes_requested" | "commented" | "none"> {
   const res = await gh(env, "GET", `/repos/${owner}/${repo}/pulls/${prNumber}/reviews`);
   const reviews = (await res.json()) as Array<{ state: string }>;
-  if (reviews.length === 0) return "none";
-  const state = reviews[reviews.length - 1]!.state.toLowerCase();
+  const last = reviews.at(-1);
+  if (!last) return "none";
+  const state = last.state.toLowerCase();
   if (state === "approved" || state === "changes_requested" || state === "commented") return state;
   return "none"; // e.g. "pending" or "dismissed" — not a live blocking or approving state
 }

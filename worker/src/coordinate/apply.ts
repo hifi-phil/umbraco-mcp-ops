@@ -300,7 +300,8 @@ export function deriveState(labels: readonly string[]): State | "ambiguous" {
   const trackedSet: readonly string[] = ALL_LABELS;
   const tracked = labels.filter((l) => trackedSet.includes(l)) as Label[];
   if (tracked.length === 0) return "none";
-  if (tracked.length === 1) return tracked[0]!;
+  const [first] = tracked;
+  if (tracked.length === 1 && first) return first;
   // The one expected pairing: LABELS.AI_STUCK plus a label a late routine swapped
   // in itself after the watchdog had already fired (e.g. LABELS.AI_STUCK +
   // LABELS.PR_OPEN, just before its outcome comment arrives). A known race

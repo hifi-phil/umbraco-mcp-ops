@@ -55,7 +55,7 @@ case "$(printf '%s' "$EVENT" | jq -r '.hook_event_name // empty' 2>/dev/null)" i
     MSG="$(printf '%s' "$EVENT" | jq -r '.message // empty' 2>/dev/null)"
     case "$NTYPE" in
       permission_prompt) ;;
-      "") printf '%s' "$MSG" | grep -qi 'permission' || exit 0 ;;
+      "") grep -qi 'permission' <<< "$MSG" || exit 0 ;;
       *) exit 0 ;;
     esac
     TOOL="$(printf '%s' "$EVENT" | jq -r '.tool_name // empty' 2>/dev/null)"

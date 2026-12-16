@@ -68,7 +68,7 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
     for s in $SKILLS; do
       src="$(find "$OPS_DIR/plugins" -type d -path "*/skills/$s" 2>/dev/null | head -1)"
       if [ -n "$src" ]; then
-        rm -rf "$SKILLS_DEST/$s"; cp -r "$src" "$SKILLS_DEST/$s"; echo "installed skill: $s"
+        rm -rf "${SKILLS_DEST:?}/$s"; cp -R "$src" "$SKILLS_DEST/$s"; echo "installed skill: $s"
       else
         echo "NOT FOUND in source: $s"
       fi
@@ -128,7 +128,7 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
     if [ -n "$plug" ] && [ -d "$plug/hooks" ]; then
       rm -rf "$HOOKS_ROOT"
       mkdir -p "$HOOKS_ROOT/hooks" "$HOOKS_ROOT/skills/proto-learning-capture/references"
-      cp -r "$plug/hooks/." "$HOOKS_ROOT/hooks/"
+      cp -R "$plug/hooks/." "$HOOKS_ROOT/hooks/"
       schema="$plug/skills/proto-learning-capture/references/proto-learning-schema.md"
       [ -f "$schema" ] && cp "$schema" "$HOOKS_ROOT/skills/proto-learning-capture/references/"
       chmod +x "$HOOKS_ROOT/hooks/"*.sh 2>/dev/null || true
@@ -249,7 +249,7 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
      && ls "$rt/$REVIEW_SUBPATH"/*.md >/dev/null 2>&1; then
     cp "$rt/$REVIEW_SUBPATH"/*.md "$AGENTS_DEST/" \
       && echo "$REVIEW_REF" > "$AGENTS_DEST/.review-ref" \
-      && echo "installed review agents from $REVIEW_REPO@${REVIEW_REF:0:7}: $(ls -1 "$rt/$REVIEW_SUBPATH"/*.md | xargs -n1 basename | tr '\n' ' ')"
+      && echo "installed review agents from $REVIEW_REPO@${REVIEW_REF:0:7}: $(for f in "$rt/$REVIEW_SUBPATH"/*.md; do printf '%s ' "$(basename "$f")"; done)"
   else
     echo "WARN: could not fetch review agents ($REVIEW_REPO@${REVIEW_REF:0:7}) — mcp-review will run with security-reviewer only"
   fi

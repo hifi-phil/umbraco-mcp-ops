@@ -15,6 +15,7 @@
 // The session is `<payload>.<HMAC-SHA256>`, base64url, keyed with
 // SESSION_SECRET; nothing is stored server-side.
 
+import { required } from "./required";
 import { MessagePage } from "./dashboard/views/repo";
 import { htmlResponse } from "./dashboard/views/respond";
 
@@ -111,6 +112,8 @@ export async function readSession(request: Request, env: AuthEnv): Promise<Sessi
  * left must resolve to this origin. */
 export function safeNext(raw: string | null): string {
   const fallback = "/status";
+  // Control characters, spaces and backslashes are refused on purpose: they can turn a path into another host.
+  // eslint-disable-next-line no-control-regex
   if (!raw || !raw.startsWith("/") || /[\u0000-\u0020\u007f\\]/.test(raw)) return fallback;
   try {
     const base = "https://same-origin.invalid";
@@ -130,7 +133,7 @@ export function handleLogin(env: AuthEnv, url: URL): Response {
   const nonce = b64url(crypto.getRandomValues(new Uint8Array(16)));
   const next = safeNext(url.searchParams.get("next"));
   const authorize = new URL("https://github.com/login/oauth/authorize");
-  authorize.searchParams.set("client_id", env.GITHUB_OAUTH_CLIENT_ID!);
+  authorize.searchParams.set("client_id", required(env.GITHUB_OAUTH_CLIENT_ID, "GITHUB_OAUTH_CLIENT_ID"));
   authorize.searchParams.set("redirect_uri", callbackUrl(url));
   authorize.searchParams.set("state", nonce);
   authorize.searchParams.set("allow_signup", "false");
@@ -180,7 +183,7 @@ export async function handleCallback(request: Request, env: AuthEnv, url: URL, f
     return page(403, `Access is limited to GitHub accounts with a verified ${domains.map((d) => `@${d}`).join(" or ")} email.`, false);
   }
 
-  const session = await signSession({ login, email, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS }, env.SESSION_SECRET!);
+  const session = await signSession({ login, email, exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS }, required(env.SESSION_SECRET, "SESSION_SECRET"));
   const headers = new Headers({ Location: safeNext(next) });
   headers.append("Set-Cookie", cookie(SESSION_COOKIE, session, SESSION_TTL_SECONDS));
   headers.append("Set-Cookie", cookie(STATE_COOKIE, "", 0, "/auth"));

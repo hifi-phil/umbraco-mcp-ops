@@ -27,9 +27,10 @@ name: loop-dispatch
 on:
   issues:
     types: [labeled]
-  pull_request_target:
+  # Both only route the event to a routine: the job never checks out or runs the PR's code.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
     types: [labeled]
-  issue_comment:
+  issue_comment: # zizmor: ignore[dangerous-triggers]
     types: [created]
 
 jobs:
