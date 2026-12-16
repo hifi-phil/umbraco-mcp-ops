@@ -246,7 +246,7 @@ verdict on repeat runs.
   `LABELS` imported for doc links are allowed; the rest were fixed (an
   unused import, an `any`, a useless assignment) or marked intended (the
   control-character filter on redirect paths). 0 errors, 32 warnings; tests
-  762/762. The 32 source `x!` were then removed (#nnn) and the rule blocks in
+  762/762. The 32 source `x!` were then removed (#492) and the rule blocks in
   source: regex groups and length-checked elements read with defaults, the
   optional `env` settings through `required()`, which throws naming the
   setting. Diff coverage still to do.
