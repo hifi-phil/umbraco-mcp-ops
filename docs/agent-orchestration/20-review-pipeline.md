@@ -333,6 +333,30 @@ diff-based check also saw the base's newer commits. They now diff against `HEAD^
 
 ### Phase 5: Claude reviews only what needs judgement
 
+**Routing (decided and measured 16-12-2026),** `route()` in `scripts/jev-triage/defect-questions.mjs`:
+- text hunks (`.md`, `.txt`: skills, docs) always get the full review;
+- code hunks get it when Jev's `defect_likely` ≥ 0.34;
+- other code hunks get a light pass: the fixed checks plus one cheap reviewer.
+
+| Rule | Live PRs (75 findings, 786 hunks) | Backtest (44 bugs, 1,262 hunks) |
+|---|---|---|
+| Defect only (Phase 4) | 80%, 55% skip the full review | 95%, 60% skip |
+| **Text by extension, code by defect** | **97%, 21% skip** | **100%, 51% skip** |
+| Text by Jev's `changes_text`, code by defect | 97%, 16% skip | — |
+| Text reviewed only when a whole-file Jev question flags it | 85%, 49% skip | — |
+
+- **Jev doesn't decide what's text.** Its `changes_text` answer caught nothing the extension
+  missed and called 56 code hunks text, mostly comment changes, even when told comments are
+  code. It's logged in the shadow job, so a prompt held in a code file can be checked later.
+- **Text gets no Jev filter.** A question that sees the whole file ("does the change make
+  another part of it wrong?") didn't separate the hunks reviewers flag.
+- The two code misses are tests that can't fail; both scored 0.31, just under the line.
+
+**Wiring, shadow first.** The `jev triage (shadow)` job prints each hunk's route (`jev route:` in
+the job summary) and saves it in the `jev-triage` artifact. Next, review-loop reads that
+artifact and sends light-pass hunks to one cheap reviewer instead of all five. Before it does
+so for real, run both on the next loop PRs and compare the findings.
+
 - `review-loop` gets the escalated hunks plus one whole-PR question: does
   this do what the issue asked?
 - The pipeline publishes the one `review` check; the Worker reads it in

@@ -7,8 +7,8 @@ review in full. Sends diff hunks to api.typesafe.ai, so it runs on public repos 
 ```sh
 node scripts/jev-triage/shadow.mjs <base> <head> --title "<PR title>"   # one change, report-only
 node scripts/jev-triage/backtest.mjs                                     # the backtest, Tier 0/1
-node scripts/jev-triage/backtest-defect.mjs                              # the backtest, defect questions
-node scripts/jev-triage/live.mjs [--last 20] [PR numbers...]             # the rule on merged loop PRs
+node scripts/jev-triage/backtest-defect.mjs [--score-only]               # the backtest, defect questions
+node scripts/jev-triage/live.mjs [--last 20] [--in-file] [PR numbers...]  # the rules on merged loop PRs
 ```
 
 `TYPESAFE_API_KEY` comes from the environment or the repo's gitignored `.env`. In CI it's the
@@ -16,11 +16,13 @@ node scripts/jev-triage/live.mjs [--last 20] [PR numbers...]             # the r
 
 ## What runs
 
-`shadow.mjs` asks the three questions in `defect-questions.mjs` about each hunk, in one request:
-is there a mistake a reviewer would flag in the added lines, does it handle untrusted input or
-secrets, does it change a failure path. A hunk is escalated when `defect_likely` ≥ 0.34. The
-`fixed-checks.yml` job `jev triage (shadow)` runs it on every PR from this repo, annotates the
-hunks it would escalate, saves the answers as the `jev-triage` artifact, and blocks nothing.
+`shadow.mjs` asks the four `DEFECT` questions in `defect-questions.mjs` about each hunk, in one
+request: is there a mistake a reviewer would flag in the added lines, is the change to text an
+agent or person reads rather than code, does it handle untrusted input or secrets, does it change
+a failure path. A hunk is escalated when `defect_likely` ≥ 0.34, and `route()` gives its Phase 5
+route. The `fixed-checks.yml` job `jev triage (shadow)` runs it on every PR from this repo,
+annotates the hunks it would escalate, prints the routes, saves the answers as the `jev-triage`
+artifact, and blocks nothing.
 
 With the PR description, it also asks `PROSE`: the `plain-writing` judgments Vale can't make (does
 the first line state the result; does it say how the change was checked), reported in the job
@@ -59,6 +61,24 @@ On the 12 most recent such PRs (#367 to #512), 75 findings and 786 hunks:
 
 Code holds the backtest; text doesn't. The text misses are mostly wording a change elsewhere made
 stale or contradictory, which a question about one hunk can't see.
+
+## Phase 5 routing (16-12-2026)
+
+`route()` in `defect-questions.mjs`: text hunks (`.md`, `.txt`) always get the full review, and
+code hunks when `defect_likely` ≥ 0.34; other code hunks get a light pass. The shadow job prints
+each hunk's route. `live.mjs` and `backtest-defect.mjs --score-only` score it:
+
+| Rule | Live PRs | Backtest |
+|---|---|---|
+| Defect only | 80%, 55% skip the full review | 95%, 60% skip |
+| **Route: text by extension, code by defect** | **97%, 21% skip** | **100%, 51% skip** |
+| Text by Jev's `changes_text` (≥ 0.5) | 97%, 16% skip | — |
+| Text only when `IN_FILE` (≥ 0.3) or defect flags it (`live.mjs --in-file`) | 85%, 49% skip | — |
+
+Jev's `changes_text` reads comment-only code hunks as text, even when told comments are code,
+so the extension decides and the answer is only logged. `IN_FILE` sees the whole file at the
+reviewed head (about 630k tokens for 204 distinct text hunks) and didn't separate the hunks
+reviewers flag, so text keeps the full review.
 
 The prototype's tiers (`questions.mjs`, `policy.mjs`, `askAll` in `triage.mjs`) stay for the
 record and for `backtest.mjs`; the shadow job doesn't use them.
