@@ -68,7 +68,7 @@ link_dotnet() { [ -x "$HOME/.dotnet/dotnet" ] && ln -sf "$HOME/.dotnet/dotnet" /
 
 install_dotnet() {
   local channel="$1"
-  if dotnet --list-sdks 2>/dev/null | grep -q "^${channel%.*}\."; then
+  if grep -q "^${channel%.*}\." <<< "$(dotnet --list-sdks 2>/dev/null)"; then
     log ".NET SDK channel $channel already present"; link_dotnet; return 0
   fi
   log "installing .NET SDK channel $channel"

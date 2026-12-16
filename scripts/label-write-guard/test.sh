@@ -3,7 +3,7 @@
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
-cd "$repo"
+cd "$repo" || exit 1
 fail=0
 rel="scripts/label-write-guard"
 
