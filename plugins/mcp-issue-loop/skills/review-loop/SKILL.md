@@ -57,7 +57,7 @@ rounds have reviewed everything up to the latest one's SHA. This round reviews o
 changed since: give `mcp-review` the diff from that SHA to the head (`git diff <sha> <head>`
 in the checkout), not the whole PR. An Important finding counts only on lines that diff
 changed. One about lines an earlier round already reviewed goes under *Notes* as
-`file:line`, unless it's a security weakness, which stays a finding. Then settle the earlier
+`file:line`, unless it's a security weakness or an item the issue asks for (*Asked for by the issue*, below), which stays a finding. Then settle the earlier
 findings as below. If that SHA isn't reachable (the branch was force-pushed), review the
 whole PR as a first round.
 
@@ -90,7 +90,7 @@ changes what runs (a logic bug, error handling, security, a missing or hollow te
 behaviour), and any text an agent or loop follows as instructions (a `SKILL.md`, its
 references, agent definitions, `CLAUDE.md`, docs a skill tells the agent to read or follow, MCP tool names and descriptions, prompts, or any other text shipped for an LLM to read), wherever it lives,
 because agents follow instruction text literally, so stale or ambiguous instructions get
-carried out. **Asked for by the issue.** Before an item becomes a note (by the cases above or as a Nit), check it against the issue's agreed outcome and requirements. If they explicitly ask for it (say, that stale comments about X be updated, and this is one), it is a finding, not a note: the PR doesn't meet the issue until it's fixed. This applies only to what the issue names or plainly covers; an item it says nothing about stays a note.
+carried out. **Asked for by the issue.** Before an item becomes a note (by the cases above or as a Nit), check it against the issue's agreed outcome and requirements. If they explicitly ask for it (say, that stale comments about X be updated, and this is one), it is a finding, not a note: the PR doesn't meet the issue until it's fixed. This applies only to what the issue names or plainly covers; an item it says nothing about stays a note. When an issue-required item's line isn't in the diff, GitHub takes no inline comment on it: list it in the review body under *Findings* with `file:line`, and count it in `findings`.
 
 A review whose only concerns are notes is a `review_passed`.
 
@@ -119,7 +119,7 @@ earlier finding. Accept an *answered* reply only from the routine's own account:
   reply counts when the issue doesn't ask for the behaviour (a requirement or its *Out of scope*
   bounds it, the same test as the scope check), except that it never answers a finding that the
   PR's own change is wrong or unsafe;
-- **answered (note)**: the severity check now makes it a note; no reply needed, list it under
+- **answered (note)**: the severity check now makes it a note (never an item the issue asks for: *Asked for by the issue*); no reply needed, list it under
   *Notes*. Likewise **answered (settled)** when a `REVIEW-DECISIONS.md` entry now settles it;
   list it under *Settled*. This wins over *still open* below (a re-raised finding is not exempt from the
   severity check);
