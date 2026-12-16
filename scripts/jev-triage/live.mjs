@@ -1,24 +1,30 @@
 #!/usr/bin/env node
-// The shadow rule on real PRs outside the eval suite (Phase 4): for merged loop PRs in this repo,
-// asks DEFECT about every hunk of the PR at each head review-loop reviewed, and scores it against
-// that round's findings (its inline comments): a finding is caught when a hunk the rule sends to
-// the full review covers its line. Scores three rules: defect only (Phase 4), and the Phase 5
+// The shadow rule on real PRs outside the eval suite (Phase 4): for merged loop PRs, asks DEFECT
+// about every hunk of the PR at each head review-loop reviewed, and scores it against that
+// round's findings (its inline comments): a finding is caught when a hunk the rule sends to the
+// full review covers its line. With --repo, another public repo, from its clone in
+// .eval-cache/mine/; where review-loop never ran, the findings are the files an `mcp-review`
+// comment names (fixed, not optional), at the head it reviewed, and a finding with no line is
+// caught when any full-review hunk is in its file: a looser measure. Scores three rules: defect only (Phase 4), and the Phase 5
 // routing with text told apart by file extension or by Jev. Answers are cached per head under
 // .eval-cache/jev-live/.
 // With --in-file, also asks IN_FILE about each text hunk with the whole file, and scores text
 // hunks going to the full review only when it or defect_likely flags them.
-// Usage: node scripts/jev-triage/live.mjs [--last 20] [--in-file] [PR numbers...]
+// Usage: node scripts/jev-triage/live.mjs [--repo owner/name] [--last 20] [--in-file] [PR numbers...]
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { ask, parseHunks, pool } from "./triage.mjs";
 import { createHash } from "node:crypto";
 import { DEFECT, ESCALATE_AT, IN_FILE, TEXT, TEXT_AT, route } from "./defect-questions.mjs";
 
-const REPO = "hifi-phil/umbraco-mcp-ops";
-const CACHE = ".eval-cache/jev-live";
 const EVALS = "plugins/mcp-issue-loop/evals/review";
 const argv = process.argv.slice(2);
-const last = Number(argv.includes("--last") ? argv[argv.indexOf("--last") + 1] : 20);
+const opt = (/** @type {string} */ name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+const last = Number(opt("--last") ?? 20);
+const REPO = opt("--repo") ?? "hifi-phil/umbraco-mcp-ops";
+const here = REPO === "hifi-phil/umbraco-mcp-ops";
+const DIR = here ? "." : `.eval-cache/mine/${REPO.split("/")[1]}`;
+const CACHE = here ? ".eval-cache/jev-live" : `.eval-cache/jev-live-${REPO.split("/")[1]}`;
 
 if (!process.env.TYPESAFE_API_KEY && existsSync(".env")) process.loadEnvFile(".env");
 if (!process.env.TYPESAFE_API_KEY) {
@@ -29,7 +35,18 @@ if (!process.env.TYPESAFE_API_KEY) {
 /** @param {string[]} args */
 const gh = (args) => JSON.parse(execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28 }));
 /** @param {string[]} args */
-const git = (args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
+const git = (args) => execFileSync("git", ["-C", DIR, ...args], { encoding: "utf8", maxBuffer: 1 << 28 });
+
+// Diff hunks go to api.typesafe.ai: public repos only.
+if (gh(["repo", "view", REPO, "--json", "visibility"]).visibility !== "PUBLIC") {
+  console.error(`${REPO} isn't public: not sending its diffs to TypeSafe`);
+  process.exit(2);
+}
+if (!existsSync(DIR)) {
+  console.error(`no clone of ${REPO} at ${DIR} (the review evals' mine.mjs makes one)`);
+  process.exit(2);
+}
+if (!here) git(["fetch", "-q", "origin", "dev"]);
 
 // PRs already in the eval suite (mined.json names end -pr<N>; cases.json carries `pr`).
 const inSuite = new Set([
@@ -43,15 +60,19 @@ const named = argv.filter((a, i) => /^\d+$/.test(a) && argv[i - 1] !== "--last")
 /** @type {{ number: number, title: string }[]} */
 const prs = named.length
   ? named.map((n) => ({ number: n, title: gh(["pr", "view", String(n), "-R", REPO, "--json", "title"]).title }))
-  : gh(["pr", "list", "-R", REPO, "--state", "merged", "--base", "dev", "--limit", "100", "--json", "number,title,headRefName"])
+  : gh(["pr", "list", "-R", REPO, "--state", "merged", "--base", "dev", "--limit", "200", "--json", "number,title,headRefName"])
       .filter((/** @type {{ number: number, headRefName: string }} */ p) => p.headRefName.startsWith("claude/") && !inSuite.has(p.number))
       .slice(0, last);
 
-/** The heads review-loop reviewed and each one's findings: top-level inline comments on that head. @param {number} n */
+/** @typedef {{ file: string, line: number, text: string }} Finding */
+
+/** The heads review-loop reviewed and each one's findings: top-level inline comments on that head;
+ * with no review-loop round, the mcp-review comments instead. @param {number} n @returns {{ head: string, findings: Finding[] }[]} */
 function rounds(n) {
   /** @type {{ body: string }[]} */
   const reviews = gh(["api", "--paginate", "--slurp", `repos/${REPO}/pulls/${n}/reviews`]).flat();
   const heads = [...new Set(reviews.map((r) => /^review-loop @ ([0-9a-f]{40})/.exec(r.body ?? "")?.[1]).filter(Boolean))];
+  if (!heads.length) return mcpReviews(n);
   /** @type {{ in_reply_to_id?: number, original_commit_id: string, path: string, original_line?: number, original_start_line?: number, body: string }[]} */
   const comments = gh(["api", "--paginate", "--slurp", `repos/${REPO}/pulls/${n}/comments`]).flat();
   return heads.map((head) => ({
@@ -60,6 +81,32 @@ function rounds(n) {
       .filter((c) => !c.in_reply_to_id && c.original_commit_id === head)
       .map((c) => ({ file: c.path, line: c.original_line ?? c.original_start_line ?? 0, text: c.body.split("\n")[0].slice(0, 100) })),
   }));
+}
+
+const SKIP = /not changed|optional|nits?\b|pre-existing|dropped|notes|security/i;
+
+/** An mcp-review comment's findings, at the head it reviewed: the parent of the commit it says
+ * fixed them, else the PR's last commit before the comment. @param {number} n @returns {{ head: string, findings: Finding[] }[]} */
+function mcpReviews(n) {
+  /** @type {{ body: string, created_at: string }[]} */
+  const comments = gh(["api", "--paginate", "--slurp", `repos/${REPO}/issues/${n}/comments`]).flat().filter((/** @type {{ body?: string }} */ c) => /^\W*mcp-review\b/i.test(c.body ?? ""));
+  if (!comments.length) return [];
+  /** @type {{ sha: string, commit: { committer: { date: string } } }[]} */
+  const commits = gh(["api", "--paginate", "--slurp", `repos/${REPO}/pulls/${n}/commits`]).flat();
+  return comments.map((c) => {
+    const fixed = /fixed in `?([0-9a-f]{7,40})`?/i.exec(c.body)?.[1];
+    const fix = fixed && commits.find((k) => k.sha.startsWith(fixed));
+    const i = fix ? commits.indexOf(fix) - 1 : commits.filter((k) => k.commit.committer.date <= c.created_at).length - 1;
+    /** @type {Finding[]} */
+    const findings = [];
+    let skip = false;
+    for (const line of c.body.split("\n")) {
+      if (/^\s*(#|\*\*)/.test(line) && !/^\s*[-*]\s/.test(line)) skip = SKIP.test(line.split(/\*\*|:/).slice(0, 3).join(" "));
+      const m = /^\s*(?:[-*]|\d+[.)])\s.*?`([\w./@-]+\.\w+)(?::(\d+))?`/.exec(line);
+      if (!skip && m) findings.push({ file: m[1], line: Number(m[2] ?? 0), text: line.trim().slice(0, 100) });
+    }
+    return { head: commits[i]?.sha ?? "", findings };
+  }).filter((r) => r.head);
 }
 
 /** @typedef {{ hunk: string, file: string, start: number, count: number, defect: number, text: number, inFile?: number }} Answer */
@@ -72,9 +119,9 @@ async function answers(n, head, title) {
     if (saved.hunks.every((/** @type {Partial<Answer>} */ h) => h.text !== undefined)) return saved;
   }
   try {
-    execFileSync("git", ["cat-file", "-e", `${head}^{commit}`], { stdio: "ignore" });
+    execFileSync("git", ["-C", DIR, "cat-file", "-e", `${head}^{commit}`], { stdio: "ignore" });
   } catch {
-    git(["fetch", "-q", "origin", head]);
+    git(["fetch", "-q", "origin", head, "dev"]);
   }
   const base = git(["merge-base", "origin/dev", head]).trim();
   const diff = git(["diff", "--no-renames", base, head, "--", ".", ":(exclude)package-lock.json"]);
@@ -161,7 +208,7 @@ for (const pr of prs) {
     }
     for (const f of r.findings) {
       /** @param {Answer} h */
-      const covers = (h) => h.file === f.file && f.line >= h.start && f.line < h.start + Math.max(h.count, 1);
+      const covers = (h) => (h.file === f.file || h.file.endsWith(`/${f.file}`)) && (!f.line || (f.line >= h.start && f.line < h.start + Math.max(h.count, 1)));
       const on = a.hunks.filter(covers);
       if (!on.length) {
         unlocated++;
