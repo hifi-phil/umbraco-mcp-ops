@@ -1,0 +1,820 @@
+[
+  {
+    "name": "umbraco-cms-mcp-editor-pr411",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-CMS-MCP-Editor",
+    "pr": 411,
+    "summary": "Makes inspect-blocks / inspect-element-blocks list blocks in display order (layout walk for Block List/Grid, markup order for RTE), marking unplaced blocks as orphaned.",
+    "head": "0c07c74c7622d760d38bdf295d99b772d91ce4a4",
+    "base": "39ba4b7c3caf4923feaddd2d93c9bcfc94cd17a0",
+    "findings": [
+      {
+        "id": "grid-depth-double-counted",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/helpers/block-inspector.ts` (around lines 197-211, `walkLayoutKeys`): one Block Grid nesting level costs two depth steps, because the walk adds 1 going into a block's `areas` and adds 1 again going into each area's `items`, and every editor-alias root array costs one more. With `MAX_BLOCK_WALK_DEPTH` = 20, only about 10 grid levels get walked. Blocks deeper than that are left out of the display order, and `inDisplayOrder` then marks them `orphaned: true` even though they are displayed. Suggesting that areas-then-items count as a single level, or a depth limit that matches real grid depth, counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr212",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 212,
+    "summary": "Makes checkUmbracoVersion's mismatch result visible: logs it, bridges it into withPreExecutionCheck so a mismatch blocks tool calls, and folds it into server instructions in the template.",
+    "head": "191a6dbd5a02b1bfb322a41e08e6865a20c4d9a8",
+    "base": "300eb7b4a38234de9e67f4196dc4eae10577ab30",
+    "findings": [
+      {
+        "id": "version-check-compares-own-package-major",
+        "weight": 2,
+        "criteria": "`template/src/index.ts` (around line 119), with `packages/mcp-server-sdk/src/version-check/check-umbraco-version.ts` (around line 111): the template passes `mcpVersion: packageJson.version`, and the check compares that version's major with the connected Umbraco's major. The template's own version is `1.0.0-beta.x` (scaffolded projects start at `1.0.0`), which has nothing to do with the Umbraco major it targets. So every new server sees major `1` against Umbraco 15-18, reports a mismatch, and now that the hook is wired in, blocks the first tool call with a false warning. Suggesting a comparison against an explicit or derived target Umbraco major (or not blocking unless one is configured) counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr124",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 124,
+    "summary": "Adds Web FormData detection to the SDK and hosted fetch clients so multipart uploads work on Cloudflare Workers, plus a yargs fallback when there are no CLI args.",
+    "head": "2a764cbf069a98d08f3abe101ead30e3bf10e48d",
+    "base": "4a3b565433d9f8cd209540560497b8b6cd197bf7",
+    "findings": [
+      {
+        "id": "debug-console-log-to-stdout",
+        "weight": 2,
+        "criteria": "`packages/mcp-server-sdk/src/http/umbraco-fetch-client.ts` (around lines 522-543): leftover debug logging runs on every request, whatever `enableLogging` says. `console.log(\"[sdk-fetch] body shape:\", ...)` always runs, and for Web FormData so does `console.log(\"[sdk-fetch] web formdata entries:\", ...)`. They write to stdout, which in a stdio MCP server carries the JSON-RPC protocol, so every API call puts non-protocol output into the stream. They also log request URLs and upload details in production. Suggesting removing the debug blocks, or gating them behind logging and sending them to stderr, counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr29",
+    "kind": "bug",
+    "holdout": true,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 29,
+    "summary": "Adds a reusable loop-dispatch GitHub Actions workflow and a per-repo caller template that routes events at the edge and fires the repo's routine.",
+    "head": "1945931026a9e1921a6a7c5bee35bde21927dba7",
+    "base": "1485247bdc3cfa0586cdbca4cd0788b22166e976",
+    "findings": [
+      {
+        "id": "secrets-inherit-cross-owner",
+        "weight": 2,
+        "criteria": "`plugins/loop-dispatch/skills/new-loop-routine/references/caller-workflow.yml` (around line 24), with `.github/workflows/loop-dispatch.yml` (around line 15): the caller in each target repo (the umbraco/* MCP repos) calls `hifi-phil/umbraco-mcp-ops/.github/workflows/loop-dispatch.yml@main` with `secrets: inherit`, and the reusable workflow declares `workflow_call: {}` with no secrets. `secrets: inherit` only forwards secrets when caller and called workflow are in the same org/enterprise, so across owners LOOP_DISPATCH_FIRE_URL and LOOP_DISPATCH_TOKEN arrive empty and the fire step fails. Suggesting declaring the secrets under `workflow_call.secrets` and passing them explicitly from the caller, or otherwise noting that inherit won't forward across the owner boundary, counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr19",
+    "kind": "bug",
+    "holdout": true,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 19,
+    "summary": "Adds an Opus release-reviewer agent and a Step 2.5 pre-publish review checklist gate to auto-release-loop.",
+    "head": "d085f7f64dd0383568491fabd6e68ae8b4ed0176",
+    "base": "1836be0c7533e26cc9e41c5e2d6d1568eedcc6d9",
+    "findings": [
+      {
+        "id": "review-not-pinned-to-head-sha",
+        "weight": 2,
+        "criteria": "`plugins/release-flow/agents/release-reviewer.md` (around line 22), with Step 2.5 of `plugins/release-flow/skills/auto-release-loop/SKILL.md` (around line 66): the reviewer is told 'the release branch is checked out, so you may Read repo files directly' and judges version files and changelog from whatever local working tree the session has. Nothing records or verifies the PR's head commit SHA, so if someone pushes to the release branch after the last fetch, or the session's checkout is stale or on another branch, the gate judges different content from what CI passed and what Step 3 merges, giving a wrong PASS or BLOCK before an irreversible publish. Suggesting the loop re-fetch the PR head SHA and read the files pinned to that SHA (e.g. via the GitHub API), or check the head is unchanged before merging, counts.",
+        "kind": "agent_instructions"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr145",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 145,
+    "summary": "Adds a sync-main-to-dev workflow that rebuilds chore/merge-main-to-dev, opens and merges a PR into dev after each release, and skips full CI on that branch.",
+    "head": "108efe046ee47a71696f21f115b8feb54842e8b6",
+    "base": "2f912328027161dfb1a147222b1593b66b682b70",
+    "findings": [
+      {
+        "id": "stale-pr-by-branch-name",
+        "weight": 2,
+        "criteria": "`.github/workflows/sync-main-to-dev.yml` (around lines 74-83): the PR is found and merged by branch name (`gh pr view chore/merge-main-to-dev`, `gh pr merge chore/merge-main-to-dev`), but that same branch name is reused every release. From the second release on, `gh pr view` matches the previous release's already-merged PR, so no new PR is created, and `gh pr merge` resolves to that merged PR and no-ops with exit 0, leaving dev un-synced while the run shows green. Suggesting looking up only an open PR for this head/base (e.g. `gh pr list --state open`) and merging by the PR number it returns or that `gh pr create` prints, or adding a check that dev contains main afterwards, counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr32",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 32,
+    "summary": "Adds a curl + GitHub REST API fallback to capture-proto-learning.sh for filing proto-learning issues when gh is absent (cloud), with exact-title dedup.",
+    "head": "7434d16ea5c276f8f9596268156c5ebe131ac5ed",
+    "base": "e1d7a45b4f65c889abad33eae31f196de6feb433",
+    "findings": [
+      {
+        "id": "rest-create-failure-swallowed",
+        "weight": 1,
+        "criteria": "`plugins/mcp-issue-loop/hooks/capture-proto-learning.sh` (around lines 110-121): the REST issue create uses `curl -sS` with no `--fail` and no status check, pipes the body straight into `jq -r '.html_url // empty'`, and on an empty result logs only `REST issue create failed for: <title>`. Any error response (a 401/403 for a token without access, a 422 for a missing label) is thrown away, so the hook fails silently in exactly the unattended cloud case it was added for, with nothing in the log saying why. Suggesting capturing the HTTP status (e.g. `-w '%{http_code}'`) and logging it with the response body on any non-201 counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr232",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 232,
+    "summary": "Splits the release into before (auto-release-loop reports release_approved), the Worker's pinned merge as the App, and after (a new release-publish skill fired on release_merged), with the Worker closing the issue on release_published.",
+    "head": "5c0be63e16b12d774998768975d730705220acb9",
+    "base": "e860e5e4387eb381f3be05585759a3456a396449",
+    "findings": [
+      {
+        "id": "merged-release-refires-before-part",
+        "weight": 2,
+        "criteria": "`worker/src/coordinate/release.ts` (around line 62) with the new `graph/graph.ts` rules: after the Worker merges the release PR, both the `release_approved` and `release_merged` rules go to `noop`, so the issue stays in plain `auto-releasing` and nothing records that the merge happened. If firing `release-publish` is lost or it times out (watchdog, `ai-stuck`), anything that recovers the issue from its label (the sweep re-firing the label's routine, or a person re-adding `auto-releasing`) starts `auto-release-loop` again on a version already merged into main, rather than re-running `release-publish`. Suggesting persisting a merged marker (or a distinct state/label) after the merge and routing retries to `release-publish` when it is set, cleared on `release_published`, counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr275",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 275,
+    "summary": "Makes release-and-branching take the branching model from CLAUDE.md or the remote, and has cloud-skill-sync allow git add/commit/fetch/push/ls-remote/switch/checkout for unattended routines while denying force-push flags.",
+    "head": "d2d1750ef6dd9435d151bda1fc1a7f25b46fabc4",
+    "base": "17f1795d2b4f55a9bbbc81d4e3144d041ade9e7c",
+    "findings": [
+      {
+        "id": "git-push-allow-bypasses-force-deny",
+        "weight": 2,
+        "criteria": "`scripts/cloud-skill-sync/cloud-skill-sync.sh` (around lines 84-88): it allows `Bash(git push:*)` for unattended routines and tries to block force-pushes with prefix deny rules (`git push --force:*`, `git push -f:*`, `git push --force-with-lease:*`). Those only match the flag written directly after `push`, so `git push origin main --force`, `git push origin +main`, `git push --delete`/`origin :branch`, `--mirror` or a push straight to `main`/`dev` all run without approval. Suggesting not allowing `git push` broadly, e.g. a narrow wrapper script that pushes only the current branch without force and refuses protected branches, counts.",
+        "kind": "security"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-cms-mcp-editor-pr30",
+    "kind": "bug",
+    "holdout": true,
+    "repo": "umbraco/Umbraco-CMS-MCP-Editor",
+    "pr": 30,
+    "summary": "Upgrades the Editor MCP to Umbraco 18, adding a create-element tool among other changes, and hardens the upgrade tooling.",
+    "head": "2c7b7222560200cefb3b5a8a226eceaebedefd44",
+    "base": "96fa65320b9ed565c6fe270949631bd4cecd1177",
+    "findings": [
+      {
+        "id": "create-element-ignores-composition-properties",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/element/post/create-element.ts` (around lines 35-59): the editorAlias lookup is built only from `typeResult.data.properties`, the element type's own properties, so a value for a property inherited through a composition finds no entry and is sent with `editorAlias: \"\"` (the `?? \"\"` fallback also hides aliases that don't exist at all), and Umbraco rejects the create with an opaque 400. Suggesting resolving composition-inherited properties too (walking the type's `compositions`), or failing early with a clear error for aliases that can't be resolved instead of sending an empty editorAlias, counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr153",
+    "kind": "bug",
+    "holdout": true,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 153,
+    "summary": "Adds Umbraco 18 (OpenAPI) support alongside 17 (Swagger) to create-mcp-server, including version-matched package and starter-kit resolution.",
+    "head": "c84c274a34de0997f54e8067522869df462f00ea",
+    "base": "a662e712743196f1ffb7cfa304f786c3f552e07b",
+    "findings": [
+      {
+        "id": "starter-kit-not-pinned-for-stable-cms",
+        "weight": 2,
+        "criteria": "`packages/create-mcp-server/src/init/setup-instance.ts` (around line 180, `resolveStarterKit`): the kit is only pinned when the CMS version is a prerelease; for any stable CMS version it returns the bare `clean`, so PSW installs whatever kit is latest-stable overall. That kit targets only one major (today 7.x for Umbraco 17), so a stable Umbraco 18 gets the 17 kit and fails to boot, and once an 18 kit goes stable the 17 leg breaks instead. A prerelease 17 would likewise get the newest (18) kit. Suggesting pinning the kit by the CMS major for stable versions too (e.g. matching the kit's Umbraco dependency or a major-to-kit mapping), or failing loudly when no matching kit exists, counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-forms-mcp-dev-pr34",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-Forms-MCP-Dev",
+    "pr": 34,
+    "summary": "Wires up the Forms Delivery API (generated client, Api-Key mutator, config) and registers the form-submission collection with get-form-definition and submit-form-entry.",
+    "head": "e687b91cafe8818213f97c466fb1a746989647bd",
+    "base": "71267bc953f11a39630d281478b0b732afd93b99",
+    "findings": [
+      {
+        "id": "submit-entry-url-sanitiser-on-body-values",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/form-submission/post/submit-form-entry.ts` (around line 62): the tool is wrapped in `withStandardDecorators`, whose input sanitiser rejects `?`, `&` and percent-encoded sequences in every input string. The `values` are free-text answers sent in a JSON body, never put in a URL, so an ordinary entry such as a comment containing a question mark or an ampersand is refused with a query-parameter validation error. The repo already has `withBodyDecorators` in `tools/shared/body-text.ts` for exactly this case. Suggesting that body-text decorator stack, or otherwise exempting the `values` strings from the URL-oriented `?`/`&`/`%` checks while keeping `formId` validated, counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr23",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 23,
+    "summary": "Adds CLI introspection (--list-tools, --describe-tool, --generate-context), input sanitisation, dry-run mode and response-trimming helpers to the SDK.",
+    "head": "d1c536c3ccfd8cf5f6e46925555104bbee7c1955",
+    "base": "a1a6ea920a8ec5dd405899db27c169ed478bdd82",
+    "findings": [
+      {
+        "id": "introspection-schema-falls-back-to-unknown",
+        "weight": 2,
+        "criteria": "`packages/mcp-server-sdk/src/cli/introspection.ts` (around lines 52-95, `zodFieldToJsonSchema`): the hand-written converter only recognises a few Zod classes via `instanceof` (string, uuid, number, boolean, enum, literal, array, object) and returns `{ type: \"unknown\" }` for everything else, which is not valid JSON Schema. Common field types such as `z.guid()` (a different class from `ZodUUID`), records, unions and similar therefore show up as `unknown` in `--describe-tool` and in the generated context file (`context-generator.ts` prints `s.type`), and nullability is silently dropped. Suggesting Zod's built-in `z.toJSONSchema` (already used in `in-process-connection.ts`) or the same conversion `tools/list` uses, or otherwise handling the missing types instead of emitting `unknown`, counts.",
+        "kind": "bug"
+      },
+      {
+        "id": "exit-before-stdout-flush",
+        "weight": 2,
+        "criteria": "`packages/mcp-server-sdk/src/cli/handle-cli-commands.ts` (around lines 106-160): every CLI branch writes its output with `console.log` and then calls `process.exit(...)` straight away. When stdout is a pipe (e.g. `--generate-context > file`, `--list-tools | less`, or a parent process reading the output), writes are asynchronous, so output larger than the pipe buffer (about 64 KB) is cut off when the process exits. Suggesting waiting for stdout/stderr to drain before exiting, setting `process.exitCode` and returning instead of exiting, or writing synchronously counts.",
+        "kind": "bug"
+      },
+      {
+        "id": "dry-run-preview-violates-output-schema",
+        "weight": 2,
+        "criteria": "`packages/mcp-server-sdk/src/helpers/dry-run.ts` (around line 68): in dry-run mode a mutation tool returns `createToolResult({ dryRun, toolName, wouldExecute, inputReceived, annotations })`, whose structuredContent has nothing to do with the tool's declared `outputSchema`. `withDryRun` is now part of `withStandardDecorators`, and tools are still registered with `outputSchema: tool.outputSchema` (e.g. `template/src/index.ts`), so for any mutation tool that declares an output schema the MCP server's output validation rejects the preview (an invalid-params / schema error) and dry-run never works over MCP for those tools. Suggesting that intercepted tools be registered without their outputSchema while dry-run is on, returning the preview without structuredContent (text-only), or otherwise making the preview conform to/skip output validation counts.",
+        "kind": "bug"
+      },
+      {
+        "id": "sanitizer-skips-nested-strings",
+        "weight": 2,
+        "criteria": "`packages/mcp-server-sdk/src/helpers/input-sanitizer.ts` (around line 165): `withInputSanitization` only looks at top-level args and `continue`s on any value that isn't a string, so strings inside `z.object()` or `z.array()` fields (e.g. a `values: [{ alias, value }]` array) never go through `sanitizeStringInput`. Control characters, path traversal, query params or percent-encoding there reach the handler unchecked, despite the decorator claiming to sanitize all string inputs. The `[raw]` marker is also only read on the top-level field schema (and not through `.optional()` wrappers). Suggesting a recursive walk of the schema/value that sanitizes nested string leaves, or failing loudly on container fields that aren't marked `[raw]`, counts.",
+        "kind": "security"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr211",
+    "kind": "bug",
+    "holdout": true,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 211,
+    "summary": "Adds the ai-review stage to the Worker: a CI gate that fires review-loop on green or rework-loop on red, review verdict handling, and caps.",
+    "head": "0b5c8f0bb9887737453973fa79671866b52f3b64",
+    "base": "b5e81026b68aaf98eabd9482fc8c3bc92463cd8a",
+    "findings": [
+      {
+        "id": "label-handler-double-fires-review",
+        "weight": 2,
+        "criteria": "`worker/src/coordinate/webhook.ts` (around lines 118-129, the `LABELLED_AI_REVIEWING` branch): the review can be fired twice. `reviewGate` is called both from this label handler and from `handleCheckSuiteCompleted`, and its only guard against a duplicate is the pending fire for `review-loop`. If the check-suite webhook is handled first (CI finishing as the label goes on) it fires the review; the label webhook then runs `applyEvent` for the label's rule, which fires nothing and so clears the pending fire, and the following `reviewGate` call sees no pending review and fires a second one. Suggesting the label handler check for an already-pending review-loop fire (or an already-fired review) before applying the rule, or otherwise not clearing the pending fire / deduplicating the two webhook paths, counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr66",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 66,
+    "summary": "Ships a umbraco-mcp-generate-types CLI that turns each tool's Zod input/output schemas into a TypeScript .d.ts registry.",
+    "head": "3d90f0cf6398e6e74b048759a2c1bee62da6b5db",
+    "base": "47eebc25f95321a70dc3f7d9f75e9155aee0fe06",
+    "findings": [
+      {
+        "id": "input-types-use-output-mode",
+        "weight": 2,
+        "criteria": "`packages/mcp-server-sdk/src/cli/generate-tool-types.ts` (around lines 55-67, used at about line 120): the one `toJsonSchema` helper calls `z.toJSONSchema(wrapped, { target: \"draft-2020-12\" })` for both input and output schemas. Zod v4 converts in output mode by default, so a field with `.default(...)` (e.g. `limit: z.number().default(10)`) is listed as required, and the generated `*Input` type makes callers pass a value the tool accepts as omitted. That differs from what the server advertises in `tools/list`. Suggesting `io: \"input\"` for input schemas, or reusing the same conversion the server uses for `tools/list`, counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr456",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 456,
+    "summary": "Moves URL-shaped input checks out of the tool-input sanitizer into an assertSafeRequestPath check on the built request path in the HTTP client.",
+    "head": "b00221ebe21e823b999602aa315c614e94446d44",
+    "base": "14311971de7b5a44761e2213a7c7293a1bfc6d99",
+    "findings": [
+      {
+        "id": "dot-segment-check-bypass-via-whitespace",
+        "weight": 2,
+        "criteria": "`packages/mcp-server-sdk/src/http/request.ts` (around lines 47-52): `assertSafeRequestPath` tests the raw path for `?`/`#` and for `..` segments, but the WHATWG URL parser removes tab, CR and LF anywhere and trims trailing control characters and spaces before resolving dot segments. A path parameter like `.\\t.` or `..\\n` (or a trailing `.. `) passes the check and still resolves as `..`, so the request can escape the tool's own API path. Suggesting normalising the path the way the URL parser does before checking, checking the path after parsing with `new URL`, or rejecting control characters/whitespace in path parameters counts.",
+        "kind": "security"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr88",
+    "kind": "bug",
+    "holdout": true,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 88,
+    "summary": "Adds URL-based per-project site routing (/at/{alias}/) with RFC 8707/9728 resource indicators to hosted-mcp, plus an Umbraco Cloud preset that composes, validates and caches project URLs.",
+    "head": "491fc705f3ae93e3888afc0c3669404ff4987317",
+    "base": "81a788bb5e7a02e8508436704747a45eb47178d9",
+    "findings": [
+      {
+        "id": "cloud-probe-outage-treated-as-missing",
+        "weight": 2,
+        "criteria": "`packages/hosted-mcp/src/cloud/index.ts` (around lines 95-100 and 140-158): `defaultValidateProject` returns `false` for any status >= 400 and for any thrown fetch error (including the 5s `AbortSignal.timeout`), and `resolveSite` then caches that as a `miss` for `ttl.miss` and returns null, which the router turns into a 404 'Unknown site'. So a real Cloud project that is briefly down (5xx, 429, timeout, DNS/network blip) is treated as non-existent and stays 'missing' for the cache window, instead of being reported as a retryable upstream failure. The `error` TTL in `DEFAULT_CACHE_TTL` is never used, and the site router already maps a thrown resolver to 502, which the validator never triggers. Suggesting that 5xx/429/timeouts/network errors throw (or otherwise surface as a retryable 502) rather than 'missing', with a short error-cache or no negative caching for them, counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-cms-mcp-editor-pr93",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-CMS-MCP-Editor",
+    "pr": 93,
+    "summary": "Upgrades the chained @umbraco-cms/mcp-dev on the v17 LTS line to 17.6.3, fixes regressions, and adopts the new update-document-name, create-and-publish-document and update-and-publish-document tools (save-and-publish's non-descendants path, new create-and-publish-page).",
+    "head": "fef552e346507da245e4bd282e3eb955860b6d5f",
+    "base": "abcdf4cecbf868e64a33c40c309698517eb6df1a",
+    "findings": [
+      {
+        "id": "version-gated-atomic-tool-no-fallback",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/publishing/post/save-and-publish.ts` (around line 120) and `src/umbraco-api/tools/content/post/create-and-publish-page.ts` (around line 52): both now call `update-and-publish-document` / `create-and-publish-document` unconditionally, but the PR's own notes (`src/testing/in-process-cms.ts`, `scripts/capture-cms-tool-surface.mjs`) say these mcp-dev tools are only registered when `isUmbracoAtLeast(17, 6)` holds. On a v17 site below 17.6, or wherever the chained server hasn't set the Umbraco version, the tool isn't registered, so `save-and-publish`'s non-descendants path (which used to work through `update-document-properties` + `publish-document`) and `create-and-publish-page` fail with 'Tool not found'. Flagging the regression for pre-17.6 instances counts, whether the suggested fix is a fallback to the two-call update/create-then-publish sequence when the atomic tool is missing, a version check, or keeping the old path.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr322",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 322,
+    "summary": "Treats a routines-API 429 as FireRateLimited: the fire stays pending with `deferUntil`, the DO alarm sends it later, and the issue gets a one-time comment.",
+    "head": "976cea9c4bd763db92cbaa70860e2f95f490e7d5",
+    "base": "c1c61d89d31f8ef4133c7a0fb74905f82d477b41",
+    "findings": [
+      {
+        "id": "duplicate-deferral-comment-same-run",
+        "weight": 2,
+        "criteria": "`worker/src/coordinate/apply.ts` (around lines 35-105, `fireWatched` / `fireUnwatched` / `deferFire`): the deferral comment is meant to be posted once, but only the watchdog alarm's re-deferral passes `redeferral = true`. When another webhook event (or a sweep re-fire) fires the same run while it is already deferred, `fireWatched`/`fireUnwatched` overwrite the pending fire, get rate-limited again, and call `deferFire` with `redeferral = false`. The issue then gets a duplicate '⏳ rate-limiting' comment for each such event. Pointing this out counts, with fixes such as checking the existing pending fire (same `run` with `deferUntil` set) before overwriting it and staying quiet, or skipping the fire while that run is deferred.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr399",
+    "kind": "bug",
+    "holdout": true,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 399,
+    "summary": "Adds post-outcome.sh and hooks that signal the Worker when a loop session is blocked on a permission prompt or ends without reporting.",
+    "head": "12462fd36ace451996358c938189c6764c1570fb",
+    "base": "0c5ff9d1d6801d5eeebb676a22e72e2a1cabd109",
+    "findings": [
+      {
+        "id": "blocked-detail-leaks-credentials",
+        "weight": 2,
+        "criteria": "`plugins/agent-outcomes/hooks/report-early-end.sh` (around lines 50 and 76): the blocked signal's detail, which ends up quoted in a GitHub comment, carries the first 120 characters of the tool's command (or file path, URL, description) passed through a pattern-based `redact()`. The patterns miss common credential forms, e.g. `curl -u admin:hunter2`, `--password hunter2` (space, not `=`), or a short token under 32 characters, so a secret in the command can be posted publicly. Suggesting sending only the tool name (or a strictly allowlisted command name) instead of the command text, or otherwise not relying on denylist redaction, counts.",
+        "kind": "security"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-cms-mcp-editor-c99ae22a",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-CMS-MCP-Editor",
+    "pr": 0,
+    "commit": "99ae22acf16f727034106eedea79567756e70ab8",
+    "summary": "Adds a site-structure collection with tree-summary, orphan-pages and deep-pages report tools.",
+    "head": "99ae22acf16f727034106eedea79567756e70ab8",
+    "base": "4576055b4c75357a5b2836ff908a876f090a9ccd",
+    "findings": [
+      {
+        "id": "unbounded-serial-tree-walk",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/site-structure/get/report-site-tree-summary.ts` (around lines 50-92): `buildTreeNodes` awaits one chained children request per page with children, strictly one after another, and has no cap on total pages or time. `maxDepth` is an unbounded `z.number()`. On a large site the tool makes hundreds of sequential round trips and can run for minutes or hit tool timeouts. Suggesting bounded parallel fetching, a page/time budget with a truncation flag, or validating/capping maxDepth counts.",
+        "kind": "bug"
+      },
+      {
+        "id": "silent-child-truncation",
+        "weight": 1,
+        "criteria": "`src/umbraco-api/tools/site-structure/get/report-site-tree-summary.ts` (around lines 40-48): `fetchTreeLevel` asks for only `take: 100, skip: 0` and never pages further, and returns `[]` when the call errors. A page with more than 100 children, or a failed request, silently produces an incomplete tree with wrong `totalPages`/`childCount`, and nothing signals it. Suggesting pagination, or reporting truncation/errors in the output, counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-cms-mcp-editor-cf8a81d7",
+    "kind": "bug",
+    "holdout": true,
+    "repo": "umbraco/Umbraco-CMS-MCP-Editor",
+    "pr": 0,
+    "commit": "f8a81d7e6a4d00555ee9f09283e1448f6cd7e046",
+    "summary": "Adds post-save server-side validation and preview/published URLs to content write tools.",
+    "head": "f8a81d7e6a4d00555ee9f09283e1448f6cd7e046",
+    "base": "3eee32bf9b710873b146fcb284856a5ea566208c",
+    "findings": [
+      {
+        "id": "validation-call-failure-reported-as-invalid",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/helpers/validate-document.ts` (around lines 96-109): after a successful save, the helper calls the chained `validate-document` tool. That is the create-validation endpoint (POST /document/validate), not the update-validation endpoint for an existing document. Any non-ok result, including a 401/403 because the user lacks permission for that endpoint, is mapped to `valid: false` with a `__document__` error. Tools then tell the agent a correctly saved page is broken and unpublishable. This contradicts the doc comment, which says validation that can't be reached returns valid. Suggesting that auth/permission (or other non-validation) failures be reported as 'validation unavailable' rather than invalid, or switching to the per-document update-validation endpoint, counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-engage-mcp-dev-c05a80b8",
+    "kind": "bug",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-Engage-MCP-Dev",
+    "pr": 0,
+    "commit": "05a80b858e7d504739fa2c3ad62a52bb5f97a52f",
+    "summary": "Replaces post-ab-test's raw full-entity input with a minimal schema and synthesizes the request body in the handler.",
+    "head": "05a80b858e7d504739fa2c3ad62a52bb5f97a52f",
+    "base": "c4ce6573df598688b2b7fc3a969817ce7c838078",
+    "findings": [
+      {
+        "id": "projectid-hardcoded-null",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/ab-test/post/post-ab-test.ts` (around line 85): the synthesized body always sends `projectId: null`, and the new input schema has no project field. The previous full-body schema let callers set it. Every test created through the tool is ungrouped and can't be placed under an A/B test project, so it won't show when browsing by project. Suggesting an optional projectId input that is wired through counts.",
+        "kind": "bug"
+      },
+      {
+        "id": "spliturl-single-page",
+        "weight": 1,
+        "criteria": "`src/umbraco-api/tools/ab-test/post/post-ab-test.ts` (around lines 24 and 116): `testType` accepts 'SplitUrl', but the handler always builds a single `umbracoPageVariants` entry from `pageUnique`, and both variants get `redirectNodeKey: null`. A split-URL test has no second page to redirect the variant to, so it cannot be created correctly. Suggesting a second page input for SplitUrl, pinned through each variant's redirectNodeKey, or rejecting/removing SplitUrl, counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr1",
+    "kind": "healthy",
+    "holdout": true,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 1,
+    "summary": "Replace GitHub CLI with direct REST API calls",
+    "head": "5975c5cc726767bde58131482052e83731d2c3e1",
+    "base": "fbde5addb3735857b0c5a180166a5f76e99d6a91",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr16",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 16,
+    "summary": "feat(merge-flow): treat the auto-merge label as the human approval",
+    "head": "167120adc43934b8eff64155d4d903999f6e84d0",
+    "base": "37732f27f8de5abc26540227b9d49d6892314c19",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr67",
+    "kind": "healthy",
+    "holdout": true,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 67,
+    "summary": "refactor(merge-flow): trim duplication via skill-tighten",
+    "head": "b7e719590e0de0b48e50a06db771f6f4d66d3359",
+    "base": "153787801ebc065a44fada51afc91528b37f5ac6",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr83",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 83,
+    "summary": "refactor(self-learning): trim triage-learnings routing docs",
+    "head": "f7a58d488a92d04c959dfd3a119ff47e64acab6c",
+    "base": "0a90ed6572a0118cda1a6881ef88380cbed1b97e",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr146",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 146,
+    "summary": "feat(agent-orchestration): Phase 5 — the orchestrator owns outcome labels",
+    "head": "d60a3a9a9a9ed35b9874a09a53dbc800267d9cfc",
+    "base": "d1f3b63a2914bad89369b838e919aec6978bceac",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr200",
+    "kind": "healthy",
+    "holdout": true,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 200,
+    "summary": "refactor(worker): D1 repositories in src/db/, and a db test suite on real SQLite",
+    "head": "6fcb7724c577a5e7e974dc372991f022e7a3fb94",
+    "base": "8d31526c711e631f6a8136e5ad80338d430fec0e",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr238",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 238,
+    "summary": "feat(release-flow): a repo's release-note setting, and each release line syncs into itself",
+    "head": "bfa6fe56b9c86f6d2ccefc06bda862f0fca44748",
+    "base": "3cb34c1f43fe02dedd3e0367d6dcc51d25c8a799",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-ops-pr257",
+    "kind": "healthy",
+    "holdout": true,
+    "repo": "hifi-phil/umbraco-mcp-ops",
+    "pr": 257,
+    "summary": "docs(work-log): frame the journal as a design decision record",
+    "head": "c2fea5bf5b338a2986bf9da38d56c6c02e3e4fa8",
+    "base": "9edf056ca54dcbb789c8e144985755fcbc17124c",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-cms-mcp-dev-pr13",
+    "kind": "healthy",
+    "holdout": true,
+    "repo": "umbraco/Umbraco-CMS-MCP-Dev",
+    "pr": 13,
+    "summary": "Add MCP server acceptance tests and agent configuration",
+    "head": "1782ebb4638bf026d321d044a7b9e08bb7d36894",
+    "base": "7709a27197b8df36f0b33d502c6be2a28f24f078",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-cms-mcp-dev-pr15",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-CMS-MCP-Dev",
+    "pr": 15,
+    "summary": "Standardize environment variable naming to consistent UMBRACO_* pattern",
+    "head": "56f6ffc8dd61a80b2532a3cc9027831539098357",
+    "base": "07ebd702872a648425b145fc7adb3124816a2fbb",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-cms-mcp-editor-pr10",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-CMS-MCP-Editor",
+    "pr": 10,
+    "summary": "chore: upgrade to mcp-server-sdk beta.28 and slim upload-media",
+    "head": "04f126b8eb549b3aff634fddf6f91eaddcbbf91b",
+    "base": "be144632fd5a3e9cc69ea0e79ebf590db3768a57",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-cms-mcp-editor-pr60",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-CMS-MCP-Editor",
+    "pr": 60,
+    "summary": "feat: support --sqlite in bootstrap-demo-site.sh (backport from v18)",
+    "head": "abcdf4cecbf868e64a33c40c309698517eb6df1a",
+    "base": "19de4848cce43e18875c38b353a42d9376ec0b8f",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-cms-mcp-editor-pr94",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-CMS-MCP-Editor",
+    "pr": 94,
+    "summary": "Port rename-page to use update-document-name",
+    "head": "0bf1d46aa019cf5d81288f22611dbcc55acdb8be",
+    "base": "07e36498f40877ce7c268f423c87470469eab640",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-cms-mcp-editor-pr203",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-CMS-MCP-Editor",
+    "pr": 203,
+    "summary": "Normalize thrown chained-tool errors in chainCms (port from v17)",
+    "head": "0f33c790c859ad8ab341a702836da0e6e9dd4ac8",
+    "base": "8885c81e9d49b04d38f8610bc400fb8304bac449",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-cms-mcp-editor-pr238",
+    "kind": "healthy",
+    "holdout": true,
+    "repo": "umbraco/Umbraco-CMS-MCP-Editor",
+    "pr": 238,
+    "summary": "[v17] Backport #233: empty page URLs, unbounded URL batches, search-content description",
+    "head": "f0654702ed9d40e22f4880ce10fd4cfe93d8ecf8",
+    "base": "bcd7f64200fac41c67cc9109d163d1a106d3481c",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-forms-mcp-dev-pr32",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-Forms-MCP-Dev",
+    "pr": 32,
+    "summary": "Tools: normalize scaffold created/updated dates to RFC 3339",
+    "head": "4c382e728acafec5ecf32641d789e19539c14b2b",
+    "base": "351ca164f9ddddc3703e9216eda0986b746ffa88",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-forms-mcp-dev-pr55",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-Forms-MCP-Dev",
+    "pr": 55,
+    "summary": "General: Bump version to beta.4, update docs as v17 now also is out, tools: name forms versions a tool needs",
+    "head": "ebbf5a87845d64dbd1fdd352201bbe5f37ebf590",
+    "base": "ac55fe4a927d35c203180e7392a71f84dc678a6f",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-engage-mcp-dev-pr3",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-Engage-MCP-Dev",
+    "pr": 3,
+    "summary": "Port jest-failure-reporter + test:one/rerun-failures; add dependabot.yml",
+    "head": "785fe1942eea6c4531ad4240563016bb0af7ac89",
+    "base": "d7ad4dd107fefb12c09008a73efa64b64300c4c8",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-engage-mcp-dev-pr18",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-Engage-MCP-Dev",
+    "pr": 18,
+    "summary": "Remove cockpit, cockpit-auth, and data-generation collections",
+    "head": "f4e772337f0fdbee5d82566698d52bf2bcfb16d5",
+    "base": "b5416b81de50b67879b20dd1e090c76ab93bd3aa",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-automate-mcp-dev-pr1",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-Automate-MCP-Dev",
+    "pr": 1,
+    "summary": "Add CI workflows, test tooling and worktree hooks",
+    "head": "39a00c61aafe6cc125913bf2125db359fd8211aa",
+    "base": "10a59577cbba6a4ba879ac5b048ca97225659fa3",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-automate-mcp-dev-pr18",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-Automate-MCP-Dev",
+    "pr": 18,
+    "summary": "chore: Add azure-pipelines.yml to project root",
+    "head": "e29d3850f11d60b190795f2ce44e9eaf7054953c",
+    "base": "3212e0827380ab6cedddb1ecd89be2548a8eae8f",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr1",
+    "kind": "healthy",
+    "holdout": true,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 1,
+    "summary": "Prepare for 17.0.0-beta.1 release",
+    "head": "d5eb13c3ed81e484a643fd57987f57c588c9b3a1",
+    "base": "9b4151f6a8f43a54f971042e72ca16993c4d0ab2",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr11",
+    "kind": "healthy",
+    "holdout": true,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 11,
+    "summary": "Update PSW CLI integration to v1.2.0-alpha03",
+    "head": "70acf93f895777f395745be1abf2c89b61de31ae",
+    "base": "92a8b5d4a2a0118e553a9d53862198ec3fc899b8",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr47",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 47,
+    "summary": "feat: add withCursorPagination to withStandardDecorators",
+    "head": "3f0e6c4f4d1c28dcf58d70241835e46c2c492b9d",
+    "base": "c2e80ade7004fd608eb595f2676c4786c1d4b106",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr116",
+    "kind": "healthy",
+    "holdout": true,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 116,
+    "summary": "feat(sdk): chained-deps filtering for wrappers of chained MCP tools",
+    "head": "ec335674a629da2f9a5cde2575456043ddc58c24",
+    "base": "6a87f3a0336e8e1a932a774069dd822884c5f740",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr146",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 146,
+    "summary": "ci: auto-create release tag + GitHub Release on push to main",
+    "head": "2efdaba5c192cff99fd7c4188027b4e249744e81",
+    "base": "a7051898d848083d85498187f5aa3154474b690d",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr261",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 261,
+    "summary": "Delete .claude/commands/dependabot-rollup.md",
+    "head": "0dcbd2088d7430f41531f14d8bc0ed167e324a45",
+    "base": "1750aebf140f0ceef1a4a493ec1ac91c6f2d6642",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr461",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 461,
+    "summary": "refactor(sdk): split the Umbraco fetch client into modules",
+    "head": "5dda45e625130d77d849aa0837ab19092fecb4c9",
+    "base": "a56fa5370abbbc446322ee2cd35350943518403e",
+    "findings": [],
+    "notFindings": []
+  },
+  {
+    "name": "umbraco-mcp-base-pr2",
+    "kind": "healthy",
+    "holdout": false,
+    "repo": "umbraco/Umbraco-MCP-Base",
+    "pr": 2,
+    "summary": "Prepare for 17.0.0-beta.1 release (#1)",
+    "head": "845b8d32b84b2528fdfd6c8575a11028a1a3dc73",
+    "base": "9b4151f6a8f43a54f971042e72ca16993c4d0ab2",
+    "findings": [],
+    "notFindings": []
+  }
+]

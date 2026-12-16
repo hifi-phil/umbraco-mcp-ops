@@ -1,0 +1,11 @@
+# plain-writing: "No preamble ... Not 'I looked into this and...' — what happened."
+extends: existence
+message: "Preamble: '%s'. Lead with the point."
+level: warning
+ignorecase: true
+tokens:
+  - I looked into
+  - I (?:have )?taken a look
+  - as requested,
+  - this PR (?:aims|is intended|attempts) to
+  - in this PR,? I

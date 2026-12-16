@@ -70,6 +70,13 @@ Rules that hold in every phase:
 
 **Exit:** `dev` equals the latest release; no stale open PRs.
 
+**Done 15-12-2026** (2.3.22–2.3.24): #452 rebuilt as #469, the first loop
+PR under the new step 4 (2 rounds, both findings real); #459 replaced #359
+and #360. On the way: the build subagent's work-log line tripped Sonnet's
+`reasoning_extraction` safeguard (#464, reworded to ask for decisions and
+evidence); two timing-dependent e2e audit checks (#463, #470); the expired
+`E2E_GITHUB_TOKEN`. #453 and #102 are still open.
+
 ### Phase 1: measure once, reuse every phase
 
 - A script in `scripts/review-metrics/` that reports, for a date range:
@@ -87,9 +94,28 @@ Rules that hold in every phase:
   - eval runs load only the plugin under test, not `~/.claude`, so the
     suite ships the `pr-review-toolkit` agents and `security-reviewer`
     with it;
-  - 3 runs per case, so run-to-run agreement comes with the score;
-  - planted bugs in a few clean merged PRs, for what October can't show:
-    bugs the review missed.
+  - 3 runs per case, so run-to-run agreement comes with the score.
+
+  Grow it the way Anthropic's `/eval-builder` builds a set for
+  `/code-review` (it can't test our reviewer: it only runs `/code-review`,
+  which an agent can't call):
+  - **Bugs the review missed**, mined from history: a fix commit or revert,
+    traced back to the PR that introduced the bug. This shows what October
+    can't (its findings are only what review caught) and replaces planted
+    bugs. Mine this repo and the Umbraco MCP repos (`Umbraco-CMS-MCP-Dev`,
+    `-Editor`, `Umbraco-Forms-MCP-Dev`, `Umbraco-Engage-MCP-Dev`,
+    `Umbraco-Automate-MCP-Dev`, `Umbraco-MCP-Base`, …); a case names its repo
+    and the scaffold clones that one.
+  - **Healthy PRs** (no later fix) as the noise measure: any finding on one
+    is noise. Jev still labels what was flagged.
+  - **"Caught" means most runs agree**: a finding counts when more than half
+    of a case's runs keep it as a finding.
+  - **Size**: at least 20 bug cases and as many healthy ones, with a third
+    held out. Tune on the rest; the held-out third only reports a total, so
+    a rule is checked on bugs it wasn't written for.
+  - **Comparing two versions**: run the baseline twice first to see the
+    normal swing; keep the model, the test set and the Claude Code version
+    fixed; keep a change only if it moves a score by more than that swing.
 
   **Built 14-12-2026** (`plugins/mcp-issue-loop/evals/review/`, see its
   README): 8 cases from October's first rounds, 17 known findings and 8
@@ -98,11 +124,33 @@ Rules that hold in every phase:
   Jev (TypeSafe) checks the answer key's labels (`classify.mjs`, 23 of 24
   agree) and counts minor items a run kept (`noise.mjs`). The judge is
   Sonnet: Haiku misgraded clear matches. Runs use the Claude login's usage,
-  so large sets go where that's free. Still to do: the metrics script, more
-  cases, planted bugs.
+  so large sets go where that's free.
 
-**Exit:** one command reproduces the October baseline, and the eval suite
-scores today's `mcp-review` on the corpus.
+  **Grown 15-12-2026** (#475): `mine.mjs` traces fix PRs, and PRs that
+  close an issue, back to the PR (or, where no PR wrote the lines, the
+  commit) that introduced the bug, across this repo and six Umbraco MCP
+  repos; Jev and a reader keep only bugs visible in the diff. 23 bug cases
+  and 29 healthy ones, a third held out. Anthropic's toolkit agents are
+  pinned, so their reports are recorded once and only the content we own is
+  re-run: replay for step 4 ($0.61 a run, about $30 a pass), our
+  `security-reviewer` alone ($0.38 a run), e2e only when reviewer models or
+  the pin change ($2.28 a run). First numbers on Opus: e2e October recall
+  14 of 16, replay 61 of 70, `security-reviewer` alone 4 of 8 security
+  bugs. The "healthy" PRs weren't: review found real unfixed problems on
+  most, so the healthy grader needs rework (count only wrong or minor
+  findings as noise) before noise is measured.
+
+  **Metrics script built 15-12-2026** (`scripts/review-metrics/`): picks PRs
+  by their first `review-loop` round and counts every round they took. It
+  gives October (first review 21–23-10) as 24 PRs, 3.79 reviews per PR, 4 of
+  24 passing first review (the hand count, taken mid-way on 24-10, had 23,
+  3.7 and 4 of 22), and 24–31-10 as 2.39 per PR, 9 of 23. `--kinds` adds
+  findings by kind with Jev.
+
+**Exit:** one command reproduces the October baseline (met); the eval suite
+scores today's `mcp-review` on at least 20 bug and 20 healthy cases, with
+the baseline's run-to-run swing known (bug cases met, 3 runs agree on 84% of
+graders; healthy cases wait on the grader rework).
 
 ### Phase 2: fixed checks, report-only; review rounds converge
 
@@ -112,6 +160,14 @@ scores today's `mcp-review` on the corpus.
 - `review-loop`: from round 2, it only checks that earlier findings were
   fixed; no new findings below the bar. Add the decisions file and have
   `review-loop` read it.
+  **Done 16-12-2026:** from round 2, `mcp-review` gets only the diff since
+  the last reviewed head, and an Important finding counts only on lines that
+  diff changed; one about lines an earlier round already reviewed is a note,
+  unless it's a security weakness. `REVIEW-DECISIONS.md` (repo root) records
+  points people settled as intended or won't fix; `mcp-review` drops a
+  finding an entry settles and lists it under *Settled*, and an earlier
+  finding an entry now covers counts as answered. No eval covers
+  `review-loop`'s rounds; the Phase 1 metrics script measures it live.
 - `mcp-review`'s step 4 verifies instead of filtering on confidence. It
   fans out one run per lens (`pr-review-toolkit` agents plus
   `security-reviewer`), and step 4 used to drop findings it judged weak.
@@ -128,8 +184,40 @@ scores today's `mcp-review` on the corpus.
   of the ~105 kept findings as minor. Next candidates, each tried on the
   suite first: Jev deciding "minor or not" inside step 4, and extra
   `code-reviewer` runs for agreement.
+- `mcp-review` reports each finding with a fixed severity (Important, Nit,
+  Pre-existing, as `/code-review` does), so the suite scores it
+  mechanically and a comparison with `/code-review` is like for like.
+  **Done 16-12-2026:** step 4 labels each finding Important (this change
+  introduced it), Pre-existing (real, but already there) or Nit (minor), or
+  drops it. Only Important findings count or cause rework; `review-loop`
+  lists Pre-existing items in their own section for a person to raise as
+  issues. Replay on the same 41 cases: recall unchanged at 61 of 70, and no
+  known bug was labelled Pre-existing ($32.75 for 47 runs).
 - Backtest each tool on the corpus: what it would have caught, and its
   false positives.
+
+  **CI added 15-12-2026** (#478, #479): `fixed-checks.yml`, report-only, all
+  but Vale. Vale followed on 16-12-2026: a `PlainWriting` style
+  (`.github/vale/styles/`) with the skill's mechanical rules (hedging,
+  preamble, vague words, wordy phrases, closing summaries, "N/A"), on changed
+  `plugins/**/*.md` and the PR body. Whole repo: 2 hits in 65 files, after
+  exempting the two files that quote the patterns as examples.
+  **First backtest** (whole repo at `dev`, 15-12-2026), with a proposed
+  verdict for each tool:
+
+  | Tool | Findings | False positives | Proposed |
+  |---|---|---|---|
+  | actionlint | 0 on 18 workflow files | — | block (Phase 3) |
+  | zizmor | 67: unpinned actions 28, artipacked 17, broad permissions 12, template injection 4, dangerous triggers 2, secrets-inherit 1, cache poisoning 1 | the first three are repo-wide conventions, not bugs | block on the high-signal audits (secrets-inherit, template injection, dangerous triggers, cache poisoning); report the rest until a cleanup PR |
+  | gitleaks | 15, all fixtures, each checked by hand | 15 of 15 | block, with `.gitleaks.toml` allow-listing the fixtures (0 after) |
+  | shellcheck | 45 in 32 scripts: 1 error, 9 warnings, 35 info or style (mostly SC2015) | mostly style | block on warning and above after a cleanup; report the rest |
+  | osv-scanner | about 10 vulnerable npm packages (hono, cross-spawn, …) | — | report only; `dependabot-rollup` does the upgrades |
+
+  **Against known bugs:** zizmor's `secrets-inherit` flags mined bug case ops
+  #29 (a cross-owner `secrets: inherit`), once it scans workflow templates
+  under `plugins/` as well as `.github/workflows` (#479). Not yet checked
+  against October's 14 security findings, most of which are in skill text
+  that none of these tools read.
 
 **Exit:** each tool marked block, keep as report, or drop, with numbers;
 the review finds the corpus bugs the old review did and gives the same
@@ -174,22 +262,41 @@ Phases 2–3.
   this do what the issue asked?
 - The pipeline publishes the one `review` check; the Worker reads it in
   place of the review outcome.
+- **Choose a model for each step, by measurement.** With Jev in front,
+  review is a chain of steps, each with its own model:
+  - Jev triage per hunk (cheapest);
+  - the orchestrator and step 4 (consolidate, verify);
+  - each reviewer agent;
+  - an optional advisor (Opus or Fable) consulted only for the hard calls
+    in verify.
 
-**Exit:** the targets below, held over real work, not self-made issues.
+  Use the cheapest model that holds recall at each step, measured against
+  the Phase 1 baseline with the eval tier for that step: replay for step 4,
+  a single-agent run for each reviewer, and one e2e run to confirm the
+  whole chain. Jev's escalation decides which steps run on a PR at all,
+  so measure the chain with Jev in front, not each step alone. Anthropic's
+  agents set `model: inherit`, so the skill names the model each one runs
+  on.
+
+**Exit:** the targets below, held over real work, not self-made issues,
+with each step's model chosen from eval results.
 
 ### Phase 6: the policy layer
 
 When the repo moves to the umbraco org: decide whether Claude Approvals
 (policy per path: how many approvals, when a bot may approve) replaces
 our merge gate's approval rules, and compare a local multi-code-review
-run against ours on a few PRs.
+run against ours on a few PRs. If moving review itself to the Code Review
+service comes up, `/eval-builder` on the same history is the evidence: it
+scores `/code-review` (what that service runs) with the same caught and
+noise rules our suite uses.
 
 ## Targets
 
-| Measure | October | 2.3.21 | Target |
+| Measure | October (21–23-10) | 2.3.21 (24–31-10) | Target |
 |---|---|---|---|
-| Reviews per PR | 3.7 | ~2.2 | ≤ 1.5 |
-| Passed first review | 4 of 22 | ~6 of 14 | ≥ 60% |
+| Reviews per PR | 3.79 | 2.39 | ≤ 1.5 |
+| Passed first review | 4 of 24 | 9 of 23 | ≥ 60% |
 | Real bugs missed | — | — | none that review caught before |
 
 ## Not in this plan

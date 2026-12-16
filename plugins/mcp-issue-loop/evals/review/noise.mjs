@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Measures noise in an eval run: splits each review reply into the findings it kept, has
 // Jev say what kind each one is (see jev.mjs), and counts the minor ones (a stale comment
-// or doc, wording) that the review should have put below the bar.
+// or doc, wording) that the review should have labelled a Nit.
 // Usage: node noise.mjs <result.json from `run.sh --json`> [--show]
 import { readFileSync } from "node:fs";
 import { loadKey, classify } from "./jev.mjs";
@@ -17,8 +17,8 @@ loadKey();
 /** @type {{ cases: { name: string, arms: { with: { graders: { evidence?: string }[] }[] } }[] }} */
 const result = JSON.parse(readFileSync(resultPath, "utf8"));
 
-const START = /surviving|findings to (fix|report)|^#+\s*(findings|kept|verified)\b|^\*\*(findings|kept)/i;
-const END = /dropped|below the bar|not counted|out of scope|agents? (that )?ran|reviewers (run|that ran)|checked and fine|^#+\s*notes\b|^\*\*notes/i;
+const START = /important|surviving|findings to (fix|report)|^#+\s*(findings|kept|verified)\b|^\*\*(findings|kept)/i;
+const END = /dropped|pre-existing|\bnits?\b|below the bar|not counted|out of scope|agents? (that )?ran|reviewers (run|that ran)|checked and fine|^#+\s*notes\b|^\*\*notes/i;
 const ITEM = /^\s*(#{2,4}\s*)?(\*\*)?\d+[.)]\s|^#{3,4}\s+\S/;
 
 /** The findings a reply kept: the numbered items between its findings heading and the

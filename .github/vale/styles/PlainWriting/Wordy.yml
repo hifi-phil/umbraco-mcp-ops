@@ -1,0 +1,13 @@
+# plain-writing: "Plain words, short sentences ... active voice ('because CI failed', not
+# 'due to CI failure')".
+extends: substitution
+message: "Use '%s' instead of '%s'."
+level: suggestion
+ignorecase: true
+swap:
+  due to: because of
+  in order to: to
+  utili[sz]e: use
+  leverage: use
+  at this point in time: now
+  prior to: before

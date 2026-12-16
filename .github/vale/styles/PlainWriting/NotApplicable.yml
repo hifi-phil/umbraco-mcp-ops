@@ -1,0 +1,6 @@
+# plain-writing, PR body template: "drop a section that doesn't apply rather than writing 'N/A'".
+extends: existence
+message: "'%s': drop a section that doesn't apply instead."
+level: warning
+tokens:
+  - N/A
