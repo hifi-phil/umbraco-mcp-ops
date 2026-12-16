@@ -8,6 +8,8 @@
 // or PKCS#8 ("BEGIN PRIVATE KEY"); pkcs8Der wraps the first into the second,
 // which is all Web Crypto can import.
 
+import { required } from "./required";
+
 export type GitHubAppEnv = {
   GITHUB_APP_ID?: string;
   GITHUB_APP_PRIVATE_KEY?: string;
@@ -76,7 +78,7 @@ let botLogin: Promise<string> | undefined;
  * what the self-trigger guard drops label echoes from. */
 export function appBotLogin(env: GitHubAppEnv): Promise<string> {
   botLogin ??= (async () => {
-    const jwt = await appJwt(env.GITHUB_APP_ID!, env.GITHUB_APP_PRIVATE_KEY!);
+    const jwt = await appJwt(required(env.GITHUB_APP_ID, "GITHUB_APP_ID"), required(env.GITHUB_APP_PRIVATE_KEY, "GITHUB_APP_PRIVATE_KEY"));
     const res = await appFetch(env, "GET", "/app", jwt);
     if (!res.ok) throw new Error(`GitHub App lookup failed: ${res.status} ${await res.text()}`);
     const { slug } = (await res.json()) as { slug: string };
@@ -125,7 +127,7 @@ export async function installationToken(env: GitHubAppEnv, owner: string, repo: 
   const hit = cache.get(key);
   if (hit && hit.expiresAt - REFRESH_MS > now) return hit.token;
 
-  const jwt = await appJwt(env.GITHUB_APP_ID!, env.GITHUB_APP_PRIVATE_KEY!, Math.floor(now / 1000));
+  const jwt = await appJwt(required(env.GITHUB_APP_ID, "GITHUB_APP_ID"), required(env.GITHUB_APP_PRIVATE_KEY, "GITHUB_APP_PRIVATE_KEY"), Math.floor(now / 1000));
   const installation = await appFetch(env, "GET", `/repos/${owner}/${repo}/installation`, jwt);
   if (installation.status === 404) throw new Error(`the GitHub App isn't installed on ${owner}/${repo}`);
   if (!installation.ok) throw new Error(`GitHub App installation lookup for ${owner}/${repo} failed: ${installation.status} ${await installation.text()}`);

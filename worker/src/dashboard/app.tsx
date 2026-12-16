@@ -107,7 +107,8 @@ dashboard.get("/status", async (c) => {
   // Find with exactly one match: open its log straight away.
   if (filters.n && !filters.open) {
     const hits = visible(all, filters);
-    if (hits.length === 1) filters.open = { repo: hits[0]!.repo, n: hits[0]!.n };
+    const [hit] = hits;
+    if (hits.length === 1 && hit) filters.open = { repo: hit.repo, n: hit.n };
   }
 
   // Items whose webhooks all came before the items table: look up the open
@@ -131,7 +132,8 @@ dashboard.get("/status", async (c) => {
       transitions.forIssue(env.DB, owner, repo, filters.open.n, { newestFirst: true, limit: 300 }),
       logEntries.forItems(env.DB, owner, repo, [filters.open.n]).catch(() => []),
     ]);
-    selected = { item: all.find((i) => i.repo === filters.open!.repo && i.n === filters.open!.n) ?? null, log, workLog };
+    const open = filters.open;
+    selected = { item: all.find((i) => i.repo === open.repo && i.n === open.n) ?? null, log, workLog };
   }
   return htmlResponse(
     <ListPage items={all} filters={filters} repos={repos} sandbox={c.get("sandbox")} sweepOff={[...sweepOff]} selected={selected} now={Date.now()} user={c.get("user")} />,
@@ -162,7 +164,8 @@ dashboard.get("/status/repo", async (c) => {
   const [controls, activity] = await Promise.all([controlsFor(env.DB, owner, repo), transitions.forRepo(env.DB, owner, repo)]);
   const enforced = env.SWEEP_MODE === "enforce" || (env.SWEEP_ENFORCE_REPOS ?? "").split(",").map((r) => r.trim().toLowerCase()).includes(full);
   const saved = /^([a-z]+)-(on|off)$/.exec(c.req.query("saved") ?? "");
-  const savedText = saved && isControl(saved[1]!) ? `${CONTROLS[saved[1]!].name} is now ${saved[2]}.` : null;
+  const [, control = "", value = ""] = saved ?? [];
+  const savedText = isControl(control) ? `${CONTROLS[control].name} is now ${value}.` : null;
   return htmlResponse(<RepoPage repo={full} controls={controls} sweepEnforced={enforced} now={Date.now()} user={c.get("user")} saved={savedText} activity={activity} />);
 });
 

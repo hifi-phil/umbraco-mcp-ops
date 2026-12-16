@@ -49,7 +49,8 @@ export async function add(db: D1Database, e: NewLogEntry): Promise<number> {
     .prepare(`UPDATE items SET ${column} = ${column} + 1 WHERE owner = ? AND repo = ? AND issue_number = ?`)
     .bind(owner, repo, e.item)
     .run();
-  return row!.id;
+  if (!row) throw new Error("log entry insert returned no row");
+  return row.id;
 }
 
 /** How many entries one token has added (its cap). */

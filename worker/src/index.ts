@@ -9,6 +9,7 @@
 // end-to-end (missing/wrong/correct/no-secret), routing to the correct
 // DO key, and that distinct issues/repos always produce distinct keys.
 
+import { required } from "./required";
 import { IssueCoordinator } from "./issue-coordinator";
 import { extractItemMeta, extractRoutingInfo, toWebhookPayload, verifySignature, type RoutingInfo } from "./webhook-parse";
 import { openPullsForCommit } from "./github-client";
@@ -140,7 +141,8 @@ async function handleWebhook(request: Request, env: Env): Promise<Response> {
   };
 
   const [only, ...more] = routing.issueNumbers;
-  if (more.length === 0) return forward(only!);
+  if (only === undefined) return Response.json({ ok: true, dropped: "no routable issue/PR number" });
+  if (more.length === 0) return forward(only);
 
   // A check_suite on a commit several PRs share: each PR's DO decides for
   // itself. Any failure fails the delivery so it can be redelivered, and
@@ -183,16 +185,20 @@ async function handleTransitions(request: Request, env: Env, url: URL): Promise<
  * title and GitHub state, as this webhook gives them. Display only; never
  * fails the webhook. */
 async function recordItem(env: Env, routing: NonNullable<RoutingInfo>, body: Record<string, unknown>): Promise<void> {
+  const [issueNumber] = routing.issueNumbers;
   const meta = routing.issueNumbers.length === 1 ? extractItemMeta(body) : null;
-  if (!meta) return;
+  if (!meta || issueNumber === undefined) return;
   try {
-    await upsertMeta(env.DB, routing.owner, routing.repo, routing.issueNumbers[0]!, meta);
+    await upsertMeta(env.DB, routing.owner, routing.repo, issueNumber, meta);
   } catch (e) {
     console.error("item write failed:", e instanceof Error ? e.message : e);
   }
 }
 
-const scheduler = (env: Env) => env.SCHEDULER!.get(env.SCHEDULER!.idFromName("scheduler"));
+const scheduler = (env: Env) => {
+  const ns = required(env.SCHEDULER, "SCHEDULER");
+  return ns.get(ns.idFromName("scheduler"));
+};
 
 /** Every webhook re-arms the sweep's alarm if it's missing (scheduler.ts):
  * a chain that somehow broke restarts with the next GitHub event. Never
