@@ -12,3 +12,6 @@ plugins/*/.eval-cache/
 
 # Local secrets for scripts (e.g. TYPESAFE_API_KEY for the review evals).
 .env
+
+# Test coverage reports (npm run coverage).
+coverage/

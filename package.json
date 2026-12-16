@@ -10,10 +10,12 @@
   "scripts": {
     "test": "npm test --workspaces",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "lint": "eslint graph worker e2e"
+    "lint": "eslint graph worker e2e",
+    "coverage": "npm run coverage --workspaces --if-present"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@vitest/coverage-v8": "^2.1.9",
     "eslint": "^10.17.0",
     "typescript-eslint": "^8.76.0"
   }

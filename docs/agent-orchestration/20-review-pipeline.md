@@ -249,7 +249,11 @@ verdict on repeat runs.
   762/762. The 32 source `x!` were then removed (#492) and the rule blocks in
   source: regex groups and length-checked elements read with defaults, the
   optional `env` settings through `required()`, which throws naming the
-  setting. Diff coverage still to do.
+  setting. **Diff coverage done 16-12-2026, report-only**
+  (`scripts/diff-coverage/`, `npm run coverage`): the share of a PR's added
+  source lines in `graph/`, `worker/src`, `e2e/stub/src` that a test runs,
+  with each uncovered line annotated. Coverage today: graph 99.2%, worker
+  97.4%, e2e stub 95.3% of lines; recent PRs 100% of added lines.
 - Repo-specific scripts:
   - **Leftover text:** names, labels and step names the diff removes,
     grepped across the repo (automates pre-PR check 1). **Report-only
@@ -326,12 +330,62 @@ service comes up, `/eval-builder` on the same history is the evidence: it
 scores `/code-review` (what that service runs) with the same caught and
 noise rules our suite uses.
 
+## Skill changes: plan the behaviour, then test it
+
+Review converges on code and not on skill text. In late October code PRs
+took 1.4 reviews and skill-text PRs 3–4. On 16-12-2026 #502 (Worker code)
+passed first time, while #504, a change to `review-loop`'s own rules, hit the
+rework cap after 4 rounds (2, 3, 5, 2 findings). Three reasons:
+
+- **Code has a referee, prose doesn't.** A test or a type settles a code
+  argument. A skill's behaviour is how a model reads a sentence, and a
+  reviewer can always find a reading that goes wrong.
+- **Agent instructions are never notes.** Text an agent follows is always a
+  finding when it could be followed wrongly. That's right for safety, but
+  every edge case becomes a finding.
+- **Fixing prose adds prose.** Each fix in #504 added a case or a heading,
+  and the next round reviewed the new lines. The round-2 rule (#482) limits
+  a round to what changed; it can't stop the change from growing.
+
+Two parts, both kept:
+
+1. **Plan the behaviour before the build** (cheap, now).
+   - A skill issue states the situations the change covers, what the agent
+     does in each, and what's out of scope, in `issue-discuss-loop`'s plan
+     template (`templates/issue-plan.md`). Edge cases are settled in the
+     discussion, not invented in rework.
+   - `review-loop` judges skill text against those situations. A finding has
+     to show a way the change fails a situation the plan names, or a
+     regression; another possible reading on its own isn't one.
+   - Changes to the review's own rules (`review-loop`, `mcp-review`) are
+     written by hand and checked on the eval suite, not built by the loop:
+     the reviewer reads its own rules adversarially.
+2. **Test skills by behaviour** (the lasting fix).
+   - Each core loop skill gets a behavioural suite like
+     `plugins/mcp-issue-loop/evals/review/`: a case is a situation, a run is
+     the agent in it, and a grader checks what it did (the outcome it
+     reported, the tool it called, what it posted). The plan's situations
+     become cases.
+   - A skill PR runs its suite's cheap tier and passes on results, the way
+     code passes on tests. A rule can be cut or simplified while its cases
+     still pass, and the same cases rerun on another model (Phase 5).
+   - Order: `review-loop` and `mcp-review` (the suite exists), then
+     `issue-build-loop` and `rework-loop`. Skills that need live GitHub or
+     Slack state wait.
+   - Costs cents to a few dollars a run, needs repeat runs for the swing, and
+     covers only what its cases cover.
+
+**Done when:** skill issues are planned with their situations; the four core
+loop skills have suites a skill PR runs; and skill-text PRs take 2 reviews or
+fewer on average, measured with `scripts/review-metrics/`.
+
 ## Targets
 
 | Measure | October (21–23-10) | 2.3.21 (24–31-10) | Target |
 |---|---|---|---|
 | Reviews per PR | 3.79 | 2.39 | ≤ 1.5 |
 | Passed first review | 4 of 24 | 9 of 23 | ≥ 60% |
+| Reviews per skill-text PR | 3–4 (late October) | — | ≤ 2 |
 | Real bugs missed | — | — | none that review caught before |
 
 ## Not in this plan
