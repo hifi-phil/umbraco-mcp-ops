@@ -226,3 +226,26 @@ jobs:
           errors=$(jq '[.[].errorCount] | add' eslint.json)
           echo "eslint: $errors errors (blocking), $(jq '[.[].warningCount] | add' eslint.json) warnings" >> "$GITHUB_STEP_SUMMARY"
           [ "$errors" = 0 ]
+
+  diff-coverage:
+    name: diff coverage
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: "Install (npm workspaces: one install at the root)"
+        run: npm ci
+      # Report-only: the share of this PR's added source lines a test runs, and each one none does.
+      - name: diff coverage
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          npm run coverage --silent > /dev/null 2>&1 || echo "::warning title=diff coverage::the test run failed; coverage may be partial"
+          node scripts/diff-coverage/check.mjs "$BASE" HEAD | tee out.txt
+          head -1 out.txt >> "$GITHUB_STEP_SUMMARY"

@@ -249,7 +249,11 @@ verdict on repeat runs.
   762/762. The 32 source `x!` were then removed (#492) and the rule blocks in
   source: regex groups and length-checked elements read with defaults, the
   optional `env` settings through `required()`, which throws naming the
-  setting. Diff coverage still to do.
+  setting. **Diff coverage done 16-12-2026, report-only**
+  (`scripts/diff-coverage/`, `npm run coverage`): the share of a PR's added
+  source lines in `graph/`, `worker/src`, `e2e/stub/src` that a test runs,
+  with each uncovered line annotated. Coverage today: graph 99.2%, worker
+  97.4%, e2e stub 95.3% of lines; recent PRs 100% of added lines.
 - Repo-specific scripts:
   - **Leftover text:** names, labels and step names the diff removes,
     grepped across the repo (automates pre-PR check 1). **Report-only
