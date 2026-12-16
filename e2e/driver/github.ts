@@ -316,7 +316,7 @@ export type DeliveryDetail = {
  */
 export function timedOutAtGitHub(d: Pick<DeliveryDetail, "statusCode" | "status" | "duration" | "response">): boolean {
   if (/time(d)?[ -]?out/i.test(d.status)) return true;
-  return d.statusCode !== 202 && d.statusCode !== 200 && d.response === "" && d.duration >= 9;
+  return d.statusCode === 0 && d.response === "" && d.duration >= 9;
 }
 
 /** The parts of a webhook delivery's payload the audit reads. */

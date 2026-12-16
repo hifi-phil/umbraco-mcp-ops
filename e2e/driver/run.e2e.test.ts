@@ -114,13 +114,23 @@ describe("audit: every answer the orchestrator gave during the run", () => {
       // The sweep scenario's refused fire is scripted; any other failure isn't.
       const sweeps = new Set(runLog.sweepIssues ?? []);
       const scripted = (d: DeliveryDetail) => d.numbers.some((n) => sweeps.has(n)) && d.response.includes("scripted fire failure");
-      const failed = details.filter((d) => (d.statusCode >= 400 || d.response.includes('"outcome":"error"')) && !scripted(d));
-      // A delivery GitHub gave up on (its 10 s ran out) is told apart from one
-      // the Worker answered with an error: the first is GitHub's clock (or the
-      // Worker's answer deadline being too close to it), the second a Worker bug.
-      const timedOut = failed.filter(timedOutAtGitHub);
-      expect(timedOut.map((d) => `${line(d)} [${d.status}, ${d.duration}s]`), "deliveries GitHub timed out on (no answer within its 10 s)").toEqual([]);
-      expect(failed.filter((d) => !timedOutAtGitHub(d)).map(line), "deliveries the Worker answered with an error").toEqual([]);
+      // A delivery GitHub gave up on (its 10 s ran out) has no HTTP answer, so
+      // it is looked for among all deliveries, not just the failed ones. It is
+      // told apart from one the Worker answered with an error: the first is
+      // GitHub's clock (or the Worker's answer deadline being too close to it),
+      // the second a Worker bug.
+      const timedOut = details.filter((d) => timedOutAtGitHub(d) && !scripted(d));
+      const workerErrors = details.filter(
+        (d) => (d.statusCode >= 400 || d.response.includes('"outcome":"error"')) && !scripted(d) && !timedOutAtGitHub(d),
+      );
+      // One assertion, so a run with both reports both.
+      expect(
+        {
+          timedOut: timedOut.map((d) => `${line(d)} [${d.status}, ${d.duration}s]`),
+          workerErrors: workerErrors.map(line),
+        },
+        "deliveries GitHub timed out on (no answer within its 10 s) / answered by the Worker with an error",
+      ).toEqual({ timedOut: [], workerErrors: [] });
       // Answered 202 (the Worker's answer deadline, under GitHub's 10 s):
       // not a failure, the work finished in the background, but worth seeing.
       const late = details.filter((d) => d.statusCode === 202);
@@ -207,8 +217,15 @@ describe("audit: every answer the orchestrator gave during the run", () => {
 
       if (runLog.sharedHead) {
         const [a, b] = runLog.sharedHead;
+        // A late answer (202) says only "accepted": know it by a D1 row logged
+        // under its delivery id on both PRs, as the redeliver check does.
+        const loggedOn = (n: number, guid: string) => (logs.get(n) ?? []).some((r) => r.delivery_id === guid);
         const fanned = details.find(
-          (d) => d.event === "check_suite" && d.numbers.includes(a!) && d.numbers.includes(b!) && d.response.includes('"routed"'),
+          (d) =>
+            d.event === "check_suite" &&
+            d.numbers.includes(a!) &&
+            d.numbers.includes(b!) &&
+            (d.response.includes('"routed"') || (d.statusCode === 202 && loggedOn(a!, d.guid) && loggedOn(b!, d.guid))),
         );
         expect(fanned && line(fanned), `a check_suite routed to both #${a} and #${b}`).toBeTruthy();
       }
