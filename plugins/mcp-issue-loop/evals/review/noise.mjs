@@ -87,7 +87,7 @@ async function judge(name, dir, finding) {
     return { verdict, reason: (rest.join(" ") || first.replace(/^\W*\w+\W*/, "")).slice(0, 300) };
   } catch (e) {
     const err = /** @type {NodeJS.ErrnoException} */ (e);
-    const why = `judge failed (${err.killed ? "timeout" : `exit ${err.code}`}): ${String(/** @type {{ stderr?: string }} */ (err).stderr || err.message).trim().split("\n")[0].slice(0, 200)}`;
+    const why = `judge failed (${err.killed ? "timeout" : `exit ${err.code}`}): ${String(/** @type {{ stderr?: string, stdout?: string }} */ (err).stderr || /** @type {{ stdout?: string }} */ (err).stdout || err.message).trim().split("\n")[0].slice(0, 200)}`;
     console.error(`${name}: ${why}`);
     if (err.code === "ENOENT") throw e;
     return { verdict: "unjudged", reason: why };
@@ -106,9 +106,11 @@ for (const c of result.cases) {
       // The reply is whichever grader evidence holds a findings heading; none does -> unparsed.
       const reply = run.graders.map((g) => g.evidence ?? "").find((ev) => kept(ev).length) ?? run.graders.find((g) => g.evidence)?.evidence ?? "";
       const items = kept(reply);
-      // Unparsed: no findings but the reply has a findings heading or mentions "important" (kept() needs numbered items).
+      // Unparsed: an empty reply, or no numbered findings but a findings heading / "important" and no statement that nothing was found
+      // (kept() needs numbered items; a clean review says e.g. "no Important findings").
       const heading = reply.split("\n").some((l) => /^\s*(#|\*\*)/.test(l) && START.test(l));
-      if (healthy && !items.length && (heading || /\bimportant\b/i.test(reply))) hv.unparsed++;
+      const saidNone = /\bno\b[^.\n]*\bimportant\b|^\s*none\.?\s*$/im.test(reply) || /\bimportant\b[^\n]*\bnone\b/i.test(reply);
+      if (healthy && (!reply.trim() || (!items.length && (heading || /\bimportant\b/i.test(reply)) && !saidNone))) hv.unparsed++;
       const kinds = await Promise.all(items.map((t) => classify(t.slice(0, 4000))));
       /** @type {{ verdict: string, reason: string }[]} */
       const verdicts = [];
@@ -157,7 +159,7 @@ if (hv.runs) {
   const noise = hv.wrong + hv.minor;
   console.log(`noise findings per healthy run: ${(noise / hv.runs).toFixed(2)} (${noise} wrong or minor over ${hv.runs} healthy runs; ${hv.real} real, ${hv.unjudged} unjudged)`);
   if (hv.unjudged || hv.unparsed) {
-    console.log(`WARNING: ${hv.unjudged} unjudged finding(s), ${hv.unparsed} run(s) with no parsable findings heading; the number is not trustworthy.${hv.unparsed ? "" : ` Upper bound: ${((noise + hv.unjudged) / hv.runs).toFixed(2)} per run`}`);
+    console.log(`WARNING: ${hv.unjudged} unjudged finding(s), ${hv.unparsed} run(s) whose reply couldn't be split into findings (empty, or a findings heading or "important" with no numbered items); the number is not trustworthy.${hv.unparsed ? "" : ` Upper bound: ${((noise + hv.unjudged) / hv.runs).toFixed(2)} per run`}`);
     process.exitCode = 1;
   }
 }
