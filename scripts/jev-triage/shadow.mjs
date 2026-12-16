@@ -9,9 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { ask, parseHunks, pool } from "./triage.mjs";
-import { DEFECT, PROSE } from "./defect-questions.mjs";
-
-export const ESCALATE_AT = 0.34;
+import { DEFECT, ESCALATE_AT, PROSE } from "./defect-questions.mjs";
 
 const argv = process.argv.slice(2);
 const opt = (/** @type {string} */ name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);

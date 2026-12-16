@@ -14,6 +14,9 @@ export const PROSE = {
   },
 };
 
+// The shadow rule, chosen on the backtest's tune split (README.md).
+export const ESCALATE_AT = 0.34;
+
 export const DEFECT = {
   defect_likely: {
     type: "noul",

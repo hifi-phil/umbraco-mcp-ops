@@ -74,6 +74,8 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          # base.sha is the base when the PR was opened; HEAD is its merge with today's base.
+          if [ -n "$BASE" ]; then BASE=$(git rev-parse HEAD^1); fi
           set +e
           if [ -n "$BASE" ]; then
             git diff --name-only --diff-filter=d "$BASE" HEAD -- '*.sh' > files.txt
@@ -102,6 +104,8 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          # base.sha is the base when the PR was opened; HEAD is its merge with today's base.
+          if [ -n "$BASE" ]; then BASE=$(git rev-parse HEAD^1); fi
           set +e
           curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
@@ -149,6 +153,8 @@ jobs:
           # The PR body goes through the environment, never into the script itself.
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
+          # base.sha is the base when the PR was opened; HEAD is its merge with today's base.
+          if [ -n "$BASE" ]; then BASE=$(git rev-parse HEAD^1); fi
           set +e
           curl -fsSLO "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz"
           curl -fsSLO "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_checksums.txt"
@@ -202,6 +208,8 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          # base.sha is the base when the PR was opened; HEAD is its merge with today's base.
+          if [ -n "$BASE" ]; then BASE=$(git rev-parse HEAD^1); fi
           node scripts/leftover-check/check.mjs "$BASE" HEAD | tee out.txt
           head -1 out.txt >> "$GITHUB_STEP_SUMMARY"
 
@@ -246,6 +254,8 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          # base.sha is the base when the PR was opened; HEAD is its merge with today's base.
+          if [ -n "$BASE" ]; then BASE=$(git rev-parse HEAD^1); fi
           npm run coverage --silent > /dev/null 2>&1 || echo "::warning title=diff coverage::the test run failed; coverage may be partial"
           node scripts/diff-coverage/check.mjs "$BASE" HEAD | tee out.txt
           head -1 out.txt >> "$GITHUB_STEP_SUMMARY"
@@ -271,6 +281,8 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
           BODY: ${{ github.event.pull_request.body }}
         run: |
+          # base.sha is the base when the PR was opened; HEAD is its merge with today's base.
+          if [ -n "$BASE" ]; then BASE=$(git rev-parse HEAD^1); fi
           node scripts/jev-triage/shadow.mjs "$BASE" HEAD --title "$TITLE" --body "$BODY" --json jev-triage.json | tee out.txt || echo "jev triage: failed, ignored (shadow)"
           grep -E '^jev (triage|prose):' out.txt >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4

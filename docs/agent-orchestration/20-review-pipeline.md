@@ -311,6 +311,26 @@ while escalating a minority of hunks. **Met on the backtest** (95% overall at ab
 shadow run on live PRs checks it holds outside the suite. If it isn't, stop here and keep
 Phases 2–3.
 
+**Live PRs measured 16-12-2026: exit not met.** `scripts/jev-triage/live.mjs` ran the shadow rule
+on the 12 most recent merged loop PRs outside the eval suite that review-loop reviewed (#367 to
+#512): every hunk of the PR at each reviewed head, scored against that round's inline findings.
+The live job's first run (#516) escalated 13 of 25 hunks.
+- **Overall: 59 of 75 findings caught (79%), escalating 46% of hunks.** Below the 90% bar.
+- **Code: 30 of 32 (94%) at 40% of hunks**, as in the backtest.
+- **Skill and doc text: 29 of 43 (67%) at 49%.** Most misses are wording made stale or
+  contradictory by a change elsewhere: a skill still advertising a mode #371 removed, a
+  cross-reference that now goes in a circle, a rule credited to the skill it moved out of. Jev
+  sees one hunk, and these mistakes only show against the rest of the file or other files. The
+  backtest's bugs were nearly all code, so it couldn't show this.
+
+So, as planned, Phases 2–3 stay and Jev doesn't decide what gets a full review. Whether Phase 5
+uses it for code hunks only (text always reviewed in full) is a decision below; on these PRs that
+would skip the full review for 163 of 786 hunks (21%) and have missed 2 of 75 findings.
+
+The live run also found that the PR jobs diffed against `pull_request.base.sha`, which is the base
+when the PR was opened, while HEAD is the PR merged with today's base: once the base moved, every
+diff-based check also saw the base's newer commits. They now diff against `HEAD^1`.
+
 ### Phase 5: Claude reviews only what needs judgement
 
 - `review-loop` gets the escalated hunks plus one whole-PR question: does
@@ -423,4 +443,5 @@ fewer on average, measured with `scripts/review-metrics/`.
 |---|---|---|
 | Approval to send diffs (code) to TypeSafe | Phase 4 | **Decided 16-12-2026: yes, public repos only** |
 | Where Jev runs | Phase 4 | **Decided 16-12-2026: a GitHub Action** (report-only in shadow; revisit at Phase 5 if the Worker should act on it) |
+| Jev triage for code hunks only (text always reviewed in full) | Phase 5 | No: Jev stays in shadow, Claude reviews every hunk |
 | Claude Ship plan eligibility | Phase 6 | Keep our own gate |
