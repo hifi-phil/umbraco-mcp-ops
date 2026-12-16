@@ -170,3 +170,17 @@ jobs:
             jq -r '.[][] | "::warning title=vale \(.Check) (PR body)::line \(.Line): \(.Message)"' body.json
             echo "vale: $(jq '[.[][]] | length' body.json) findings in the PR body" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  labels:
+    name: labels and outcomes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Blocking: a label or outcome a skill names must exist in graph/ (repo-specific, Phase 3).
+      - name: labels check
+        run: node scripts/labels-check/check.mjs
