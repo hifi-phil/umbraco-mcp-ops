@@ -303,7 +303,9 @@ located bugs (23 mined cases, 8 October) and 29 healthy PRs, 1,262 hunks:
 
 **Shadow started 16-12-2026:** the `jev triage (shadow)` job in `fixed-checks.yml` asks the three
 defect questions on every PR from this repo, annotates the hunks it would escalate, and saves
-its answers as an artifact. It blocks nothing; it needs the `TYPESAFE_API_KEY` Actions secret.
+its answers as an artifact. It blocks nothing; it needs the `TYPESAFE_API_KEY` Actions secret. It
+also asks two prose questions Vale can't (does the description's first line state the result;
+does it say how the change was checked), in the job summary.
 **Exit:** recall on real-bug hunks good enough to trust (target ≥ 90%)
 while escalating a minority of hunks. **Met on the backtest** (95% overall at about 41%); the
 shadow run on live PRs checks it holds outside the suite. If it isn't, stop here and keep
