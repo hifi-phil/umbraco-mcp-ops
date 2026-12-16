@@ -73,7 +73,7 @@ way Anthropic's `/eval-builder` builds a set for `/code-review`. They're e2e onl
 - **healthy**: an older PR no fix traces back to. It has no grader of its own: "no later
   fix" means nobody fixed it, not that nothing was wrong, so a finding on it is noise only
   when it's wrong or minor. `noise.mjs` gives each Important finding a verdict (`real`,
-  `wrong` or `minor`) with a one-line reason, and reports "noise findings per healthy case" (divided by distinct healthy cases; it warns and exits 1 if any finding is unjudged or a reply can't be parsed).
+  `wrong` or `minor`) with a one-line reason, and reports "noise findings per healthy run" (divided by the number of healthy runs, so it does not change with `--runs`; it warns and exits 1 if any finding is unjudged or a reply can't be parsed).
 - **holdout**: a fixed third of each kind. Tune on `tune`; run `holdout` only to report a
   total, so a rule is checked on cases it wasn't written for.
 

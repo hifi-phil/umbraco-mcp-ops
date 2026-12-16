@@ -77,8 +77,8 @@ ${finding}
 </finding>`;
 
 /** Asks Sonnet, read-only, whether a finding is true of the code in `dir`.
- * @param {string} dir @param {string} finding @returns {Promise<{ verdict: "real" | "wrong" | "unjudged", reason: string }>} */
-async function judge(dir, finding) {
+ * @param {string} name @param {string} dir @param {string} finding @returns {Promise<{ verdict: "real" | "wrong" | "unjudged", reason: string }>} */
+async function judge(name, dir, finding) {
   try {
     const { stdout } = await run("claude", ["-p", JUDGE(finding.slice(0, 4000)), "--model", "sonnet", "--tools", "Read,Glob,Grep", "--allowedTools", "Read Glob Grep", "--max-turns", "20", "--setting-sources", "user", "--strict-mcp-config", "--no-session-persistence"], { cwd: dir, maxBuffer: 1 << 20, timeout: 600_000 });
     const [first = "", ...rest] = stdout.trim().split("\n").filter(Boolean);
@@ -87,9 +87,10 @@ async function judge(dir, finding) {
     return { verdict, reason: (rest.join(" ") || first.replace(/^\W*\w+\W*/, "")).slice(0, 300) };
   } catch (e) {
     const err = /** @type {NodeJS.ErrnoException} */ (e);
-    console.error(`judge failed: ${String(err.message).split("\n")[0]}`);
+    const why = `judge failed (${err.killed ? "timeout" : `exit ${err.code}`}): ${String(/** @type {{ stderr?: string }} */ (err).stderr || err.message).trim().split("\n")[0].slice(0, 200)}`;
+    console.error(`${name}: ${why}`);
     if (err.code === "ENOENT") throw e;
-    return { verdict: "unjudged", reason: `judge failed: ${String(/** @type {Error} */ (e).message).split("\n")[0].slice(0, 100)}` };
+    return { verdict: "unjudged", reason: why };
   }
 }
 
@@ -105,7 +106,9 @@ for (const c of result.cases) {
       // The reply is whichever grader evidence holds a findings heading; none does -> unparsed.
       const reply = run.graders.map((g) => g.evidence ?? "").find((ev) => kept(ev).length) ?? run.graders.find((g) => g.evidence)?.evidence ?? "";
       const items = kept(reply);
-      if (healthy && !items.length && !START.test(reply)) hv.unparsed++;
+      // Unparsed: no findings but the reply has a findings heading or mentions "important" (kept() needs numbered items).
+      const heading = reply.split("\n").some((l) => /^\s*(#|\*\*)/.test(l) && START.test(l));
+      if (healthy && !items.length && (heading || /\bimportant\b/i.test(reply))) hv.unparsed++;
       const kinds = await Promise.all(items.map((t) => classify(t.slice(0, 4000))));
       /** @type {{ verdict: string, reason: string }[]} */
       const verdicts = [];
@@ -119,7 +122,7 @@ for (const c of result.cases) {
           verdicts.push(
             kinds[i].label === "minor"
               ? { verdict: "minor", reason: `Jev kind ${kinds[i].kind}` }
-              : dir ? await judge(dir, t) : { verdict: "unjudged", reason: "checkout failed" },
+              : dir ? await judge(c.name, dir, t) : { verdict: "unjudged", reason: "checkout failed" },
           );
       }
       return { items, kinds, verdicts };
@@ -152,10 +155,9 @@ for (const c of result.cases) {
 if (total) console.log(`\nbug cases: ${minor}/${total} kept findings are minor (noise)`);
 if (hv.runs) {
   const noise = hv.wrong + hv.minor;
-  const cases = result.cases.filter((c) => mined.get(c.name)?.kind === "healthy").length;
-  console.log(`noise findings per healthy case: ${(noise / cases).toFixed(2)} (${noise} wrong or minor over ${cases} healthy cases, ${hv.runs} runs; ${hv.real} real, ${hv.unjudged} unjudged)`);
+  console.log(`noise findings per healthy run: ${(noise / hv.runs).toFixed(2)} (${noise} wrong or minor over ${hv.runs} healthy runs; ${hv.real} real, ${hv.unjudged} unjudged)`);
   if (hv.unjudged || hv.unparsed) {
-    console.log(`WARNING: ${hv.unjudged} unjudged finding(s), ${hv.unparsed} run(s) with no parsable findings heading; the number is not trustworthy. Upper bound: ${((noise + hv.unjudged) / cases).toFixed(2)}`);
+    console.log(`WARNING: ${hv.unjudged} unjudged finding(s), ${hv.unparsed} run(s) with no parsable findings heading; the number is not trustworthy.${hv.unparsed ? "" : ` Upper bound: ${((noise + hv.unjudged) / hv.runs).toFixed(2)} per run`}`);
     process.exitCode = 1;
   }
 }
