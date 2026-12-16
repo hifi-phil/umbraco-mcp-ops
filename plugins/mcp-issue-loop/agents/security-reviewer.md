@@ -25,7 +25,12 @@ name the path. Sweep the change for:
   from external input.
 - **Authorization & scope** — a new endpoint/tool/operation missing an authz or scope check;
   a check that can be bypassed; trusting client-supplied identity.
-- **Secrets** — API keys, tokens, passwords, connection strings committed or logged.
+- **Secrets** — API keys, tokens, passwords, connection strings committed or logged, or
+  carried out through a message, log, comment or blocked-run detail built from untrusted text.
+- **Bypassable filter** — an allow-list, deny-list, sanitiser or redaction that exists but a
+  crafted input gets past (skips strings nested in objects, permits a dangerous subcommand
+  like git `upload-pack`, leaves a credential typed as a command's first word). Check whether
+  a crafted input gets past it, and report it when one does.
 - **Unsafe deserialization / dynamic execution** — `eval`, unsafe `JSON`/YAML/XML parsing of
   external data, prototype pollution.
 - **SSRF / unvalidated outbound** — fetches to an attacker-influenced URL/host.
