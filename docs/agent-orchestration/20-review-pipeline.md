@@ -247,7 +247,11 @@ verdict on repeat runs.
     16-12-2026** (`scripts/labels-check/`, blocking in `fixed-checks.yml`):
     covers `plugins/` and `CLAUDE.md`, not the design docs, which record old
     spellings on purpose; outcomes include the Worker's events.
-  - **The label diagram** is generated from `graph.ts`.
+  - **The label diagram** is generated from `graph.ts`. **Done 16-12-2026**
+    (`graph/transitions.ts`): the hand-drawn diagram stays for the main
+    paths, and a test fails when it draws a transition the rules don't make;
+    a generated table under it lists all 44 transitions with their events,
+    kept current by the same test (`UPDATE_DOCS=1` rewrites it).
 
 **Exit:** findings in stale prose, tests and security drop on live PRs,
 measured with the Phase 1 script.
