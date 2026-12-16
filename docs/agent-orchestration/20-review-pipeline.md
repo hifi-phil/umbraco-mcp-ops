@@ -379,6 +379,20 @@ so for real, run both on the next loop PRs and compare the findings.
   - an optional advisor (Opus or Fable) consulted only for the hard calls
     in verify.
 
+  **First results (16-12-2026):**
+  - **Step 4 (replay tier).** On Sonnet it passed 80 of the 94 checks Opus passed 83 of, at
+    about half the cost ($0.30 a case against $0.61). Over 3 runs of the 6 cases where they
+    differed, Opus held 4 findings Sonnet didn't and Sonnet 2 Opus didn't. One is consistent:
+    Sonnet never caught #438's unreadable references (0 of 3, Opus 3 of 3). So Sonnet costs about
+    2 findings in 94 (2%). Whether that's worth half the step 4 cost is a decision below.
+  - **Our `security-reviewer` alone (agent tier, 3 runs, 8 security bugs).** Opus 3 of 24 checks,
+    Sonnet 0, Haiku 4, at $7.10, $3.80 and $2.62. All are close to nothing, so the model isn't
+    this agent's problem. On its own it misses these bugs, and in the full review the other
+    agents catch most of them. Its prompt, or whether it earns its place, comes before its model.
+  - **Next:** the reviewer agents' model, with the e2e tier overnight
+    (`EVAL_REVIEWER_MODEL=sonnet`). Reviewers are most of a review's cost: about $2.28 for e2e
+    against $0.61 for step 4.
+
   Use the cheapest model that holds recall at each step, measured against
   the Phase 1 baseline with the eval tier for that step: replay for step 4,
   a single-agent run for each reviewer, and one e2e run to confirm the
@@ -478,4 +492,5 @@ fewer on average, measured with `scripts/review-metrics/`.
 | Approval to send diffs (code) to TypeSafe | Phase 4 | **Decided 16-12-2026: yes, public repos only** |
 | Where Jev runs | Phase 4 | **Decided 16-12-2026: a GitHub Action** (report-only in shadow; revisit at Phase 5 if the Worker should act on it) |
 | Jev triage for code hunks only (text always reviewed in full) | Phase 5 | **Decided 16-12-2026: yes**, and Jev, not the file extension, says whether a hunk is code or text |
+| Step 4 (consolidate, verify) on Sonnet: half the cost, about 2% of findings lost | Phase 5 | Stay on Opus |
 | Claude Ship plan eligibility | Phase 6 | Keep our own gate |
