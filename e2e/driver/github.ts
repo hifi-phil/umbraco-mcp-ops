@@ -305,6 +305,14 @@ export type DeliveryDetail = {
   response: string;
 };
 
+/** The parts of a webhook delivery's payload the audit reads. */
+type DeliveryPayload = {
+  issue?: { number: number };
+  pull_request?: { number: number };
+  check_suite?: { pull_requests?: { number: number }[] };
+  repository?: { full_name: string };
+};
+
 export async function deliveryDetail(hook: Hook, id: string): Promise<DeliveryDetail> {
   const { text } = await ghText(`${hook.base}/deliveries/${id}`, {}, await hook.token());
   const d = JSON.parse(bigIds(text)) as {
@@ -312,7 +320,7 @@ export async function deliveryDetail(hook: Hook, id: string): Promise<DeliveryDe
     event: string;
     action: string | null;
     status_code: number;
-    request: { payload: Record<string, any> | null };
+    request: { payload: DeliveryPayload | null };
     response: { payload: string | null };
   };
   const p = d.request.payload ?? {};

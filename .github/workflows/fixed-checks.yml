@@ -204,3 +204,25 @@ jobs:
         run: |
           node scripts/leftover-check/check.mjs "$BASE" HEAD | tee out.txt
           head -1 out.txt >> "$GITHUB_STEP_SUMMARY"
+
+  eslint:
+    name: eslint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: "Install (npm workspaces: one install at the root)"
+        run: npm ci
+      # Blocking on errors (typescript-eslint strict, eslint.config.mjs); warnings are reported.
+      - name: eslint
+        run: |
+          set +e
+          npx eslint graph worker e2e -f json -o eslint.json
+          jq -r --arg ws "$GITHUB_WORKSPACE/" '.[] | (.filePath | ltrimstr($ws)) as $f | .messages[] | "::\(if .severity == 2 then "error" else "warning" end) file=\($f),line=\(.line),col=\(.column),title=eslint \(.ruleId)::\(.message)"' eslint.json
+          errors=$(jq '[.[].errorCount] | add' eslint.json)
+          echo "eslint: $errors errors (blocking), $(jq '[.[].warningCount] | add' eslint.json) warnings" >> "$GITHUB_STEP_SUMMARY"
+          [ "$errors" = 0 ]
