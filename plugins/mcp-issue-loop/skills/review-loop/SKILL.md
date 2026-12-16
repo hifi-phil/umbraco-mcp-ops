@@ -43,9 +43,11 @@ both repo shapes: it picks its reviewer agents from what changed.
 Run it in **report-only mode**: its steps 1–4 (resolve the change, select the agents, spawn
 them, consolidate and verify), **not** its step 5, and **without step 1's
 eligibility gate**: no change is skipped as "no review needed". Spawn the reviewers on
-**`opus`**, a stronger tier than the build used. Keep each surviving finding's file, line and
-a one-line fix, and keep the findings its step 4 put *below the bar* as `file:line`, one line
-each, for Step 4's *Below the bar*.
+**`opus`**, a stronger tier than the build used. It labels every item Important,
+Pre-existing or Nit. Keep each Important finding's file, line and one-line fix: those are
+the findings the checks below sort. Its Nits are notes (*Notes*, below). Its Pre-existing
+items go under a *Pre-existing* heading, one line each with `file:line`: no inline comment,
+not counted in `findings`, never a reason for rework.
 
 **Always spawn them**, however small the change is or however prose-only: the size of a
 diff is never a reason to read it yourself instead. Reading the diff yourself is the "as a
@@ -55,7 +57,7 @@ comment, and report `review_blocked` with that reason rather than a verdict on a
 that didn't run. Never substitute a general-purpose agent, or your own reading, for a reviewer that
 didn't run.
 
-**Scope check.** Before reporting, check each surviving finding against the issue the PR
+**Scope check.** Before reporting, check each Important finding against the issue the PR
 closes (its agreed requirements and its *Out of scope*). A finding that asks for behaviour the
 issue didn't ask for is **out of scope**: list it under an *Out of scope* heading in the review
 body (or in the pass comment when nothing else is posted), with no inline comment, and leave
@@ -118,7 +120,8 @@ your fresh findings. An empty list is the only case with nothing to settle.
 
 - **Findings:** post **one PR review** (github-ops → *Post a PR review*) with an inline
   comment on each finding's line (what's wrong, and the fix), and a short body summarising
-  them, followed by any notes from Step 2's severity check under a *Notes* heading. Start the
+  them, followed by any notes under a *Notes* heading and Pre-existing items under a
+  *Pre-existing* heading (Step 2). Start the
   review body with `review-loop @ <head SHA>`, the marker Step 2 reads earlier threads by. Use the **comment** event: GitHub won't let a PR's author request changes on their
   own PR, and the routines often act as that account. `rework-loop` reads these threads.
 - **Block:** post one PR review whose body says why the approach is wrong, or that the
@@ -141,17 +144,16 @@ earlier finding's status (fixed / answered / answered (note) / still open), one 
 section to the pass comment, one line each (`file:line` where there is one). They don't change
 the verdict or the `findings` count (stays 0).
 
-**On a pass, notes:** when Step 2's severity check set items aside, add a **Notes** section to
-the pass comment, one line each (`file:line`). They are not findings: they don't change the
-verdict, the `findings` count (stays 0) or the labels, and get no inline comments. On a
-block or findings review they go in the review body. Keep them apart from *Below the bar*,
-which holds only low-confidence findings.
+**On a pass, notes:** when Step 2 has notes (`mcp-review`'s Nits, or what the severity check
+set aside), add a **Notes** section to the pass comment, one line each (`file:line`). They are
+not findings: they don't change the verdict, the `findings` count (stays 0) or the labels,
+and get no inline comments. On a block or findings review they go in the review body.
 
-**On a pass, below the bar:** when Step 2 kept items for it, add a short
-**Below the bar** section to the pass comment: one line each, `file:line` where there is one.
-They are not findings: they don't change the verdict, the `findings` count (stays 0) or the
-labels, and get no inline comments. They are there so a person at `ready-for-review` can see
-them. Nothing kept, or a verdict other than a pass → no section.
+**On a pass, pre-existing:** when `mcp-review` labelled items Pre-existing, add a
+**Pre-existing** section to the pass comment: one line each, `file:line` where there is one.
+They are problems this PR didn't cause: they don't change the verdict, the `findings` count
+(stays 0) or the labels, and get no inline comments. They are there so a person at
+`ready-for-review` can raise an issue for them. None → no section.
 
 **On a pass, with a `log_token`:** always add a **Decisions to check** section to the PR's
 description, as [`references/work-log.md`](references/work-log.md) says.
