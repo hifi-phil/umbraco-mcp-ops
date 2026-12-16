@@ -42,7 +42,7 @@ Haiku misgraded clear matches.
   from the repo's gitignored `.env`.
 - **Judge** (`noise.mjs`, healthy cases only): a finding Jev doesn't call minor goes to
   `claude -p` (Sonnet, `Read`/`Glob`/`Grep` only) in a shallow clone of the case's repo at
-  its reviewed head, which says whether the claim is true of the code: `real` or `wrong`.
+  its reviewed head (user settings only, no project hooks or MCP from the clone), which says whether the claim is true of the code: `real` or `wrong`.
   It works on any result file and will misjudge some; check a
   sample of its calls by hand. It needs `claude` logged in and network access to the repo.
 
@@ -73,7 +73,7 @@ way Anthropic's `/eval-builder` builds a set for `/code-review`. They're e2e onl
 - **healthy**: an older PR no fix traces back to. It has no grader of its own: "no later
   fix" means nobody fixed it, not that nothing was wrong, so a finding on it is noise only
   when it's wrong or minor. `noise.mjs` gives each Important finding a verdict (`real`,
-  `wrong` or `minor`) with a one-line reason, and reports "noise findings per healthy case".
+  `wrong` or `minor`) with a one-line reason, and reports "noise findings per healthy case" (divided by distinct healthy cases; it warns and exits 1 if any finding is unjudged or a reply can't be parsed).
 - **holdout**: a fixed third of each kind. Tune on `tune`; run `holdout` only to report a
   total, so a rule is checked on cases it wasn't written for.
 
@@ -86,7 +86,7 @@ node $E/triage.mjs     # Jev: was it a bug, could review have seen it; writes a 
 # read each packet in .eval-cache/mine/packets/ and write keys-<n>.json (keep or reject,
 # and the answer key): see mined.json for the shape
 node $E/assemble.mjs   # kept keys + as many healthy PRs -> mined.json
-node $E/score.mjs r.json   # recall on bugs (most runs agree), noise on healthy, by tune/holdout
+node $E/score.mjs r.json   # recall on bugs (most runs agree), bug recall, by tune/holdout
 ```
 
 `triage.mjs` sends PR titles, bodies and diffs to api.typesafe.ai; every repo mined is

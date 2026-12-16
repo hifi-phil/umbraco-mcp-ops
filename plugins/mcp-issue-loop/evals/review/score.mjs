@@ -53,7 +53,8 @@ function tally(rs) {
   return t;
 }
 
-const isBugGrader = (/** @type {string} */ g) => g !== "fanned-out" && !g.startsWith("noise-");
+// "no-findings" is the healthy-case grader older result files carry; it is not a bug grader.
+const isBugGrader = (/** @type {string} */ g) => g !== "fanned-out" && g !== "no-findings" && !g.startsWith("noise-");
 
 /** @param {string} label @param {(name: string) => boolean} pick */
 function report(label, pick) {

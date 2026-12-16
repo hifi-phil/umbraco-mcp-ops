@@ -52,13 +52,19 @@ function kept(reply) {
 /** Shallow-clones `repo` at `head` into a temp dir, as the case's checkout.sh does: from
  * mine.mjs's clone when there is one, else GitHub. @param {string} repo @param {string} head */
 async function checkout(repo, head) {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{40}$/.test(head)) throw new Error(`refusing repo/head: ${repo}@${head}`);
   const local = join(here, "../../../../.eval-cache/mine", repo.split("/")[1]);
   const url = existsSync(local) ? local : `https://github.com/${repo}.git`;
   const dir = mkdtempSync(join(tmpdir(), "noise-"));
   const git = (/** @type {string[]} */ ...a) => run("git", ["-C", dir, ...a]);
-  await git("init", "-q");
-  await git("fetch", "-q", "--depth", "1", url, head);
-  await git("-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD");
+  try {
+    await git("init", "-q");
+    await git("fetch", "-q", "--depth", "1", url, head);
+    await git("-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD");
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
   return dir;
 }
 
@@ -74,32 +80,40 @@ ${finding}
  * @param {string} dir @param {string} finding @returns {Promise<{ verdict: "real" | "wrong" | "unjudged", reason: string }>} */
 async function judge(dir, finding) {
   try {
-    const { stdout } = await run("claude", ["-p", JUDGE(finding.slice(0, 4000)), "--model", "sonnet", "--tools", "Read,Glob,Grep", "--allowedTools", "Read Glob Grep", "--max-turns", "20"], { cwd: dir, maxBuffer: 1 << 20, timeout: 600_000 });
+    const { stdout } = await run("claude", ["-p", JUDGE(finding.slice(0, 4000)), "--model", "sonnet", "--tools", "Read,Glob,Grep", "--allowedTools", "Read Glob Grep", "--max-turns", "20", "--setting-sources", "user", "--strict-mcp-config", "--no-session-persistence"], { cwd: dir, maxBuffer: 1 << 20, timeout: 600_000 });
     const [first = "", ...rest] = stdout.trim().split("\n").filter(Boolean);
     const verdict = first.match(/^\W*(real|wrong)\b/i)?.[1].toLowerCase();
     if (verdict !== "real" && verdict !== "wrong") return { verdict: "unjudged", reason: `no clear answer: ${first.slice(0, 100)}` };
     return { verdict, reason: (rest.join(" ") || first.replace(/^\W*\w+\W*/, "")).slice(0, 300) };
   } catch (e) {
+    const err = /** @type {NodeJS.ErrnoException} */ (e);
+    console.error(`judge failed: ${String(err.message).split("\n")[0]}`);
+    if (err.code === "ENOENT") throw e;
     return { verdict: "unjudged", reason: `judge failed: ${String(/** @type {Error} */ (e).message).split("\n")[0].slice(0, 100)}` };
   }
 }
 
 let total = 0, minor = 0, tokens = 0;
-/** @type {{ real: number, wrong: number, minor: number, unjudged: number, runs: number }} */
-const hv = { real: 0, wrong: 0, minor: 0, unjudged: 0, runs: 0 };
+/** @type {{ real: number, wrong: number, minor: number, unjudged: number, runs: number, unparsed: number }} */
+const hv = { real: 0, wrong: 0, minor: 0, unjudged: 0, runs: 0, unparsed: 0 };
 for (const c of result.cases) {
   const healthy = mined.get(c.name)?.kind === "healthy";
   const m = mined.get(c.name);
   /** @type {Promise<string | undefined> | undefined} */ let clone;
   const runs = await Promise.all(
     c.arms.with.map(async (run) => {
-      const reply = run.graders.find((g) => g.evidence)?.evidence ?? "";
+      // The reply is whichever grader evidence holds a findings heading; none does -> unparsed.
+      const reply = run.graders.map((g) => g.evidence ?? "").find((ev) => kept(ev).length) ?? run.graders.find((g) => g.evidence)?.evidence ?? "";
       const items = kept(reply);
+      if (healthy && !items.length && !START.test(reply)) hv.unparsed++;
       const kinds = await Promise.all(items.map((t) => classify(t.slice(0, 4000))));
       /** @type {{ verdict: string, reason: string }[]} */
       const verdicts = [];
       if (healthy && m) {
-        if (!clone && kinds.some((k) => k.label !== "minor")) clone = checkout(m.repo, m.head).catch(() => undefined);
+        if (!clone && kinds.some((k) => k.label !== "minor")) clone = checkout(m.repo, m.head).catch((e) => {
+          console.error(`${c.name}: checkout of ${m.repo}@${m.head} failed: ${String(e.message).split("\n")[0]}`);
+          return undefined;
+        });
         const dir = await clone;
         for (const [i, t] of items.entries())
           verdicts.push(
@@ -138,6 +152,11 @@ for (const c of result.cases) {
 if (total) console.log(`\nbug cases: ${minor}/${total} kept findings are minor (noise)`);
 if (hv.runs) {
   const noise = hv.wrong + hv.minor;
-  console.log(`noise findings per healthy case: ${(noise / hv.runs).toFixed(2)} (${noise} wrong or minor over ${hv.runs} healthy runs; ${hv.real} real, ${hv.unjudged} unjudged)`);
+  const cases = result.cases.filter((c) => mined.get(c.name)?.kind === "healthy").length;
+  console.log(`noise findings per healthy case: ${(noise / cases).toFixed(2)} (${noise} wrong or minor over ${cases} healthy cases, ${hv.runs} runs; ${hv.real} real, ${hv.unjudged} unjudged)`);
+  if (hv.unjudged || hv.unparsed) {
+    console.log(`WARNING: ${hv.unjudged} unjudged finding(s), ${hv.unparsed} run(s) with no parsable findings heading; the number is not trustworthy. Upper bound: ${((noise + hv.unjudged) / cases).toFixed(2)}`);
+    process.exitCode = 1;
+  }
 }
 console.log(`${tokens} Jev input tokens`);
