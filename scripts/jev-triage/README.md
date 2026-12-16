@@ -99,5 +99,21 @@ code that Jev labelled correctly: a JSDoc claim, and an MCP tool's description (
 constant, a test that only asserts constants, and a generated dependency list. Neither rule
 reaches the 90% bar on these PRs.
 
+### A separate question for tests (16-12-2026)
+
+`TESTS` (`live.mjs --tests`) asks about each test hunk with the same PR's code hunks beside it:
+would these tests still pass with the code change reverted, or do they check only constants or
+mocks? Across this repo and the two MCP repos (93 findings, 963 hunks):
+
+| Rule | Recall | Hunks that skip the full review |
+|---|---|---|
+| Route | 86 (92%) | 29% |
+| Route, and test hunks when `tests_weak` ≥ 0.5 | 88 (95%) | 21% |
+| Route, and every test hunk | 89 (96%) | 19% |
+
+It recovers two of the three test misses (0.52 and 0.88) but flags most test hunks, so it does
+little better than reviewing every test, for about 790k tokens. On the MCP repos, where tests are
+a large share of code hunks, either one takes the skip from 63% to between 20% and 49%. Not used.
+
 The prototype's tiers (`questions.mjs`, `policy.mjs`, `askAll` in `triage.mjs`) stay for the
 record and for `backtest.mjs`; the shadow job doesn't use them.

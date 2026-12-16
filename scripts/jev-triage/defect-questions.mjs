@@ -70,3 +70,18 @@ export const IN_FILE = {
     },
   },
 };
+
+// Experiment (16-12-2026): most code misses were tests that can't fail or don't check the change.
+// Asked about each test hunk with the PR's code changes beside it (`code`, empty when the PR
+// changes only tests).
+export const TESTS = {
+  tests_weak: {
+    type: "noul",
+    instructions:
+      "`hunk.diff` adds or changes tests; `code` holds the same PR's changes to other code (it may be empty). The tests in the added lines would still pass if the change in `code` were reverted, leave a new path or branch in `code` untested, or check only constants, mocks or that something was called rather than the behaviour.",
+    criteria: {
+      true: "A reviewer could say these tests don't really check the change.",
+      false: "The tests check the behaviour the change adds and would fail without it.",
+    },
+  },
+};

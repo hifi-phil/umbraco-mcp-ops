@@ -12,7 +12,7 @@ const ENDPOINT = "https://api.typesafe.ai/v1/systemone";
 // Jev takes about 32k tokens of state plus question; chars/3 is a safe estimate for code.
 const CAP = { hunk: 40_000, file: 40_000, tests: 30_000, body: 6_000 };
 const SKIP = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$|\.(png|jpe?g|gif|svg|ico|zip)$/;
-const TEST = /(__tests__|\.test\.|\.spec\.|(^|\/)tests?\/|(^|\/)evals?\/)/;
+export const TEST = /(__tests__|\.test\.|\.spec\.|(^|\/)tests?\/|(^|\/)evals?\/)/;
 
 /** @typedef {{ id: string, file: string, diff: string, start: number, count: number }} Hunk */
 /** @typedef {{ title: string, body: string, diff: string, fileAt?: (path: string) => string | null }} Change */

@@ -10,12 +10,14 @@
 // .eval-cache/jev-live/.
 // With --in-file, also asks IN_FILE about each text hunk with the whole file, and scores text
 // hunks going to the full review only when it or defect_likely flags them.
-// Usage: node scripts/jev-triage/live.mjs [--repo owner/name] [--last 20] [--in-file] [PR numbers...]
+// With --tests, also asks TESTS about each test hunk with the PR's code hunks beside it, and scores
+// test hunks going to the full review when it or defect_likely flags them.
+// Usage: node scripts/jev-triage/live.mjs [--repo owner/name] [--last 20] [--in-file] [--tests] [PR numbers...]
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { ask, parseHunks, pool } from "./triage.mjs";
+import { TEST as TEST_FILE, ask, parseHunks, pool } from "./triage.mjs";
 import { createHash } from "node:crypto";
-import { DEFECT, ESCALATE_AT, IN_FILE, TEXT, TEXT_AT, route } from "./defect-questions.mjs";
+import { DEFECT, ESCALATE_AT, IN_FILE, TESTS, TEXT, TEXT_AT, route } from "./defect-questions.mjs";
 
 const EVALS = "plugins/mcp-issue-loop/evals/review";
 const argv = process.argv.slice(2);
@@ -109,7 +111,7 @@ function mcpReviews(n) {
   }).filter((r) => r.head);
 }
 
-/** @typedef {{ hunk: string, file: string, start: number, count: number, defect: number, text: number, inFile?: number }} Answer */
+/** @typedef {{ hunk: string, file: string, start: number, count: number, defect: number, text: number, inFile?: number, testsWeak?: number }} Answer */
 
 /** Jev's DEFECT answers for each hunk of the PR at `head`, from cache or asked now. @param {number} n @param {string} head @param {string} title @returns {Promise<{ tokens: number, hunks: Answer[] }>} */
 async function answers(n, head, title) {
@@ -169,6 +171,33 @@ async function inFileAnswers(a, title) {
   return out;
 }
 
+const tests = argv.includes("--tests");
+const TESTS_AT = [0.3, 0.5];
+/** TESTS's answer for each test hunk at `head`, by hunk id, cached by content. @param {{ base: string, head: string, hunks: Answer[] }} a @param {string} title @returns {Promise<Record<string, number>>} */
+async function testAnswers(a, title) {
+  mkdirSync(".eval-cache/jev-live-tests", { recursive: true });
+  const all = parseHunks(git(["diff", "--no-renames", a.base, a.head, "--", ".", ":(exclude)package-lock.json"]));
+  const byId = new Map(all.map((h) => [h.id, h]));
+  let code = all.filter((h) => !TEST_FILE.test(h.file) && !TEXT.test(h.file)).map((h) => `--- ${h.file}\n${h.diff}`).join("\n");
+  code = code.length > 24_000 ? `${code.slice(0, 24_000)}\n[... truncated]` : code;
+  /** @type {Record<string, number>} */
+  const out = {};
+  await pool(a.hunks.filter((h) => TEST_FILE.test(h.file) && !TEXT.test(h.file)), 6, async (h) => {
+    const hk = byId.get(h.hunk);
+    if (!hk) return;
+    const key = createHash("sha256").update(`${h.file}\0${hk.diff}\0${code}`).digest("hex").slice(0, 24);
+    const cached = `.eval-cache/jev-live-tests/${key}.json`;
+    if (existsSync(cached)) {
+      out[h.hunk] = JSON.parse(readFileSync(cached, "utf8")).p;
+      return;
+    }
+    const r = await ask({ pr: { title }, hunk: { file: h.file, diff: hk.diff }, code }, TESTS);
+    out[h.hunk] = Number(r.answers.tests_weak?.noul ?? 0);
+    writeFileSync(cached, JSON.stringify({ p: out[h.hunk], tokens: r.tokens }));
+  });
+  return out;
+}
+
 /** Which hunks each rule sends to the full review. @type {Record<string, (h: Answer) => boolean>} */
 const RULES = {
   "defect only": (h) => h.defect >= ESCALATE_AT,
@@ -176,6 +205,8 @@ const RULES = {
   "text by Jev, code by defect": (h) => h.text >= TEXT_AT || h.defect >= ESCALATE_AT,
 };
 for (const t of inFile ? IN_FILE_AT : []) RULES[`text by extension only when in-file >= ${t} or defect, code by defect`] = (h) => (route(h) === "text" ? (h.inFile ?? 1) >= t || h.defect >= ESCALATE_AT : route(h) !== "light");
+if (tests) RULES["route, and every test hunk"] = (h) => route(h) !== "light" || TEST_FILE.test(h.file);
+for (const t of tests ? TESTS_AT : []) RULES[`route, and test hunks when tests_weak >= ${t}`] = (h) => route(h) !== "light" || (h.testsWeak ?? 0) >= t;
 const score = Object.fromEntries(Object.keys(RULES).map((k) => [k, { caught: 0, full: 0 }]));
 
 mkdirSync(CACHE, { recursive: true });
@@ -193,6 +224,10 @@ for (const pr of prs) {
   for (const r of rs) {
     const a = await answers(pr.number, r.head, pr.title);
     tokens += a.tokens;
+    if (tests) {
+      const t = await testAnswers(/** @type {any} */ (a), pr.title);
+      for (const h of a.hunks) if (t[h.hunk] !== undefined) h.testsWeak = t[h.hunk];
+    }
     if (inFile) {
       const f = await inFileAnswers(/** @type {any} */ (a), pr.title);
       for (const h of a.hunks) if (f[h.hunk] !== undefined) h.inFile = f[h.hunk];
@@ -217,7 +252,7 @@ for (const pr of prs) {
       prFound++;
       for (const [k, rule] of Object.entries(RULES)) if (on.some(rule)) score[k].caught++;
       if (on.some((h) => route(h) !== "light")) prCaught++;
-      else missed.push(`#${pr.number} ${f.file}:${f.line} (defect ${Math.max(...on.map((h) => h.defect)).toFixed(2)}, text ${Math.max(...on.map((h) => h.text)).toFixed(2)}): ${f.text}`);
+      else missed.push(`#${pr.number} ${f.file}:${f.line} (defect ${Math.max(...on.map((h) => h.defect)).toFixed(2)}, text ${Math.max(...on.map((h) => h.text)).toFixed(2)}${on.some((h) => h.testsWeak !== undefined) ? `, tests weak ${Math.max(...on.map((h) => h.testsWeak ?? 0)).toFixed(2)}` : ""}): ${f.text}`);
     }
   }
   found += prFound;
