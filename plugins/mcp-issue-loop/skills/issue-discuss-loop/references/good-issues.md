@@ -41,6 +41,12 @@ one you're doing.
 scope**. If a requirement can't be checked by a test or by looking at the thing, it isn't a
 requirement yet. Settle edge cases and failure behaviour here, not after the code is written.
 
+**For skill text** (anything an agent follows as instructions), add the **situations**: one line
+each, *when this happens, the agent does that*, edge and failure cases included. Prose has no test
+to settle an argument, so the situations are what the build and the review agree on, and later
+what a behavioural eval checks. Without them, each review round finds a new reading and each fix
+adds text for the next round to question.
+
 **3. The plan.** Only now, and following good practice:
 
 - Follow the existing pattern; **one concern per change** (no refactor riding along with a fix, no

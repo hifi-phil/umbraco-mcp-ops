@@ -360,6 +360,12 @@ Two parts, both kept:
    - Changes to the review's own rules (`review-loop`, `mcp-review`) are
      written by hand and checked on the eval suite, not built by the loop:
      the reviewer reads its own rules adversarially.
+   - **Done 16-12-2026, by hand:** the plan template has a *Situations*
+     section for skill text ("When {situation}: {what the agent does}"),
+     `good-issues.md` says why, and `review-loop`'s scope check treats a
+     reading the listed situations don't cover as out of scope (a bug,
+     regression or security hole stays in scope). #503's rule followed the
+     same route (#506) after the loop's attempt hit the cap.
 2. **Test skills by behaviour** (the lasting fix).
    - Each core loop skill gets a behavioural suite like
      `plugins/mcp-issue-loop/evals/review/`: a case is a situation, a run is
