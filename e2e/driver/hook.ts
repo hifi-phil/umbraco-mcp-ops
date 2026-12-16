@@ -41,7 +41,7 @@ export async function runHook(
     },
     stdio: ["pipe", "ignore", "ignore"],
   });
-  let out = "";
+  let out: string;
   try {
     out = execFileSync("cat", [log], { encoding: "utf8" });
   } catch {

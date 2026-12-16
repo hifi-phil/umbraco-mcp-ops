@@ -111,6 +111,8 @@ export async function readSession(request: Request, env: AuthEnv): Promise<Sessi
  * left must resolve to this origin. */
 export function safeNext(raw: string | null): string {
   const fallback = "/status";
+  // Control characters, spaces and backslashes are refused on purpose: they can turn a path into another host.
+  // eslint-disable-next-line no-control-regex
   if (!raw || !raw.startsWith("/") || /[\u0000-\u0020\u007f\\]/.test(raw)) return fallback;
   try {
     const base = "https://same-origin.invalid";

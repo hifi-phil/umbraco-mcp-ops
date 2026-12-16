@@ -239,6 +239,14 @@ verdict on repeat runs.
   report-only.
 - ESLint (typescript-eslint, strict) and diff coverage over changed
   lines, after a cleanup pass on existing code.
+  **ESLint done 16-12-2026** (`eslint.config.mjs`, `npm run lint`, blocking
+  on errors in `fixed-checks.yml`): strict found 193 problems. 130 were
+  non-null assertions in tests (allowed there) and 32 in source (now
+  warnings: each is a judgement about production behaviour); `_` names and
+  `LABELS` imported for doc links are allowed; the rest were fixed (an
+  unused import, an `any`, a useless assignment) or marked intended (the
+  control-character filter on redirect paths). 0 errors, 32 warnings; tests
+  762/762. Diff coverage still to do.
 - Repo-specific scripts:
   - **Leftover text:** names, labels and step names the diff removes,
     grepped across the repo (automates pre-PR check 1). **Report-only
