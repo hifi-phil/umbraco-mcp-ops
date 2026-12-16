@@ -9,7 +9,7 @@ kept as a note. Plan and phases: `docs/agent-orchestration/20-review-pipeline.md
 E=plugins/mcp-issue-loop/evals/review
 $E/run.sh --tag replay --runs 2 -j 3 --json r.json   # step 4 only: about $0.35 a run
 $E/run.sh --tag e2e --case 'pr432-r1' --runs 1       # one whole review: about $1.50
-node $E/noise.mjs r.json                             # how many kept findings are minor
+node $E/noise.mjs r.json --show                      # noise: minor items, and wrong or real findings on healthy cases
 node $E/classify.mjs                                 # check cases.json's labels with Jev
 ```
 
@@ -40,6 +40,11 @@ Haiku misgraded clear matches.
   `cases.json`; `noise.mjs` counts minor items among the findings a run kept. Both send
   item text and file paths (not code) to api.typesafe.ai, and read `TYPESAFE_API_KEY`
   from the repo's gitignored `.env`.
+- **Judge** (`noise.mjs`, healthy cases only): a finding Jev doesn't call minor goes to
+  `claude -p` (Sonnet, `Read`/`Glob`/`Grep` only) in a shallow clone of the case's repo at
+  its reviewed head, which says whether the claim is true of the code: `real` or `wrong`.
+  It works on any result file and will misjudge some; check a
+  sample of its calls by hand. It needs `claude` logged in and network access to the repo.
 
 ## What to run for a change
 
@@ -65,8 +70,10 @@ way Anthropic's `/eval-builder` builds a set for `/code-review`. They're e2e onl
 `<repo>-pr<N>`, and tagged `mined`, `bug` or `healthy`, and `tune` or `holdout`.
 
 - **bug**: a PR a later fix traces back to, or the commit where no PR wrote the lines (`<repo>-c<sha>`: history copied in, a direct push). Its grader is the defect the fix corrected. A fix is a PR titled fix or revert, or one that names a closed issue.
-- **healthy**: an older PR no fix traces back to. Its grader passes only when the review
-  keeps no findings, so anything it keeps is noise.
+- **healthy**: an older PR no fix traces back to. It has no grader of its own: "no later
+  fix" means nobody fixed it, not that nothing was wrong, so a finding on it is noise only
+  when it's wrong or minor. `noise.mjs` gives each Important finding a verdict (`real`,
+  `wrong` or `minor`) with a one-line reason, and reports "noise findings per healthy case".
 - **holdout**: a fixed third of each kind. Tune on `tune`; run `holdout` only to report a
   total, so a rule is checked on cases it wasn't written for.
 
