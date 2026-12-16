@@ -16,7 +16,7 @@ on real GitHub, through the deployed orchestrator Worker. Design:
 
 ```sh
 npm install
-npm test          # the stub's unit tests (no network)
+npm test          # the stub's and the driver's unit tests (no network)
 npm run typecheck
 npm run build     # bundles stub/ to stub/dist/index.js for tofu
 npm run e2e       # every scenario against the sandbox (stub mode), ~8 min

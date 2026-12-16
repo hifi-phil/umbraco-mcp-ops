@@ -1,6 +1,6 @@
 name: worker tests
 
-# graph/'s and worker/'s tests and typechecks, on every PR that touches
+# graph/'s, worker/'s and e2e/'s unit tests and typechecks, on every PR that touches
 # them. Deterministic and free (no LLM calls; that's worker-agent-evals.yml,
 # on a release instead). See worker/README.md and CLAUDE.md.
 #
@@ -14,6 +14,7 @@ on:
     paths:
       - 'worker/**'
       - 'graph/**'
+      - 'e2e/**'
       # graph/transitions.test.ts checks the labels section of this doc against the rules.
       - 'docs/agent-orchestration/04-architecture.md'
       - 'package.json'
@@ -24,6 +25,7 @@ on:
     paths:
       - 'worker/**'
       - 'graph/**'
+      - 'e2e/**'
       # graph/transitions.test.ts checks the labels section of this doc against the rules.
       - 'docs/agent-orchestration/04-architecture.md'
       - 'package.json'
@@ -57,4 +59,12 @@ jobs:
 
       - name: Typecheck worker/
         working-directory: worker
+        run: npm run typecheck
+
+      - name: Test e2e/ (unit tests only, no network)
+        working-directory: e2e
+        run: npm test
+
+      - name: Typecheck e2e/
+        working-directory: e2e
         run: npm run typecheck

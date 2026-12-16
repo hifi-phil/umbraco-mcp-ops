@@ -301,9 +301,24 @@ export type DeliveryDetail = {
   event: string;
   action: string | null;
   statusCode: number;
+  /** GitHub's own status text for the delivery ("OK", "Timed out", ...). */
+  status: string;
+  /** Seconds GitHub spent on the delivery. */
+  duration: number;
   numbers: number[];
   response: string;
 };
+
+/**
+ * GitHub gives a webhook 10 s. A delivery it gave up on has no HTTP answer
+ * (status code 0) and shows either GitHub's timeout status text or an empty
+ * body after 9 s or more: that's GitHub's clock running out. A Worker-side
+ * 504 or 408 has a status code and is a Worker error, not a GitHub timeout.
+ */
+export function timedOutAtGitHub(d: Pick<DeliveryDetail, "statusCode" | "status" | "duration" | "response">): boolean {
+  if (d.statusCode !== 0) return false;
+  return /time(d)?[ -]?out/i.test(d.status) || (d.response === "" && d.duration >= 9);
+}
 
 /** The parts of a webhook delivery's payload the audit reads. */
 type DeliveryPayload = {
@@ -320,6 +335,8 @@ export async function deliveryDetail(hook: Hook, id: string): Promise<DeliveryDe
     event: string;
     action: string | null;
     status_code: number;
+    status?: string;
+    duration?: number;
     request: { payload: DeliveryPayload | null };
     response: { payload: string | null };
   };
@@ -336,6 +353,8 @@ export async function deliveryDetail(hook: Hook, id: string): Promise<DeliveryDe
     event: d.event,
     action: d.action,
     statusCode: d.status_code,
+    status: d.status ?? "",
+    duration: d.duration ?? 0,
     numbers,
     response: d.response.payload ?? "",
   };
