@@ -324,7 +324,7 @@ The live job's first run (#516) escalated 13 of 25 hunks.
   backtest's bugs were nearly all code, so it couldn't show this.
 
 So, as planned, Phases 2–3 stay and Jev doesn't decide what gets a full review. Whether Phase 5
-uses it for code hunks only (text always reviewed in full) is a decision below; on these PRs that
+uses it for code hunks only (text always reviewed in full) was decided yes (16-12-2026); on these PRs it
 would skip the full review for 163 of 786 hunks (21%) and have missed 2 of 75 findings.
 
 The live run also found that the PR jobs diffed against `pull_request.base.sha`, which is the base
@@ -443,5 +443,5 @@ fewer on average, measured with `scripts/review-metrics/`.
 |---|---|---|
 | Approval to send diffs (code) to TypeSafe | Phase 4 | **Decided 16-12-2026: yes, public repos only** |
 | Where Jev runs | Phase 4 | **Decided 16-12-2026: a GitHub Action** (report-only in shadow; revisit at Phase 5 if the Worker should act on it) |
-| Jev triage for code hunks only (text always reviewed in full) | Phase 5 | No: Jev stays in shadow, Claude reviews every hunk |
+| Jev triage for code hunks only (text always reviewed in full) | Phase 5 | **Decided 16-12-2026: yes**, and Jev, not the file extension, says whether a hunk is code or text |
 | Claude Ship plan eligibility | Phase 6 | Keep our own gate |
