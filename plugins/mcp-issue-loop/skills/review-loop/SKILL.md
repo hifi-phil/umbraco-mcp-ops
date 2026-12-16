@@ -45,7 +45,7 @@ them, consolidate and verify), **not** its step 5, and **without step 1's
 eligibility gate**: no change is skipped as "no review needed". Spawn the reviewers on
 **`opus`**, a stronger tier than the build used. It labels every item Important,
 Pre-existing or Nit. Keep each Important finding's file, line and one-line fix: those are
-the findings the checks below sort. Its Nits are notes (*Notes*, below). Its Pre-existing
+the findings the checks below sort. Its Nits are notes (*Notes*, below), except an item the issue asks for (*Severity check*). Its Pre-existing
 items go under a *Pre-existing* heading, one line each with `file:line`: no inline comment,
 not counted in `findings`, never a reason for rework. Its Settled items (points the repo's
 `REVIEW-DECISIONS.md` already settles) go under a *Settled* heading, one line each naming the
@@ -90,7 +90,9 @@ changes what runs (a logic bug, error handling, security, a missing or hollow te
 behaviour), and any text an agent or loop follows as instructions (a `SKILL.md`, its
 references, agent definitions, `CLAUDE.md`, docs a skill tells the agent to read or follow, MCP tool names and descriptions, prompts, or any other text shipped for an LLM to read), wherever it lives,
 because agents follow instruction text literally, so stale or ambiguous instructions get
-carried out. A review whose only concerns are notes is a `review_passed`.
+carried out. **Asked for by the issue.** Before an item becomes a note (by the cases above or as a Nit), check it against the issue's agreed outcome and requirements. If they explicitly ask for it (say, that stale comments about X be updated, and this is one), it is a finding, not a note: the PR doesn't meet the issue until it's fixed. This applies only to what the issue names or plainly covers; an item it says nothing about stays a note.
+
+A review whose only concerns are notes is a `review_passed`.
 
 Then judge the change as a whole against the issue it closes: does it do what the issue
 asked, and is the approach sound? Something that can't be fixed by changing lines, because
