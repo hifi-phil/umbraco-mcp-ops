@@ -85,7 +85,7 @@ entry (tofu), next to `mode` and `minutes`.
    re-add the label.
 2. **A webhook GitHub dropped.** GitHub doesn't redeliver automatically
    (e2e #689: it drops any webhook not answered within 10 seconds; the Worker
-   answers within 8). The sweep catches a dropped trigger label, but not other
+   answers within 5). The sweep catches a dropped trigger label, but not other
    events. A dropped **outcome comment** shows as a watchdog expiry on a run
    that actually finished; `post-outcome.sh` now covers
    that: it sends the outcome to the Worker directly, stopping the watchdog.
