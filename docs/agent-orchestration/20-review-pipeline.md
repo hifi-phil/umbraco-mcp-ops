@@ -241,7 +241,14 @@ verdict on repeat runs.
   lines, after a cleanup pass on existing code.
 - Repo-specific scripts:
   - **Leftover text:** names, labels and step names the diff removes,
-    grepped across the repo (automates pre-PR check 1).
+    grepped across the repo (automates pre-PR check 1). **Report-only
+    16-12-2026** (`scripts/leftover-check/`): a removed name is a backticked
+    token or step heading the change took out of every file it touched and
+    that isn't an existing path. Backtest on 8 October PRs: 6 report
+    nothing, #371 reports 8 places: the Worker still sends the
+    `orchestrated=true` marker no skill reads any more (harmless: the fire
+    text explains itself), and `/goal clear`, which another skill still uses
+    on purpose. Block once the false positives are known.
   - **Labels and outcomes:** every one named in skills and docs exists in
     `graph/constants/labels.ts` and the Worker's outcome list. **Done
     16-12-2026** (`scripts/labels-check/`, blocking in `fixed-checks.yml`):

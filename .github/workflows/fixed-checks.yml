@@ -184,3 +184,23 @@ jobs:
       # Blocking: a label or outcome a skill names must exist in graph/ (repo-specific, Phase 3).
       - name: labels check
         run: node scripts/labels-check/check.mjs
+
+  leftover:
+    name: leftover text
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Report-only: names this PR removes that other files still use (pre-PR check 1).
+      - name: leftover check
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          node scripts/leftover-check/check.mjs "$BASE" HEAD | tee out.txt
+          head -1 out.txt >> "$GITHUB_STEP_SUMMARY"
