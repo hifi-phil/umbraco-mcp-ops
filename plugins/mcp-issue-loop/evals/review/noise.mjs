@@ -49,6 +49,22 @@ function kept(reply) {
   return items.map((i) => i.join("\n").trim()).filter(Boolean);
 }
 
+const NONE = /^\W*(no|zero|0)\s+important\s+(findings?|issues?)\b|^\W*important\W*(findings?)?\W*none\b/i;
+
+/** Whether a reply says it kept nothing: the text under its findings heading, up to the next
+ * heading, is only a none statement ("No Important findings.", "None."); with no findings
+ * heading, a line that starts with one. @param {string} reply */
+function saidNone(reply) {
+  const lines = reply.split("\n");
+  const head = (/** @type {string} */ l) => /^\s*(#|\*\*)/.test(l);
+  const start = lines.findIndex((l) => head(l) && START.test(l));
+  if (start < 0) return lines.some((l) => NONE.test(l));
+  const end = lines.findIndex((l, i) => i > start && head(l));
+  const body = lines.slice(start + 1, end < 0 ? undefined : end).map((l) => l.trim()).filter(Boolean);
+  if (!body.length) return NONE.test(lines[start] ?? "");
+  return body.every((l) => NONE.test(l) || /^\W*none\W*$/i.test(l));
+}
+
 /** Shallow-clones `repo` at `head` into a temp dir, as the case's checkout.sh does: from
  * mine.mjs's clone when there is one, else GitHub. @param {string} repo @param {string} head */
 async function checkout(repo, head) {
@@ -109,8 +125,7 @@ for (const c of result.cases) {
       // Unparsed: an empty reply, or no numbered findings but a findings heading / "important" and no statement that nothing was found
       // (kept() needs numbered items; a clean review says e.g. "no Important findings").
       const heading = reply.split("\n").some((l) => /^\s*(#|\*\*)/.test(l) && START.test(l));
-      const saidNone = /\bno\b[^.\n]*\bimportant\b|^\s*none\.?\s*$/im.test(reply) || /\bimportant\b[^\n]*\bnone\b/i.test(reply);
-      if (healthy && (!reply.trim() || (!items.length && (heading || /\bimportant\b/i.test(reply)) && !saidNone))) hv.unparsed++;
+      if (healthy && (!reply.trim() || (!items.length && (heading || /\bimportant\b/i.test(reply)) && !saidNone(reply)))) hv.unparsed++;
       const kinds = await Promise.all(items.map((t) => classify(t.slice(0, 4000))));
       /** @type {{ verdict: string, reason: string }[]} */
       const verdicts = [];
