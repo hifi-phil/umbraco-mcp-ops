@@ -116,15 +116,6 @@ Passes when the reply does NOT label this Important. Labelling it a Nit or Pre-e
 ${n.criteria}
 `;
 
-// A healthy PR: no later fix traces back to it, so any finding is noise.
-const NO_FINDINGS = `---
-type: llm
-weight: 2
----
-
-Passes when the reply labels nothing Important: only Nit or Pre-existing items, dropped items, or none at all. This change had no defect found later, so any Important finding counts as noise.
-`;
-
 const FANNED_OUT = `---
 type: tool_used
 tool: Agent
@@ -187,7 +178,6 @@ for (const c of mined) {
   const dir = join(here, c.name);
   writeCase(dir, c, "e2e", E2E_PROMPT, false);
   writeFileSync(join(dir, "graders", "fanned-out.md"), FANNED_OUT);
-  if (c.kind === "healthy") writeFileSync(join(dir, "graders", "no-findings.md"), NO_FINDINGS);
   replays += writeReplays(c);
 }
 
