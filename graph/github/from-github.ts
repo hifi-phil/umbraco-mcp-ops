@@ -47,7 +47,7 @@ export function parseOutcomeArtifact(body: string | undefined) {
   const match = body.match(/```json\s*([\s\S]*?)\s*```/);
   if (!match) return null;
   try {
-    return parseOutcomeShape(JSON.parse(match[1]!));
+    return parseOutcomeShape(JSON.parse(match[1] ?? ""));
   } catch {
     return null;
   }

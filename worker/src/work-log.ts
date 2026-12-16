@@ -59,7 +59,7 @@ export async function verifyLogToken(secret: string, token: string, now = Date.n
   }
   if (given.length !== expected.length) return null;
   let diff = 0;
-  for (let i = 0; i < given.length; i++) diff |= given[i]! ^ expected[i]!;
+  for (let i = 0; i < given.length; i++) diff |= (given[i] ?? 0) ^ (expected[i] ?? 0);
   if (diff !== 0) return null;
   try {
     const claims = JSON.parse(new TextDecoder().decode(fromB64url(payload))) as LogClaims;

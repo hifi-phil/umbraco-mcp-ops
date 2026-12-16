@@ -30,7 +30,8 @@ const RATE_LIMIT_SLACK_MS = 60_000;
 export function retryAfterMs(text: string): number | null {
   const m = /try again in\s+((?:\d+h)?(?:\d+m)?(?:\d+s)?)/i.exec(text);
   if (!m || !m[1]) return null;
-  const part = (unit: string) => Number(new RegExp(`(\\d+)${unit}`).exec(m[1]!)?.[1] ?? 0);
+  const spec = m[1];
+  const part = (unit: string) => Number(new RegExp(`(\\d+)${unit}`).exec(spec)?.[1] ?? 0);
   const ms = (part("h") * 3600 + part("m") * 60 + part("s")) * 1000;
   return ms > 0 ? ms : null;
 }

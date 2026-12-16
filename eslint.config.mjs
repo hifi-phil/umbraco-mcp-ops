@@ -1,6 +1,6 @@
 // ESLint for the TypeScript (graph/, worker/, e2e/): typescript-eslint's strict rules.
 // Phase 3 of docs/agent-orchestration/20-review-pipeline.md. Errors fail CI; warnings are
-// reported only.
+// reported only. Non-null assertions (`x!`) are errors in source and allowed in tests.
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
@@ -21,8 +21,6 @@ export default tseslint.config(
           ignoreRestSiblings: true,
         },
       ],
-      // 32 in source, each a judgement about production behaviour: reported, not blocking.
-      "@typescript-eslint/no-non-null-assertion": "warn",
     },
   },
   {

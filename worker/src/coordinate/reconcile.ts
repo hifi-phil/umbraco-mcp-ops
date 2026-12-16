@@ -123,7 +123,7 @@ export async function coordinateReconcile(
   if (!budget) enforced = false;
   const held = !enforced
     ? undefined
-    : !deps.enforced(event!)
+    : !event || !deps.enforced(event)
       ? ("mode_shadow" as const)
       : !deps.enforced(EVENTS.WATCHDOG_EXPIRED)
         ? ("watchdog_shadow" as const)
