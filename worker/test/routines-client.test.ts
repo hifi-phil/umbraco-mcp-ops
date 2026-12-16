@@ -46,10 +46,10 @@ describe("dispatchText", () => {
     expect(text).toContain("Run the loop-dispatch skill");
   });
 
-  it("tells the loop it is orchestrated (Phase 5): the Worker owns outcome labels", () => {
+  it("says nothing of orchestrated mode: no loop reads it any more", () => {
     const text = dispatchText("issue-build-loop", "hifi-phil", "umbraco-mcp-ops", 7);
-    expect(text).toContain("orchestrated=true");
-    expect(text).toContain("does not swap labels itself");
+    expect(text).not.toMatch(/orchestrated/i);
+    expect(text).toMatch(/quiet no-op if not\.$/);
   });
 
   it("carries the run's log_token when there is one, and says nothing of it otherwise", () => {

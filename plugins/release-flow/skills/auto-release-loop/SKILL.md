@@ -141,7 +141,7 @@ hands the agent already-materialized content as plain text. Do this sequence
      `-H "Accept: application/vnd.github.raw"` for the raw text instead of base64.
 
    Also carry over **the repo's `CLAUDE.md` version-file list itself** — the literal list of
-   paths Step 1 already had to read in order to do the bump — as its own field, separate from
+   paths Step 1 already had to read to do the bump — as its own field, separate from
    the file contents. Without it the reviewer only sees the files the loop *chose* to fetch,
    so it cannot tell that an expected version file was **missed entirely** (checklist row 1,
    and row 4's "files outside the expected set" in the missed-file direction). Pass the list

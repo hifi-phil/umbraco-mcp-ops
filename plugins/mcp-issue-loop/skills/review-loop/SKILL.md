@@ -74,8 +74,11 @@ closes (its agreed requirements and its *Out of scope*). A finding that asks for
 issue didn't ask for is **out of scope**: list it under an *Out of scope* heading in the review
 body (or in the pass comment when nothing else is posted), with no inline comment, and leave
 it out of `findings`. A finding that the PR's own change is wrong or unsafe (a bug in its new
-lines, a regression, a security hole) is always in scope, however it would be fixed. A review
-whose only concerns are out of scope is a `review_passed`.
+lines, a regression, a security hole) is always in scope, however it would be fixed. For text
+an agent follows, when the issue lists *Situations*, a finding must show the change does the
+wrong thing in one of them, or breaks something the skill already did; a reading the listed
+situations don't cover is out of scope. A review whose only concerns are out of scope is a
+`review_passed`.
 
 **Severity check.** Then sort what's left. A finding is a **note**, not a finding, when all it
 concerns is:

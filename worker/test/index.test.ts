@@ -118,8 +118,8 @@ describe("index.ts fetch() — answering GitHub within its 10 s", () => {
     await waitUntil.mock.calls[0]![0];
   });
 
-  it("the deadline is under GitHub's 10 s", () => {
-    expect(ANSWER_WITHIN_MS).toBeLessThan(10_000);
+  it("the deadline leaves GitHub's 10 s a real margin (its connection time counts)", () => {
+    expect(ANSWER_WITHIN_MS).toBeLessThanOrEqual(5_000);
   });
 
   it("work that fails in time still fails the delivery (GitHub's log shows it; it can be redelivered)", async () => {
