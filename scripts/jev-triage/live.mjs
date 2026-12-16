@@ -1,13 +1,18 @@
 #!/usr/bin/env node
 // The shadow rule on real PRs outside the eval suite (Phase 4): for merged loop PRs in this repo,
 // asks DEFECT about every hunk of the PR at each head review-loop reviewed, and scores it against
-// that round's findings (its inline comments): a finding is caught when an escalated hunk at the
-// reviewed head covers its line. Jev's answers are cached per head under .eval-cache/jev-live/.
-// Usage: node scripts/jev-triage/live.mjs [--last 20] [PR numbers...]
+// that round's findings (its inline comments): a finding is caught when a hunk the rule sends to
+// the full review covers its line. Scores three rules: defect only (Phase 4), and the Phase 5
+// routing with text told apart by file extension or by Jev. Answers are cached per head under
+// .eval-cache/jev-live/.
+// With --in-file, also asks IN_FILE about each text hunk with the whole file, and scores text
+// hunks going to the full review only when it or defect_likely flags them.
+// Usage: node scripts/jev-triage/live.mjs [--last 20] [--in-file] [PR numbers...]
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { ask, parseHunks, pool } from "./triage.mjs";
-import { DEFECT, ESCALATE_AT } from "./defect-questions.mjs";
+import { createHash } from "node:crypto";
+import { DEFECT, ESCALATE_AT, IN_FILE, TEXT, TEXT_AT, route } from "./defect-questions.mjs";
 
 const REPO = "hifi-phil/umbraco-mcp-ops";
 const CACHE = ".eval-cache/jev-live";
@@ -57,10 +62,15 @@ function rounds(n) {
   }));
 }
 
-/** Jev's DEFECT answers for each hunk of the PR at `head`, from cache or asked now. @param {number} n @param {string} head @param {string} title */
+/** @typedef {{ hunk: string, file: string, start: number, count: number, defect: number, text: number, inFile?: number }} Answer */
+
+/** Jev's DEFECT answers for each hunk of the PR at `head`, from cache or asked now. @param {number} n @param {string} head @param {string} title @returns {Promise<{ tokens: number, hunks: Answer[] }>} */
 async function answers(n, head, title) {
   const out = `${CACHE}/${head}.json`;
-  if (existsSync(out)) return JSON.parse(readFileSync(out, "utf8"));
+  if (existsSync(out)) {
+    const saved = JSON.parse(readFileSync(out, "utf8"));
+    if (saved.hunks.every((/** @type {Partial<Answer>} */ h) => h.text !== undefined)) return saved;
+  }
   try {
     execFileSync("git", ["cat-file", "-e", `${head}^{commit}`], { stdio: "ignore" });
   } catch {
@@ -72,65 +82,105 @@ async function answers(n, head, title) {
   const hunks = await pool(parseHunks(diff), 6, async (h) => {
     const r = await ask({ pr: { title, body: "" }, hunk: { file: h.file, diff: h.diff } }, DEFECT);
     tokens += r.tokens;
-    return { hunk: h.id, file: h.file, start: h.start, count: h.count, defect: Number(r.answers.defect_likely?.noul ?? 0) };
+    const p = (/** @type {string} */ k) => Number(r.answers[k]?.noul ?? 0);
+    return { hunk: h.id, file: h.file, start: h.start, count: h.count, defect: p("defect_likely"), text: p("changes_text") };
   });
   const saved = { pr: n, head, base, tokens, hunks };
   writeFileSync(out, JSON.stringify(saved));
   return saved;
 }
 
-const TEXT = /\.(md|txt)$/;
-/** Per kind of file (code, or text: skills and docs): findings located and caught, hunks and escalated ones. */
-const by = { code: { found: 0, caught: 0, hunks: 0, escalated: 0 }, text: { found: 0, caught: 0, hunks: 0, escalated: 0 } };
-/** @param {string} file */
-const kind = (file) => (TEXT.test(file) ? by.text : by.code);
+const inFile = argv.includes("--in-file");
+const IN_FILE_AT = [0.3, 0.5];
+/** IN_FILE's answer for each text hunk at `head`, by hunk id, cached by file and hunk content. @param {{ base: string, head: string, hunks: Answer[] }} a @param {string} title @returns {Promise<Record<string, number>>} */
+async function inFileAnswers(a, title) {
+  mkdirSync(`${CACHE}-in-file`, { recursive: true });
+  const diff = git(["diff", "--no-renames", a.base, a.head, "--", ".", ":(exclude)package-lock.json"]);
+  const byId = new Map(parseHunks(diff).map((h) => [h.id, h]));
+  /** @type {Record<string, number>} */
+  const out = {};
+  await pool(a.hunks.filter((h) => route(h) === "text"), 6, async (h) => {
+    const hk = byId.get(h.hunk);
+    if (!hk) return;
+    let text = "";
+    try {
+      text = git(["show", `${a.head}:${h.file}`]);
+    } catch {
+      return;
+    }
+    text = text.length > 30_000 ? `${text.slice(0, 30_000)}\n[... truncated]` : text;
+    const key = createHash("sha256").update(`${h.file}\0${text}\0${hk.diff}`).digest("hex").slice(0, 24);
+    const cached = `${CACHE}-in-file/${key}.json`;
+    if (existsSync(cached)) {
+      out[h.hunk] = JSON.parse(readFileSync(cached, "utf8")).p;
+      return;
+    }
+    const r = await ask({ pr: { title }, file: { path: h.file, text }, hunk: { diff: hk.diff } }, IN_FILE);
+    out[h.hunk] = Number(r.answers.stale_elsewhere?.noul ?? 0);
+    writeFileSync(cached, JSON.stringify({ p: out[h.hunk], tokens: r.tokens }));
+  });
+  return out;
+}
+
+/** Which hunks each rule sends to the full review. @type {Record<string, (h: Answer) => boolean>} */
+const RULES = {
+  "defect only": (h) => h.defect >= ESCALATE_AT,
+  "text by extension, code by defect (route)": (h) => route(h) !== "light",
+  "text by Jev, code by defect": (h) => h.text >= TEXT_AT || h.defect >= ESCALATE_AT,
+};
+for (const t of inFile ? IN_FILE_AT : []) RULES[`text by extension only when in-file >= ${t} or defect, code by defect`] = (h) => (route(h) === "text" ? (h.inFile ?? 1) >= t || h.defect >= ESCALATE_AT : route(h) !== "light");
+const score = Object.fromEntries(Object.keys(RULES).map((k) => [k, { caught: 0, full: 0 }]));
 
 mkdirSync(CACHE, { recursive: true });
-let found = 0, caught = 0, unlocated = 0, hunksAll = 0, escalatedAll = 0, tokens = 0;
+let found = 0, unlocated = 0, hunksAll = 0, tokens = 0, disagree = 0;
 /** @type {string[]} */
 const rows = [];
 /** @type {string[]} */
 const missed = [];
+/** @type {string[]} */
+const relabelled = [];
 for (const pr of prs) {
   const rs = rounds(pr.number);
   if (!rs.length) continue;
-  let prFound = 0, prCaught = 0, prHunks = 0, prEscalated = 0;
+  let prFound = 0, prCaught = 0, prHunks = 0, prFull = 0;
   for (const r of rs) {
     const a = await answers(pr.number, r.head, pr.title);
     tokens += a.tokens;
-    const escalated = a.hunks.filter((/** @type {{ defect: number }} */ h) => h.defect >= ESCALATE_AT);
+    if (inFile) {
+      const f = await inFileAnswers(/** @type {any} */ (a), pr.title);
+      for (const h of a.hunks) if (f[h.hunk] !== undefined) h.inFile = f[h.hunk];
+    }
     prHunks += a.hunks.length;
-    prEscalated += escalated.length;
     for (const h of a.hunks) {
-      kind(h.file).hunks++;
-      if (h.defect >= ESCALATE_AT) kind(h.file).escalated++;
+      for (const [k, rule] of Object.entries(RULES)) if (rule(h)) score[k].full++;
+      if (route(h) !== "light") prFull++;
+      if (TEXT.test(h.file) !== h.text >= TEXT_AT) {
+        disagree++;
+        if (relabelled.length < 12) relabelled.push(`${h.hunk}: Jev says ${h.text >= TEXT_AT ? "text" : "code"} (${h.text.toFixed(2)})`);
+      }
     }
     for (const f of r.findings) {
-      /** @param {{ file: string, start: number, count: number }} h */
+      /** @param {Answer} h */
       const covers = (h) => h.file === f.file && f.line >= h.start && f.line < h.start + Math.max(h.count, 1);
-      if (!a.hunks.some(covers)) {
+      const on = a.hunks.filter(covers);
+      if (!on.length) {
         unlocated++;
         continue;
       }
       prFound++;
-      kind(f.file).found++;
-      if (escalated.some(covers)) {
-        prCaught++;
-        kind(f.file).caught++;
-      }
-      else missed.push(`#${pr.number} ${f.file}:${f.line} (defect ${Math.max(...a.hunks.filter(covers).map((/** @type {{ defect: number }} */ h) => h.defect)).toFixed(2)}): ${f.text}`);
+      for (const [k, rule] of Object.entries(RULES)) if (on.some(rule)) score[k].caught++;
+      if (on.some((h) => route(h) !== "light")) prCaught++;
+      else missed.push(`#${pr.number} ${f.file}:${f.line} (defect ${Math.max(...on.map((h) => h.defect)).toFixed(2)}, text ${Math.max(...on.map((h) => h.text)).toFixed(2)}): ${f.text}`);
     }
   }
   found += prFound;
-  caught += prCaught;
   hunksAll += prHunks;
-  escalatedAll += prEscalated;
-  rows.push(`#${pr.number} ${rs.length} round(s): ${prCaught}/${prFound} findings caught, ${prEscalated}/${prHunks} hunks escalated  ${pr.title.slice(0, 60)}`);
+  rows.push(`#${pr.number} ${rs.length} round(s): ${prCaught}/${prFound} findings caught, ${prFull}/${prHunks} hunks full review  ${pr.title.slice(0, 60)}`);
 }
 
 const pct = (/** @type {number} */ a, /** @type {number} */ b) => (b ? `${Math.round((100 * a) / b)}%` : "-");
 console.log(rows.join("\n"));
-console.log(`\n${rows.length} PRs. recall: ${caught} of ${found} findings in an escalated hunk (${pct(caught, found)}); ${unlocated} findings not on a hunk of the diff`);
-console.log(`escalated: ${escalatedAll} of ${hunksAll} hunks (${pct(escalatedAll, hunksAll)}), rule defect_likely >= ${ESCALATE_AT}; ${tokens} input tokens`);
-for (const [k, v] of Object.entries(by)) console.log(`${k}: ${v.caught} of ${v.found} findings caught (${pct(v.caught, v.found)}), ${v.escalated} of ${v.hunks} hunks escalated (${pct(v.escalated, v.hunks)})`);
-if (missed.length) console.log(`missed:\n  ${missed.join("\n  ")}`);
+console.log(`\n${rows.length} PRs, ${found} findings on a hunk (${unlocated} not), ${hunksAll} hunks; ${tokens} input tokens`);
+for (const [k, v] of Object.entries(score)) console.log(`${k}: ${v.caught} of ${found} findings caught (${pct(v.caught, found)}), ${hunksAll - v.full} of ${hunksAll} hunks skip the full review (${pct(hunksAll - v.full, hunksAll)})`);
+console.log(`Jev and the extension disagree on ${disagree} of ${hunksAll} hunks${relabelled.length ? `, e.g.\n  ${relabelled.join("\n  ")}` : ""}`);
+if (missed.length) console.log(`missed by route:\n  ${missed.join("\n  ")}`);

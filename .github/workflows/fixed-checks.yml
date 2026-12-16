@@ -284,7 +284,7 @@ jobs:
           # base.sha is the base when the PR was opened; HEAD is its merge with today's base.
           if [ -n "$BASE" ]; then BASE=$(git rev-parse HEAD^1); fi
           node scripts/jev-triage/shadow.mjs "$BASE" HEAD --title "$TITLE" --body "$BODY" --json jev-triage.json | tee out.txt || echo "jev triage: failed, ignored (shadow)"
-          grep -E '^jev (triage|prose):' out.txt >> "$GITHUB_STEP_SUMMARY" || true
+          grep -E '^jev (triage|route|prose):' out.txt >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
