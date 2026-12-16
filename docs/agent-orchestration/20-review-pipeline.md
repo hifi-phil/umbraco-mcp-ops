@@ -160,6 +160,14 @@ graders; healthy cases wait on the grader rework).
 - `review-loop`: from round 2, it only checks that earlier findings were
   fixed; no new findings below the bar. Add the decisions file and have
   `review-loop` read it.
+  **Done 16-12-2026:** from round 2, `mcp-review` gets only the diff since
+  the last reviewed head, and an Important finding counts only on lines that
+  diff changed; one about lines an earlier round already reviewed is a note,
+  unless it's a security weakness. `REVIEW-DECISIONS.md` (repo root) records
+  points people settled as intended or won't fix; `mcp-review` drops a
+  finding an entry settles and lists it under *Settled*, and an earlier
+  finding an entry now covers counts as answered. No eval covers
+  `review-loop`'s rounds; the Phase 1 metrics script measures it live.
 - `mcp-review`'s step 4 verifies instead of filtering on confidence. It
   fans out one run per lens (`pr-review-toolkit` agents plus
   `security-reviewer`), and step 4 used to drop findings it judged weak.

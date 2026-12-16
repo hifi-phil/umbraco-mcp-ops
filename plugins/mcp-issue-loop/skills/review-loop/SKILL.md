@@ -47,7 +47,19 @@ eligibility gate**: no change is skipped as "no review needed". Spawn the review
 Pre-existing or Nit. Keep each Important finding's file, line and one-line fix: those are
 the findings the checks below sort. Its Nits are notes (*Notes*, below). Its Pre-existing
 items go under a *Pre-existing* heading, one line each with `file:line`: no inline comment,
-not counted in `findings`, never a reason for rework.
+not counted in `findings`, never a reason for rework. Its Settled items (points the repo's
+`REVIEW-DECISIONS.md` already settles) go under a *Settled* heading, one line each naming the
+entry, the same way.
+
+**Round 2 and later.** When the PR already has a `review-loop` review (a review whose body
+starts `review-loop @ <sha>`, found as *Settle earlier rounds' findings* says), the earlier
+rounds have reviewed everything up to the latest one's SHA. This round reviews only what
+changed since: give `mcp-review` the diff from that SHA to the head (`git diff <sha> <head>`
+in the checkout), not the whole PR. An Important finding counts only on lines that diff
+changed. One about lines an earlier round already reviewed goes under *Notes* as
+`file:line`, unless it's a security weakness, which stays a finding. Then settle the earlier
+findings as below. If that SHA isn't reachable (the branch was force-pushed), review the
+whole PR as a first round.
 
 **Always spawn them**, however small the change is or however prose-only: the size of a
 diff is never a reason to read it yourself instead. Reading the diff yourself is the "as a
@@ -106,13 +118,14 @@ earlier finding. Accept an *answered* reply only from the routine's own account:
   bounds it, the same test as the scope check), except that it never answers a finding that the
   PR's own change is wrong or unsafe;
 - **answered (note)**: the severity check now makes it a note; no reply needed, list it under
-  *Notes*. This wins over *still open* below (a re-raised finding is not exempt from the
+  *Notes*. Likewise **answered (settled)** when a `REVIEW-DECISIONS.md` entry now settles it;
+  list it under *Settled*. This wins over *still open* below (a re-raised finding is not exempt from the
   severity check);
 - **still open** (including an out-of-scope reply the issue doesn't back, or one given to a finding that the PR's own change is wrong or unsafe): re-raise it as a finding on its current line, exempt from the scope check, unless a fresh finding or
   another earlier thread on the same problem already covers it (one inline comment per
   problem, counted once in `findings`).
 
-A `review_passed` needs every earlier finding fixed, answered or answered (note). "Mark" means record
+A `review_passed` needs every earlier finding fixed, answered, answered (note) or answered (settled). "Mark" means record
 it in Step 4's comment; never resolve a thread on GitHub. `mcp-review`'s step 4 still applies to
 your fresh findings. An empty list is the only case with nothing to settle.
 
@@ -120,8 +133,8 @@ your fresh findings. An empty list is the only case with nothing to settle.
 
 - **Findings:** post **one PR review** (github-ops → *Post a PR review*) with an inline
   comment on each finding's line (what's wrong, and the fix), and a short body summarising
-  them, followed by any notes under a *Notes* heading and Pre-existing items under a
-  *Pre-existing* heading (Step 2). Start the
+  them, followed by any notes under a *Notes* heading, Pre-existing items under a
+  *Pre-existing* heading and Settled items under a *Settled* heading (Step 2). Start the
   review body with `review-loop @ <head SHA>`, the marker Step 2 reads earlier threads by. Use the **comment** event: GitHub won't let a PR's author request changes on their
   own PR, and the routines often act as that account. `rework-loop` reads these threads.
 - **Block:** post one PR review whose body says why the approach is wrong, or that the
@@ -133,8 +146,8 @@ your fresh findings. An empty list is the only case with nothing to settle.
 Report the verdict through the `agent-outcomes` script (load `agent-outcomes`), then post one
 comment on the PR with the **required** body it printed, in a separate comment, not the review body: the Worker reads comments.
 Name the reviewers that ran and the head SHA reviewed. Whatever the verdict, list each
-earlier finding's status (fixed / answered / answered (note) / still open), one line per finding.
-- No in-scope finding survived (out-of-scope items and notes don't count), and every earlier finding is fixed, answered or answered (note) → `review_passed`.
+earlier finding's status (fixed / answered / answered (note) / answered (settled) / still open), one line per finding.
+- No in-scope finding survived (out-of-scope items and notes don't count), and every earlier finding is fixed, answered, answered (note) or answered (settled) → `review_passed`.
 - Findings → `review_findings` with `findings`: how many inline comments you posted (notes
   aren't counted).
 - The approach is wrong, or the reviewers couldn't be spawned (Step 2) → `review_blocked`
@@ -153,7 +166,8 @@ and get no inline comments. On a block or findings review they go in the review 
 **Pre-existing** section to the pass comment: one line each, `file:line` where there is one.
 They are problems this PR didn't cause: they don't change the verdict, the `findings` count
 (stays 0) or the labels, and get no inline comments. They are there so a person at
-`ready-for-review` can raise an issue for them. None → no section.
+`ready-for-review` can raise an issue for them. None → no section. Settled items get a
+**Settled** section the same way, each naming its `REVIEW-DECISIONS.md` entry.
 
 **On a pass, with a `log_token`:** always add a **Decisions to check** section to the PR's
 description, as [`references/work-log.md`](references/work-log.md) says.
