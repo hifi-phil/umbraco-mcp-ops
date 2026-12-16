@@ -8,6 +8,7 @@ review in full. Sends diff hunks to api.typesafe.ai, so it runs on public repos 
 node scripts/jev-triage/shadow.mjs <base> <head> --title "<PR title>"   # one change, report-only
 node scripts/jev-triage/backtest.mjs                                     # the backtest, Tier 0/1
 node scripts/jev-triage/backtest-defect.mjs                              # the backtest, defect questions
+node scripts/jev-triage/live.mjs [--last 20] [PR numbers...]             # the rule on merged loop PRs
 ```
 
 `TYPESAFE_API_KEY` comes from the environment or the repo's gitignored `.env`. In CI it's the
@@ -41,6 +42,23 @@ a wrong change could hurt, not whether it's wrong, so it can't separate bug hunk
 ones; the direct question can (median 0.60 on bug hunks, 0.29 overall). One request per hunk,
 about a fifth of the tiers' tokens. The two misses: ops #19 (defect 0.31, untrusted 0.86) and
 October #446's leftover wording, which the leftover-text check covers.
+
+## Live PRs (16-12-2026)
+
+`live.mjs` takes merged loop PRs outside the eval suite, asks the defect questions about every
+hunk at each head review-loop reviewed, and counts a finding (an inline review comment) as caught
+when an escalated hunk covers its line. Answers are cached under `.eval-cache/jev-live/`.
+
+On the 12 most recent such PRs (#367 to #512), 75 findings and 786 hunks:
+
+| Files | Recall | Hunks escalated |
+|---|---|---|
+| Code | 30 of 32 (94%) | 40% |
+| Skill and doc text (`.md`) | 29 of 43 (67%) | 49% |
+| All | 59 of 75 (79%) | 46% |
+
+Code holds the backtest; text doesn't. The text misses are mostly wording a change elsewhere made
+stale or contradictory, which a question about one hunk can't see.
 
 The prototype's tiers (`questions.mjs`, `policy.mjs`, `askAll` in `triage.mjs`) stay for the
 record and for `backtest.mjs`; the shadow job doesn't use them.
