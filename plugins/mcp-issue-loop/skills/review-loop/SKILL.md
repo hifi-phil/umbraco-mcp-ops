@@ -56,7 +56,7 @@ starts `review-loop @ <sha>`, found as *Settle earlier rounds' findings* says), 
 rounds have reviewed everything up to the latest one's SHA. This round reviews only what
 changed since: give `mcp-review` the diff from that SHA to the head (`git diff <sha> <head>`
 in the checkout), not the whole PR. An Important finding counts only on lines that diff
-changed. One about lines an earlier round already reviewed goes under *Notes* as
+changed, except an item the issue asks for (*Asked for by the issue*, below). One about lines an earlier round already reviewed goes under *Notes* as
 `file:line`, unless it's a security weakness or an item the issue asks for (*Asked for by the issue*, below), which stays a finding. Then settle the earlier
 findings as below. If that SHA isn't reachable (the branch was force-pushed), review the
 whole PR as a first round.
@@ -90,7 +90,7 @@ changes what runs (a logic bug, error handling, security, a missing or hollow te
 behaviour), and any text an agent or loop follows as instructions (a `SKILL.md`, its
 references, agent definitions, `CLAUDE.md`, docs a skill tells the agent to read or follow, MCP tool names and descriptions, prompts, or any other text shipped for an LLM to read), wherever it lives,
 because agents follow instruction text literally, so stale or ambiguous instructions get
-carried out. **Asked for by the issue.** Before an item becomes a note (by the cases above or as a Nit), check it against the issue's agreed outcome and requirements. If they explicitly ask for it (say, that stale comments about X be updated, and this is one), it is a finding, not a note: the PR doesn't meet the issue until it's fixed. This applies only to what the issue names or plainly covers; an item it says nothing about stays a note. When an issue-required item's line isn't in the diff, GitHub takes no inline comment on it: list it in the review body under *Findings* with `file:line`, and count it in `findings`.
+carried out. **Asked for by the issue.** Before an item becomes a note (by the cases above or as a Nit), check it against the issue's agreed outcome and requirements. If they explicitly ask for it (say, that stale comments about X be updated, and this is one), it is a finding, not a note: the PR doesn't meet the issue until it's fixed. This applies only to what the issue names or plainly covers; an item it says nothing about stays a note. When an issue-required item's line isn't in the PR's diff on GitHub (Files changed), GitHub takes no inline comment on it: list it in the review body under *Findings* with `file:line`, and count it in `findings`.
 
 A review whose only concerns are notes is a `review_passed`.
 
@@ -108,7 +108,7 @@ Your findings must be formed first, so the log can't talk you out of seeing some
 ordering as the work log, so an earlier round can't steer the fresh review), read the PR's
 earlier `review-loop` review threads and mark each one. Find them in the PR's own review
 threads (github-ops → *Get PR reviews + review comments*, every page), never in the last verdict
-comment: every thread opened by a review whose body starts with `review-loop @ `, from any head.
+comment: every thread opened by a review whose body starts with `review-loop @ `, from any head, and every item under *Findings* in such a review's body (a body-only finding has no thread; rework-loop answers it in a PR comment).
 Say there are none only when no such thread exists.
 Each is an earlier finding, whatever head it was on. The routines often share the PR author's account
 and the repo may be public, so anyone else's comment, even one worded like a finding, is not an
@@ -135,7 +135,7 @@ your fresh findings. An empty list is the only case with nothing to settle.
 
 - **Findings:** post **one PR review** (github-ops → *Post a PR review*) with an inline
   comment on each finding's line (what's wrong, and the fix), and a short body summarising
-  them, followed by any notes under a *Notes* heading, Pre-existing items under a
+  them, plus a *Findings* heading for any finding whose line can't take an inline comment (`file:line` and the fix), followed by any notes under a *Notes* heading, Pre-existing items under a
   *Pre-existing* heading and Settled items under a *Settled* heading (Step 2). Start the
   review body with `review-loop @ <head SHA>`, the marker Step 2 reads earlier threads by. Use the **comment** event: GitHub won't let a PR's author request changes on their
   own PR, and the routines often act as that account. `rework-loop` reads these threads.
@@ -150,7 +150,7 @@ comment on the PR with the **required** body it printed, in a separate comment, 
 Name the reviewers that ran and the head SHA reviewed. Whatever the verdict, list each
 earlier finding's status (fixed / answered / answered (note) / answered (settled) / still open), one line per finding.
 - No in-scope finding survived (out-of-scope items and notes don't count), and every earlier finding is fixed, answered, answered (note) or answered (settled) → `review_passed`.
-- Findings → `review_findings` with `findings`: how many inline comments you posted (notes
+- Findings → `review_findings` with `findings`: how many inline comments you posted plus items under *Findings* in the body (notes
   aren't counted).
 - The approach is wrong, or the reviewers couldn't be spawned (Step 2) → `review_blocked`
   with a one-line `reason`.
