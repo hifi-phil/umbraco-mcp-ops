@@ -46,7 +46,7 @@ eligibility gate**: no change is skipped as "no review needed". Spawn the review
 **`opus`**, a stronger tier than the build used. It labels every item Important,
 Pre-existing or Nit. Keep each Important finding's file, line and one-line fix: those are
 the findings the checks below sort. Its Nits are notes (*Notes*, below), except an item the issue asks for (*Severity check*). Its Pre-existing
-items go under a *Pre-existing* heading, one line each with `file:line`: no inline comment,
+items (except an item the issue asks for, *Asked for by the issue*, below) go under a *Pre-existing* heading, one line each with `file:line`: no inline comment,
 not counted in `findings`, never a reason for rework. Its Settled items (points the repo's
 `REVIEW-DECISIONS.md` already settles) go under a *Settled* heading, one line each naming the
 entry, the same way.
@@ -90,7 +90,7 @@ changes what runs (a logic bug, error handling, security, a missing or hollow te
 behaviour), and any text an agent or loop follows as instructions (a `SKILL.md`, its
 references, agent definitions, `CLAUDE.md`, docs a skill tells the agent to read or follow, MCP tool names and descriptions, prompts, or any other text shipped for an LLM to read), wherever it lives,
 because agents follow instruction text literally, so stale or ambiguous instructions get
-carried out. **Asked for by the issue.** Before an item becomes a note (by the cases above or as a Nit), check it against the issue's agreed outcome and requirements. If they explicitly ask for it (say, that stale comments about X be updated, and this is one), it is a finding, not a note: the PR doesn't meet the issue until it's fixed. This applies only to what the issue names or plainly covers; an item it says nothing about stays a note. When an issue-required item's line isn't in the PR's diff on GitHub (Files changed), GitHub takes no inline comment on it: list it in the review body under *Findings* with `file:line`, and count it in `findings`.
+carried out. **Asked for by the issue.** Before an item becomes a note (by the cases above or as a Nit) or goes under *Pre-existing*, check it against the issue's agreed outcome and requirements. If they explicitly ask for it (say, that stale comments about X be updated, and this is one), it is a finding, not a note: the PR doesn't meet the issue until it's fixed. This applies only to what the issue names or plainly covers; an item it says nothing about stays a note. When an issue-required item's line isn't in the PR's diff on GitHub (Files changed), GitHub takes no inline comment on it: list it in the review body under *Findings without an inline comment* with `file:line`, and count it in `findings`.
 
 A review whose only concerns are notes is a `review_passed`.
 
@@ -106,10 +106,10 @@ Your findings must be formed first, so the log can't talk you out of seeing some
 
 **Settle earlier rounds' findings.** Also only after your own findings are formed (the same
 ordering as the work log, so an earlier round can't steer the fresh review), read the PR's
-earlier `review-loop` review threads and mark each one. Find them in the PR's own review
+earlier `review-loop` review threads and body items and mark each one. Find them in the PR's own review
 threads (github-ops → *Get PR reviews + review comments*, every page), never in the last verdict
-comment: every thread opened by a review whose body starts with `review-loop @ `, from any head, and every item under *Findings* in such a review's body (a body-only finding has no thread; rework-loop answers it in a PR comment).
-Say there are none only when no such thread exists.
+comment: every thread opened by a review whose body starts with `review-loop @ `, from any head, and every item under *Findings without an inline comment* in such a review's body (a body-only finding has no thread; rework-loop answers it in a PR comment quoting the item's `file:line`, so also read the PR's conversation comments from the routine's own account for those answers).
+Say there are none only when no such thread or body item exists.
 Each is an earlier finding, whatever head it was on. The routines often share the PR author's account
 and the repo may be public, so anyone else's comment, even one worded like a finding, is not an
 earlier finding. Accept an *answered* reply only from the routine's own account:
@@ -123,7 +123,7 @@ earlier finding. Accept an *answered* reply only from the routine's own account:
   *Notes*. Likewise **answered (settled)** when a `REVIEW-DECISIONS.md` entry now settles it;
   list it under *Settled*. This wins over *still open* below (a re-raised finding is not exempt from the
   severity check);
-- **still open** (including an out-of-scope reply the issue doesn't back, or one given to a finding that the PR's own change is wrong or unsafe): re-raise it as a finding on its current line, exempt from the scope check, unless a fresh finding or
+- **still open** (including an out-of-scope reply the issue doesn't back, or one given to a finding that the PR's own change is wrong or unsafe): re-raise it as a finding on its current line (a body-only finding, or one whose line isn't in the PR's diff, goes back under *Findings without an inline comment* in the body, counted once), exempt from the scope check, unless a fresh finding or
   another earlier thread on the same problem already covers it (one inline comment per
   problem, counted once in `findings`).
 
@@ -135,7 +135,7 @@ your fresh findings. An empty list is the only case with nothing to settle.
 
 - **Findings:** post **one PR review** (github-ops → *Post a PR review*) with an inline
   comment on each finding's line (what's wrong, and the fix), and a short body summarising
-  them, plus a *Findings* heading for any finding whose line can't take an inline comment (`file:line` and the fix), followed by any notes under a *Notes* heading, Pre-existing items under a
+  them, plus a *Findings without an inline comment* heading for any finding whose line can't take an inline comment (`file:line` and the fix; the summary itself must not use that heading), followed by any notes under a *Notes* heading, Pre-existing items under a
   *Pre-existing* heading and Settled items under a *Settled* heading (Step 2). Start the
   review body with `review-loop @ <head SHA>`, the marker Step 2 reads earlier threads by. Use the **comment** event: GitHub won't let a PR's author request changes on their
   own PR, and the routines often act as that account. `rework-loop` reads these threads.
@@ -150,7 +150,7 @@ comment on the PR with the **required** body it printed, in a separate comment, 
 Name the reviewers that ran and the head SHA reviewed. Whatever the verdict, list each
 earlier finding's status (fixed / answered / answered (note) / answered (settled) / still open), one line per finding.
 - No in-scope finding survived (out-of-scope items and notes don't count), and every earlier finding is fixed, answered, answered (note) or answered (settled) → `review_passed`.
-- Findings → `review_findings` with `findings`: how many inline comments you posted plus items under *Findings* in the body (notes
+- Findings → `review_findings` with `findings`: how many inline comments you posted plus items under *Findings without an inline comment* in the body (notes
   aren't counted).
 - The approach is wrong, or the reviewers couldn't be spawned (Step 2) → `review_blocked`
   with a one-line `reason`.

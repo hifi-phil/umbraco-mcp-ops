@@ -52,7 +52,7 @@ has no threads to reply to.
 **The review's findings.** If the orchestrator added `auto-reworking`
 with a "🔍 Review round" comment, the feedback is `review-loop`'s latest PR review: its
 inline comments, and its body. Fix each one; reread the issue the PR closes, so a fix
-doesn't drift from what it asked for. A finding you judge wrong: reply on its thread (for a body-only item under *Findings*, which has no thread, reply in a PR comment) saying
+doesn't drift from what it asked for. A finding you judge wrong: reply on its thread (for a body-only item under *Findings without an inline comment*, which has no thread, reply in a PR comment that quotes its `file:line`) saying
 why, rather than changing the code. A finding whose fix would add
 behaviour the issue didn't ask for is handled the same way: reply on its thread that it is out
 of scope, quoting the issue's scope line (a requirement or its *Out of scope*), and don't
