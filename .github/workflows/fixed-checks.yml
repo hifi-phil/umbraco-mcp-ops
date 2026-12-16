@@ -18,6 +18,7 @@ env:
   ZIZMOR_VERSION: 1.33.1
   GITLEAKS_VERSION: 8.30.1
   OSV_SCANNER_VERSION: 2.7.1
+  VALE_VERSION: 3.29.0
 
 jobs:
   workflows:
@@ -118,3 +119,39 @@ jobs:
           ./osv-scanner_linux_amd64 scan source --recursive --format json . > osv.json
           jq -r --arg ws "$GITHUB_WORKSPACE/" '.results[]? | (.source.path | ltrimstr($ws)) as $f | .packages[]? | "::warning file=\($f),title=osv-scanner::\(.package.name)@\(.package.version): \([.vulnerabilities[]?.id] | join(", "))"' osv.json
           echo "osv-scanner: $(jq '[.results[]?.packages[]?.vulnerabilities[]?] | length' osv.json) known vulnerabilities" >> "$GITHUB_STEP_SUMMARY"
+
+  vale:
+    name: vale (plain-writing)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: vale
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          # The PR body goes through the environment, never into the script itself.
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set +e
+          curl -fsSLO "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz"
+          curl -fsSLO "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_checksums.txt"
+          sha256sum --ignore-missing -c "vale_${VALE_VERSION}_checksums.txt" || exit 0
+          tar xzf "vale_${VALE_VERSION}_Linux_64-bit.tar.gz" vale
+          if [ -n "$BASE" ]; then
+            git diff --name-only --diff-filter=d "$BASE" HEAD -- 'plugins/*.md' > files.txt
+          else
+            git ls-files 'plugins/*.md' > files.txt
+          fi
+          if [ -s files.txt ]; then
+            xargs ./vale --output=JSON < files.txt > vale.json
+            jq -r 'to_entries[] | .key as $f | .value[] | "::warning file=\($f),line=\(.Line),col=\(.Span[0]),title=vale \(.Check)::\(.Message)"' vale.json
+            echo "vale: $(jq '[.[][]] | length' vale.json) findings in $(wc -l < files.txt) files" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -n "$PR_BODY" ]; then
+            printf '%s\n' "$PR_BODY" > pr-body.md
+            ./vale --output=JSON pr-body.md > body.json
+            jq -r '.[][] | "::warning title=vale \(.Check) (PR body)::line \(.Line): \(.Message)"' body.json
+            echo "vale: $(jq '[.[][]] | length' body.json) findings in the PR body" >> "$GITHUB_STEP_SUMMARY"
+          fi

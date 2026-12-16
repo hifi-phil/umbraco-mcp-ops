@@ -1,0 +1,13 @@
+# plain-writing: "Concise is not vague": keep names and numbers, not "the relevant check",
+# "that PR", "a few", "recently", "mostly ready".
+extends: existence
+message: "Vague: '%s'. Give the name or the number."
+level: warning
+ignorecase: true
+tokens:
+  - the relevant (?:check|PR|file|setting|label|issue)
+  - a few
+  - a number of
+  - recently
+  - mostly ready
+  - some time ago

@@ -197,7 +197,11 @@ graders; healthy cases wait on the grader rework).
   false positives.
 
   **CI added 15-12-2026** (#478, #479): `fixed-checks.yml`, report-only, all
-  but Vale. Vale needs a style written from the `plain-writing` skill first.
+  but Vale. Vale followed on 16-12-2026: a `PlainWriting` style
+  (`.github/vale/styles/`) with the skill's mechanical rules (hedging,
+  preamble, vague words, wordy phrases, closing summaries, "N/A"), on changed
+  `plugins/**/*.md` and the PR body. Whole repo: 2 hits in 65 files, after
+  exempting the two files that quote the patterns as examples.
   **First backtest** (whole repo at `dev`, 15-12-2026), with a proposed
   verdict for each tool:
 
