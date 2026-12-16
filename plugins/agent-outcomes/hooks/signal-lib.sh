@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by the agent-outcomes hooks (sourced, not run). Expects the caller to
 # have set EVENT (the hook's stdin JSON), STATE, LOG and `set -uo pipefail`.
 

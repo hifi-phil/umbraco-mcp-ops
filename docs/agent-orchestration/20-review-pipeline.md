@@ -227,6 +227,16 @@ verdict on repeat runs.
 
 - The Phase 2 keepers become required checks. Failures go to
   `rework-loop` through the existing CI-fail path: no Worker change.
+  **Done 16-12-2026:** actionlint, gitleaks, zizmor's high-signal audits
+  (secrets-inherit, template injection, dangerous triggers, cache poisoning)
+  and shellcheck warnings and errors in changed scripts now fail
+  `fixed-checks.yml`. First the existing findings were cleared: the
+  release-tag template injection fixed (both copies), the deploy's same-repo
+  `secrets: inherit`, the caller's routing triggers and a cacheless
+  `setup-node` marked intended inline, and 10 shellcheck warnings fixed
+  (including `grep -q` in a pipe under `pipefail`, which can fail at
+  random). osv-scanner, Vale and zizmor's convention audits stay
+  report-only.
 - ESLint (typescript-eslint, strict) and diff coverage over changed
   lines, after a cleanup pass on existing code.
 - Repo-specific scripts:

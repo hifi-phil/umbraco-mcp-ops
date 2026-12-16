@@ -334,7 +334,7 @@ s.serve_forever()
   : >"$SERVER_LOG"
   ERR="$(post po_refused "$WORK/s21b" build_succeeded '{"outcome":"build_succeeded","pr":"123"}' 2>&1 >/dev/null)"
   rm -f "$WORK/reply"
-  if ! ls "$WORK/s21b"/reported-* >/dev/null 2>&1 && printf '%s' "$ERR" | grep -q 'refused'; then echo "PASS [refused_outcome_not_reported]"; pass=$((pass+1)); else echo "FAIL [refused_outcome_not_reported]: $ERR"; fail=$((fail+1)); fi
+  if ! ls "$WORK/s21b"/reported-* >/dev/null 2>&1 && grep -q 'refused' <<< "$ERR"; then echo "PASS [refused_outcome_not_reported]"; pass=$((pass+1)); else echo "FAIL [refused_outcome_not_reported]: $ERR"; fail=$((fail+1)); fi
   : >"$SERVER_LOG"
   esignal ended_after_refused "$(with_transcript "$(end_event)" "$TRANSCRIPT" r1)" "$WORK/s21b"
   expect_last ended_after_refused_sends '.body.signal.kind == "ended" and .body.signal.issue == 412'

@@ -38,8 +38,10 @@ jobs:
 
       - name: Check whether tag already exists
         id: check
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
         run: |
-          if git rev-parse "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then
+          if git rev-parse "v${VERSION}" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
@@ -49,8 +51,9 @@ jobs:
         if: steps.check.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION_NUMBER: ${{ steps.v.outputs.version }}
         run: |
-          VERSION="v${{ steps.v.outputs.version }}"
+          VERSION="v${VERSION_NUMBER}"
           git tag "$VERSION"
           git push origin "$VERSION"
           gh release create "$VERSION" --title "$VERSION" --generate-notes
@@ -64,4 +67,4 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     with:
       tag: ${{ needs.tag-and-release.outputs.tag }}
-    secrets: inherit
+    secrets: inherit # zizmor: ignore[secrets-inherit] same repo; deploy.yml needs the production secrets

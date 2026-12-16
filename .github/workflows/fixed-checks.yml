@@ -1,10 +1,13 @@
 name: fixed checks
 
-# Phase 2 of docs/agent-orchestration/20-review-pipeline.md: fixed tools that find the same
-# problems every time, report-only. Each prints its findings as warning annotations and a
-# count in the job summary, and never fails the PR. On a PR they check what it changed; run
-# by hand (workflow_dispatch) they check the whole repo, for the backtest. Tool versions are
-# pinned and downloads checked against the release's checksums.
+# Fixed tools that find the same problems every time (docs/agent-orchestration/
+# 20-review-pipeline.md, Phases 2-3). Each prints its findings as annotations and a count in
+# the job summary. Blocking (Phase 3; a failure goes to rework-loop like any red CI):
+# actionlint, gitleaks, zizmor's high-signal audits, shellcheck warnings and errors in the
+# scripts a PR changes. Report-only: zizmor's other audits, shellcheck info and style,
+# osv-scanner, Vale. On a PR they check what it changed; run by hand (workflow_dispatch) they
+# check the whole repo. Tool versions are pinned and downloads checked against the release's
+# checksums; a download that fails its check passes with a warning, so an outage can't block.
 
 on:
   pull_request:
@@ -44,14 +47,21 @@ jobs:
           sha256sum --ignore-missing -c "actionlint_${ACTIONLINT_VERSION}_checksums.txt" || exit 0
           tar xzf "actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" actionlint
           xargs ./actionlint -format '{{json .}}' < workflows.txt > al.json
-          jq -r '.[] | "::warning file=\(.filepath),line=\(.line),col=\(.column),title=actionlint \(.kind)::\(.message)"' al.json
-          echo "actionlint: $(jq length al.json) findings" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.[] | "::error file=\(.filepath),line=\(.line),col=\(.column),title=actionlint \(.kind)::\(.message)"' al.json
+          n=$(jq length al.json)
+          echo "actionlint: $n findings (blocking)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$n" = 0 ]
       - name: zizmor
         run: |
           set +e
           xargs pipx run "zizmor==${ZIZMOR_VERSION}" --format github --no-progress < workflows.txt > out.txt
           cat out.txt
-          echo "zizmor: $(grep -c '^::' out.txt) findings" >> "$GITHUB_STEP_SUMMARY"
+          xargs pipx run "zizmor==${ZIZMOR_VERSION}" --format json --no-progress < workflows.txt > zz.json
+          # Blocking: audits where a finding is a real way in. The rest (unpinned actions,
+          # broad permissions, persisted credentials) are repo-wide conventions, reported only.
+          high=$(jq '[.[] | select(.ident | test("^(secrets-inherit|template-injection|dangerous-triggers|cache-poisoning)$"))] | length' zz.json)
+          echo "zizmor: $(grep -c '^::' out.txt) findings, $high high-signal (blocking)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$high" = 0 ]
 
   shellcheck:
     runs-on: ubuntu-latest
@@ -72,8 +82,11 @@ jobs:
           fi
           if [ -s files.txt ]; then
             xargs shellcheck -f json < files.txt > sc.json
-            jq -r '.[] | "::warning file=\(.file),line=\(.line),col=\(.column),title=shellcheck SC\(.code)::\(.message)"' sc.json
-            echo "shellcheck: $(jq length sc.json) findings in $(wc -l < files.txt) files" >> "$GITHUB_STEP_SUMMARY"
+            jq -r '.[] | "::\(if .level == "error" or .level == "warning" then "error" else "warning" end) file=\(.file),line=\(.line),col=\(.column),title=shellcheck SC\(.code)::\(.message)"' sc.json
+            # Blocking: warnings and errors in the scripts this PR changed. Info and style are reported.
+            bad=$(jq '[.[] | select(.level == "error" or .level == "warning")] | length' sc.json)
+            echo "shellcheck: $(jq length sc.json) findings in $(wc -l < files.txt) files, $bad warnings or errors (blocking)" >> "$GITHUB_STEP_SUMMARY"
+            [ "$bad" = 0 ] || exit 1
           else
             echo "shellcheck: no shell scripts to check" >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -100,8 +113,10 @@ jobs:
           else
             ./gitleaks dir --redact --no-banner --report-format json --report-path gl.json .
           fi
-          jq -r '.[] | "::warning file=\(.File),line=\(.StartLine),title=gitleaks \(.RuleID)::Possible secret (\(.Description)), redacted"' gl.json
-          echo "gitleaks: $(jq length gl.json) findings" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.[] | "::error file=\(.File),line=\(.StartLine),title=gitleaks \(.RuleID)::Possible secret (\(.Description)), redacted. A fixture? Allow-list its path in .gitleaks.toml."' gl.json
+          n=$(jq length gl.json)
+          echo "gitleaks: $n findings (blocking)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$n" = 0 ]
 
   osv-scanner:
     runs-on: ubuntu-latest

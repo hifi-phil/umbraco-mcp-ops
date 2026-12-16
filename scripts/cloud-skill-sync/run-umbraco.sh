@@ -68,7 +68,7 @@ case "$PROVIDER" in
     npm run umbraco:bootstrap -- --sqlite --force ;;
   sqlserver)
     ensure_docker || { echo "ERROR: docker unavailable — cannot run the SQL Server container"; exit 1; }
-    if ! docker ps --format '{{.Names}}' | grep -qx mssql; then
+    if ! grep -qx mssql <<< "$(docker ps --format '{{.Names}}')"; then
       echo "starting SQL Server 2022 (docker)…"
       docker rm -f mssql >/dev/null 2>&1 || true
       docker run -d --name mssql -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=$SA_PASSWORD" -p 1433:1433 "$MSSQL_IMAGE" >/dev/null \
