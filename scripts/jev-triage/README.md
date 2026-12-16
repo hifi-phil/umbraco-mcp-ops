@@ -21,6 +21,10 @@ secrets, does it change a failure path. A hunk is escalated when `defect_likely`
 `fixed-checks.yml` job `jev triage (shadow)` runs it on every PR from this repo, annotates the
 hunks it would escalate, saves the answers as the `jev-triage` artifact, and blocks nothing.
 
+With the PR description, it also asks `PROSE`: the `plain-writing` judgments Vale can't make (does
+the first line state the result; does it say how the change was checked), reported in the job
+summary.
+
 ## The backtest (16-12-2026)
 
 On the review eval suite: 23 mined bug cases, 8 October cases (44 known bugs, each located to a

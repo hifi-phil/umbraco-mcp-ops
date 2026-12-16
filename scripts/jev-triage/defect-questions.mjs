@@ -1,6 +1,19 @@
 // Direct defect questions, asked per hunk in one request (Phase 4 backtest, experiment 2).
 // The Tier 0 risk score measures how much damage a wrong change could do, not whether it's
 // wrong; these ask about the added lines themselves.
+// Prose judgments Vale can't make (plain-writing), asked once per PR about its description.
+export const PROSE = {
+  leads_with_point: {
+    type: "noul",
+    instructions:
+      "The first sentence of `pr.body` states the result or the decision a reader needs (what the change does, or what the reader must do), not background, the problem, or how the work went.",
+  },
+  says_how_checked: {
+    type: "noul",
+    instructions: "`pr.body` says how the change was checked: tests run, a manual check, or a measurement.",
+  },
+};
+
 export const DEFECT = {
   defect_likely: {
     type: "noul",

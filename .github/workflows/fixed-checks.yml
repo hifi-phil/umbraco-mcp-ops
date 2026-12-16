@@ -269,9 +269,10 @@ jobs:
           TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
           BASE: ${{ github.event.pull_request.base.sha }}
           TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
         run: |
-          node scripts/jev-triage/shadow.mjs "$BASE" HEAD --title "$TITLE" --json jev-triage.json | tee out.txt || echo "jev triage: failed, ignored (shadow)"
-          head -1 out.txt >> "$GITHUB_STEP_SUMMARY"
+          node scripts/jev-triage/shadow.mjs "$BASE" HEAD --title "$TITLE" --body "$BODY" --json jev-triage.json | tee out.txt || echo "jev triage: failed, ignored (shadow)"
+          grep -E '^jev (triage|prose):' out.txt >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

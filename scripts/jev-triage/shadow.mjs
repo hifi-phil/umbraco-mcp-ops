@@ -3,11 +3,13 @@
 // and reports the hunks it would escalate for full review. Blocks nothing. The rule, chosen on
 // the backtest's tune split (scripts/jev-triage/README.md): escalate when defect_likely ≥ 0.34.
 // Sends diff hunks to api.typesafe.ai: run it only on public repos.
-// Usage: node scripts/jev-triage/shadow.mjs <base> <head> [--title t] [--json out.json]
+// With --body, also asks PROSE about the PR description (the plain-writing judgments Vale
+// can't make).
+// Usage: node scripts/jev-triage/shadow.mjs <base> <head> [--title t] [--body b] [--json out.json]
 import { execFileSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { ask, parseHunks, pool } from "./triage.mjs";
-import { DEFECT } from "./defect-questions.mjs";
+import { DEFECT, PROSE } from "./defect-questions.mjs";
 
 export const ESCALATE_AT = 0.34;
 
@@ -15,7 +17,7 @@ const argv = process.argv.slice(2);
 const opt = (/** @type {string} */ name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
 const [base, head] = argv.filter((a, i) => !a.startsWith("--") && !argv[i - 1]?.startsWith("--"));
 if (!base || !head) {
-  console.error("usage: node shadow.mjs <base> <head> [--title t] [--json out.json]");
+  console.error("usage: node shadow.mjs <base> <head> [--title t] [--body b] [--json out.json]");
   process.exit(2);
 }
 if (!process.env.TYPESAFE_API_KEY && existsSync(".env")) process.loadEnvFile(".env");
@@ -46,5 +48,18 @@ for (const r of escalated) {
   console.log(`  ${r.hunk}: defect ${r.defect?.toFixed(2)}, untrusted ${r.untrusted?.toFixed(2)}, failure path ${r.failure?.toFixed(2)}`);
   if (process.env.GITHUB_ACTIONS) console.log(`::notice file=${r.file},line=${r.line},title=jev triage::Would escalate this hunk for full review (defect ${r.defect?.toFixed(2)})`);
 }
+/** @type {Record<string, number> | null} */
+let prose = null;
+const body = opt("--body") ?? "";
+if (body.trim()) {
+  try {
+    const r = await ask({ pr: { title, body: body.slice(0, 6000) } }, PROSE);
+    prose = { leads_with_point: Number(r.answers.leads_with_point?.noul ?? 0), says_how_checked: Number(r.answers.says_how_checked?.noul ?? 0) };
+    const weak = Object.entries(prose).filter(([, v]) => v < 0.5).map(([k]) => k.replace(/_/g, " "));
+    console.log(`jev prose: ${weak.length ? `the description may not ${weak.map((w) => (w === "leads with point" ? "lead with its point" : "say how it was checked")).join(" or ")}` : "the description leads with its point and says how it was checked"}`);
+  } catch (e) {
+    console.log(`jev prose: unanswered (${/** @type {Error} */ (e).message.slice(0, 80)})`);
+  }
+}
 const out = opt("--json");
-if (out) writeFileSync(out, JSON.stringify({ rule: `defect_likely >= ${ESCALATE_AT}`, hunks: results, tokens }, null, 2));
+if (out) writeFileSync(out, JSON.stringify({ rule: `defect_likely >= ${ESCALATE_AT}`, hunks: results, prose, tokens }, null, 2));
