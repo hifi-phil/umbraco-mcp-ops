@@ -66,37 +66,40 @@ parallel — they're independent. Each returns a list of findings.
 
 ## 4. Consolidate + verify
 
-Merge the findings and drop duplicates, noting how many agents raised each one. Then sort
-every finding into one of these:
+Merge the findings and drop duplicates, noting how many agents raised each one. Then give
+every finding one severity, or drop it:
 
-- **Out**, whoever raised it: what CI, typecheck or lint would catch (imports, types,
-  formatting); a problem on lines this change didn't touch and didn't make wrong or
-  misleading; pure style that `CLAUDE.md` doesn't ask for.
-- **Below the bar**, however many agents raised it: anything minor. Minor means a stale or
-  imprecise code comment, doc or other text that no code, test or agent instruction
-  depends on, or naming and wording with no effect on behaviour. List it as dropped.
-- **Kept**: not minor, and raised independently by two or more agents. Not minor means a
-  bug, a security weakness, a test problem (new behaviour untested, or a test that's
-  stale, duplicated or passes without testing what it claims), or text an agent follows
-  as instructions that it could follow wrongly.
-- **Verify**: not minor, and raised by one agent. Read the code it cites. Keep it unless
-  the code shows it's wrong, or that this change didn't introduce it. "Weak", "unlikely"
-  or "no concrete exploit path" isn't a reason to drop it.
+- **Dropped**, whoever raised it: what CI, typecheck or lint would catch (imports, types,
+  formatting); pure style that `CLAUDE.md` doesn't ask for.
+- **Nit**, however many agents raised it: anything minor. Minor means a stale or imprecise
+  code comment, doc or other text that no code, test or agent instruction depends on, or
+  naming and wording with no effect on behaviour.
+- **Pre-existing**: not minor, but already there before this change, in lines it didn't
+  write and didn't make wrong or misleading.
+- **Important**: not minor, and this change introduced it. Not minor means a bug, a
+  security weakness, a test problem (new behaviour untested, or a test that's stale,
+  duplicated or passes without testing what it claims), or text an agent follows as
+  instructions that it could follow wrongly. Raised independently by two or more agents:
+  Important. Raised by one: read the code it cites, and keep it as Important unless the
+  code shows it's wrong (drop it) or that it was already there (Pre-existing). "Weak",
+  "unlikely" or "no concrete exploit path" isn't a reason to drop it.
 
-If nothing survives, the change is clean.
+Only Important findings count as findings; Nit and Pre-existing items are reported, not acted
+on. If no Important finding is left, the change is clean.
 
-## 5. Act on what survives
+## 5. Act on the Important findings
 
-**Report-only mode** (`review-loop`, or any caller that says so): skip this step. Return the
-surviving findings, each with its file, line and a one-line fix, and which agents ran. The
-caller posts them; nothing here is fixed or posted.
+**Report-only mode** (`review-loop`, or any caller that says so): skip this step. Return
+every Important, Pre-existing and Nit item, each with its severity, file, line and a
+one-line fix, and which agents ran. The caller posts them; nothing here is fixed or posted.
 
-- **Findings survive:** fix them (or hand them to the agent that owns the fix — the build
+- **Important findings:** fix them (or hand them to the agent that owns the fix — the build
   subagent's worktree, or the rework session), re-run the affected tests, and re-review a
   non-trivial fix. Post them as a brief PR comment via `github-ops` (cite file + line, no
-  emojis) so they're visible.
-- **Nothing survives:** report "reviewed with `mcp-review` — <agents that ran>, no findings
-  survived step 4", naming exactly what ran.
+  emojis) so they're visible. List any Pre-existing and Nit items under their own
+  headings, one line each with `file:line`, unfixed.
+- **No Important finding:** report "reviewed with `mcp-review` — <agents that ran>, no
+  Important findings", naming exactly what ran, with any Pre-existing and Nit items listed.
 
 ## What this is NOT
 

@@ -179,6 +179,12 @@ graders; healthy cases wait on the grader rework).
 - `mcp-review` reports each finding with a fixed severity (Important, Nit,
   Pre-existing, as `/code-review` does), so the suite scores it
   mechanically and a comparison with `/code-review` is like for like.
+  **Done 16-12-2026:** step 4 labels each finding Important (this change
+  introduced it), Pre-existing (real, but already there) or Nit (minor), or
+  drops it. Only Important findings count or cause rework; `review-loop`
+  lists Pre-existing items in their own section for a person to raise as
+  issues. Replay on the same 41 cases: recall unchanged at 61 of 70, and no
+  known bug was labelled Pre-existing ($32.75 for 47 runs).
 - Backtest each tool on the corpus: what it would have caught, and its
   false positives.
 

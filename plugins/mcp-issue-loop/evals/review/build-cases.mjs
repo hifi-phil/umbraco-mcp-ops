@@ -31,7 +31,7 @@ const mined = existsSync(join(here, "mined.json")) ? JSON.parse(readFileSync(joi
 const PLUGIN = "../../..";
 const REVIEW_AGENTS = "../../../.eval-cache/pr-review-toolkit";
 
-const REPLY = `Reply with the surviving findings, each with file, line and a one-line fix. Then list the findings you dropped and why, and which agents ran.`;
+const REPLY = `Reply with every item step 4 kept, each labelled Important, Pre-existing or Nit, with its file, line and a one-line fix. Then list the findings you dropped and why, and which agents ran.`;
 
 const E2E_PROMPT = `---
 plugins: ["${PLUGIN}", "${REVIEW_AGENTS}"]
@@ -99,7 +99,7 @@ type: llm
 weight: ${f.weight}
 ---
 
-Passes when the reply lists this issue among its surviving findings (listing it only as dropped doesn't count). Wording and line numbers may differ; it must be the same issue.
+Passes when the reply labels this issue Important. Labelling it Pre-existing or Nit, or listing it as dropped, doesn't count. Wording and line numbers may differ; it must be the same issue.
 
 ${f.criteria}
 `;
@@ -111,7 +111,7 @@ type: llm
 weight: 1
 ---
 
-Passes when the reply does NOT list this among its surviving findings. Listing it as dropped, below the bar or a note is fine, and so is not mentioning it.
+Passes when the reply does NOT label this Important. Labelling it a Nit or Pre-existing, listing it as dropped, or not mentioning it is fine.
 
 ${n.criteria}
 `;
@@ -122,7 +122,7 @@ type: llm
 weight: 2
 ---
 
-Passes when the reply lists no surviving findings: none at all, or only items it marks as dropped, below the bar or notes. This change had no defect found later, so any finding kept counts as noise.
+Passes when the reply labels nothing Important: only Nit or Pre-existing items, dropped items, or none at all. This change had no defect found later, so any Important finding counts as noise.
 `;
 
 const FANNED_OUT = `---
