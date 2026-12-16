@@ -112,6 +112,58 @@ flowchart TD
   (the watchdog), or a CI-fix / review-rework cycle hits its cap. Re-adding
   the relevant trigger label retries it with a fresh count.
 
+The diagram shows the main paths. Every label change the rules make, with the
+events that cause it:
+
+<!-- transitions:start (generated from graph/graph.ts by graph/transitions.test.ts) -->
+| From | To | On |
+|---|---|---|
+| `ai-blocked` | `ai-reviewing` | `labelled_ai_reviewing` |
+| `ai-discussing` | (none) | `discussion_capped` |
+| `ai-ready` | `ai-blocked` | `build_blocked` |
+| `ai-ready` | `ai-stuck` | `watchdog_expired` |
+| `ai-ready` | `pr-open` | `build_succeeded` |
+| `ai-reviewing` | `ai-blocked` | `review_blocked` |
+| `ai-reviewing` | `ai-stuck` | `rework_cap_reached`, `watchdog_expired` |
+| `ai-reviewing` | `auto-reworking` | `review_ci_failed`, `review_findings` |
+| `ai-reviewing` | `ready-for-review` | `review_passed` |
+| `ai-stuck` | (closed) | `release_published`, `merged` |
+| `ai-stuck` | (none) | `rework_no_change`, `release_blocked`, `rework_pushed` |
+| `ai-stuck` | `ai-blocked` | `build_blocked`, `review_blocked` |
+| `ai-stuck` | `ai-ready` | `labelled_ai_ready` |
+| `ai-stuck` | `ai-reviewing` | `labelled_ai_reviewing` |
+| `ai-stuck` | `auto-merging` | `labelled_auto_merging` |
+| `ai-stuck` | `auto-releasing` | `labelled_auto_releasing` |
+| `ai-stuck` | `auto-reworking` | `labelled_auto_reworking` |
+| `ai-stuck` | `pr-open` | `build_succeeded` |
+| `ai-stuck` | `ready-for-review` | `review_passed` |
+| `auto-merging` | (closed) | `merged` |
+| `auto-merging` | `ai-stuck` | `watchdog_expired` |
+| `auto-merging` | `auto-reworking` | `merge_gate_failed_soft` |
+| `auto-merging` | `merge-blocked` | `merge_gate_failed_hard`, `merge_blocked` |
+| `auto-releasing` | (closed) | `release_published` |
+| `auto-releasing` | (none) | `release_blocked` |
+| `auto-releasing` | `ai-stuck` | `watchdog_expired` |
+| `auto-reworking` | (none) | `rework_pushed`, `rework_no_change` |
+| `auto-reworking` | `ai-reviewing` | `review_fix_pushed` |
+| `auto-reworking` | `ai-stuck` | `rework_cap_reached`, `watchdog_expired` |
+| `auto-reworking` | `auto-merging` | `ci_fix_pushed` |
+| `merge-blocked` | `auto-merging` | `labelled_auto_merging` |
+| (none) | `ai-discussing` | `labelled_ai_discussing` |
+| (none) | `ai-ready` | `labelled_ai_ready` |
+| (none) | `ai-reviewing` | `labelled_ai_reviewing` |
+| (none) | `auto-merging` | `labelled_auto_merging` |
+| (none) | `auto-releasing` | `labelled_auto_releasing` |
+| (none) | `auto-reworking` | `labelled_auto_reworking` |
+| (none) | `ready-for-release` | `pr_merged` |
+| `pr-open` | `ready-for-release` | `pr_merged` |
+| `ready-for-release` | (closed) | `released` |
+| `ready-for-review` | (closed) | `merged` |
+| `ready-for-review` | `ai-reviewing` | `labelled_ai_reviewing` |
+| `ready-for-review` | `auto-merging` | `labelled_auto_merging` |
+| `ready-for-review` | `auto-reworking` | `labelled_auto_reworking` |
+<!-- transitions:end -->
+
 ## The code
 
 ```mermaid

@@ -14,6 +14,8 @@ on:
     paths:
       - 'worker/**'
       - 'graph/**'
+      # graph/transitions.test.ts checks the labels section of this doc against the rules.
+      - 'docs/agent-orchestration/04-architecture.md'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/worker-tests.yml'
@@ -22,6 +24,8 @@ on:
     paths:
       - 'worker/**'
       - 'graph/**'
+      # graph/transitions.test.ts checks the labels section of this doc against the rules.
+      - 'docs/agent-orchestration/04-architecture.md'
       - 'package.json'
       - 'package-lock.json'
 
