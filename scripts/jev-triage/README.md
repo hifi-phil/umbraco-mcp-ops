@@ -80,5 +80,40 @@ so the extension decides and the answer is only logged. `IN_FILE` sees the whole
 reviewed head (about 630k tokens for 204 distinct text hunks) and didn't separate the hunks
 reviewers flag, so text keeps the full review.
 
+### The MCP repos, live (16-12-2026)
+
+`live.mjs --repo umbraco/<repo>` on the merged loop PRs of Umbraco-MCP-Base, Umbraco-CMS-MCP-Editor
+and Umbraco-CMS-MCP-Dev. review-loop never ran there, so the findings are the files the
+`mcp-review` comments name, mostly without a line, so the check is per file and looser. It's a
+small set: 13 PRs, 19 findings located, 178 hunks.
+
+| Rule | Recall | Hunks that skip the full review |
+|---|---|---|
+| Route: text by extension, code by defect | 14 of 19 (74%) | 63% |
+| Text by Jev's `changes_text`, code by defect | 16 of 19 (84%) | 49% |
+
+The saving is about three times this repo's (63% against 21%), as the backtest suggested
+(56%), but recall is lower than the backtest's 20 of 20. Two of the misses are text inside
+code that Jev labelled correctly: a JSDoc claim, and an MCP tool's description (`changes_text`
+0.97), which is a prompt an LLM reads. The others are code scored 0.22 to 0.26: a stale version
+constant, a test that only asserts constants, and a generated dependency list. Neither rule
+reaches the 90% bar on these PRs.
+
+### A separate question for tests (16-12-2026)
+
+`TESTS` (`live.mjs --tests`) asks about each test hunk with the same PR's code hunks beside it:
+would these tests still pass with the code change reverted, or do they check only constants or
+mocks? Across this repo and the two MCP repos (93 findings, 963 hunks):
+
+| Rule | Recall | Hunks that skip the full review |
+|---|---|---|
+| Route | 86 (92%) | 29% |
+| Route, and test hunks when `tests_weak` ≥ 0.5 | 88 (95%) | 21% |
+| Route, and every test hunk | 89 (96%) | 19% |
+
+It recovers two of the three test misses (0.52 and 0.88) but flags most test hunks, so it does
+little better than reviewing every test, for about 790k tokens. On the MCP repos, where tests are
+a large share of code hunks, either one takes the skip from 63% to between 20% and 49%. Not used.
+
 The prototype's tiers (`questions.mjs`, `policy.mjs`, `askAll` in `triage.mjs`) stay for the
 record and for `backtest.mjs`; the shadow job doesn't use them.
