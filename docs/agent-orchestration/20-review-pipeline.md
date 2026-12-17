@@ -405,6 +405,36 @@ so for real, run both on the next loop PRs and compare the findings.
     model on the light side. It's measured the same way, on a sample, before anything acts on it.
     Step 4 stays on Opus until then.
 
+**The review design search (17-12-2026, about $92 of a $150 cap).** Goal: the lowest cost per
+PR that keeps the full review's findings and noise, MCP-repo cases weighted double. Tools, in
+`plugins/mcp-issue-loop/evals/review/`: `agents.mjs` (which agents raise which known finding,
+judged from the recorded reports), `EVAL_REPLAY_AGENTS` (step 4 on some agents' reports),
+`EVAL_AGENTS` and `EVAL_COMMENTS_TEXT_ONLY` (an e2e run of a design), and `-single` cases.
+
+| Design | Findings | Cost per run | Verdict |
+|---|---|---|---|
+| Today: six agents | 93% raised by some agent; step 4 keeps 83 of 94 checks | $2.80 a run on the 9 cases below | baseline |
+| Drop security-reviewer and type-design-analyzer | 93%: nothing only they raise; step 4 79 of 94 (the drops were findings the other agents still raised) | their share | **keep** |
+| Four agents, comment-analyzer on text hunks only (e2e, 9 cases) | 6 of 9 checks against the full review's 70%, clean PRs equal; but #212's version check is lost: the full review caught it in 2 of 3 runs, the design in 0 of 2 | $2.32, 17% less | no: a real MCP bug lost |
+| Small PRs: also drop silent-failure-hunter | 96% raised, as with four; step 4 64 of 74 (six: 65) | a little less | no: #432's stale-test finding lost in 3 of 3 runs |
+| Code-reviewer and comment-analyzer only | 83% (86% on small PRs) | about half | no |
+| One reviewer, no agents (small PRs) | 56% against 81% | $0.48 against $1.75 | no |
+
+- **Where a run's money goes, in the recommended design** (7 itemised runs): the main session
+  (choosing agents, consolidating, verifying) is the largest part, $0.39 to $0.88, about a third.
+  Each agent costs $0.13 to $0.79, mostly setting up its own context (16k to 70k tokens written to
+  cache) before it reads anything. So cutting agents saves little each, and the main session is
+  the biggest single lever left: on Sonnet it halved step 4's cost and lost about 2% of findings.
+- **Fewer agents weakens step 4's confidence.** Step 4 counts how many agents raised a finding;
+  with fewer agents, a real finding raised by three can be dropped where five kept it.
+- **No cheaper design held the findings, so the review stays as it is.** The two agents that
+  add nothing of their own still can't be dropped cleanly, because step 4 leans on agreement.
+- **The cost of one review is mostly fixed: no design cut more than about 15% without losing
+  findings.** The fixed
+  cost is one context per agent plus the main session. The bigger saving is reviewing less of
+  the PR at all, Jev's light pass (#522), which pays off in the MCP repos (63% of hunks) once its
+  recall clears the bar there.
+
   Use the cheapest model that holds recall at each step, measured against
   the Phase 1 baseline with the eval tier for that step: replay for step 4,
   a single-agent run for each reviewer, and one e2e run to confirm the
