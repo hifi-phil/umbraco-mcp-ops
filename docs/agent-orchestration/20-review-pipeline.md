@@ -389,9 +389,13 @@ so for real, run both on the next loop PRs and compare the findings.
     Sonnet 0, Haiku 4, at $7.10, $3.80 and $2.62. All are close to nothing, so the model isn't
     this agent's problem. On its own it misses these bugs, and in the full review the other
     agents catch most of them. Its prompt, or whether it earns its place, comes before its model.
-  - **Next:** the reviewer agents' model, with the e2e tier overnight
-    (`EVAL_REVIEWER_MODEL=sonnet`). Reviewers are most of a review's cost: about $2.28 for e2e
-    against $0.61 for step 4.
+  - **The reviewer agents on Sonnet (e2e tier, 16-12-2026).** Only 16 cases have graded runs on
+    both models: the spend limit cut both the Opus baseline and this run short. On those, Sonnet
+    reviewers caught 83% of findings against Opus's 89% (30 checks), were as quiet on clean PRs
+    (72% both, 18 checks), and cost 43% less a run ($1.39 against $2.42). Opus held 4 findings
+    Sonnet missed (#421, #433 and two in #446), and Sonnet 2 Opus didn't. That doesn't hold recall,
+    so **the reviewers stay on Opus**. The cheaper option worth measuring next is a mix: Sonnet for
+    the agents that found nothing extra on Opus, Opus for code-reviewer and silent-failure-hunter.
 
   Use the cheapest model that holds recall at each step, measured against
   the Phase 1 baseline with the eval tier for that step: replay for step 4,
