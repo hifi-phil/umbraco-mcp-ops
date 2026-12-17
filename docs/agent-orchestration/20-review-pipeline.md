@@ -394,8 +394,16 @@ so for real, run both on the next loop PRs and compare the findings.
     reviewers caught 83% of findings against Opus's 89% (30 checks), were as quiet on clean PRs
     (72% both, 18 checks), and cost 43% less a run ($1.39 against $2.42). Opus held 4 findings
     Sonnet missed (#421, #433 and two in #446), and Sonnet 2 Opus didn't. That doesn't hold recall,
-    so **the reviewers stay on Opus**. The cheaper option worth measuring next is a mix: Sonnet for
-    the agents that found nothing extra on Opus, Opus for code-reviewer and silent-failure-hunter.
+    so **the reviewers stay on Opus**.
+  - **A sample instead of a full rerun (17-12-2026, $28).** 6 cases neither model had finished,
+    one run each. On the 3 bug cases Opus caught 6 of 7 findings and Sonnet 2 of 7 (Sonnet missed
+    #212's version check and two of #23's four). On the 3 healthy ones Opus stayed quiet once and
+    Sonnet twice. Sonnet cost about half ($9.48 against $18.08). With the 16 cases above: findings
+    88% on Opus against 73% on Sonnet (37 checks), clean PRs 67% against 71% (21 checks).
+  - **Next: the model chosen per hunk, not per step.** Jev already scores each hunk, so the hunks
+    it escalates go to Opus reviewers and the rest to Sonnet: #522's light pass, with a cheaper
+    model on the light side. It's measured the same way, on a sample, before anything acts on it.
+    Step 4 stays on Opus until then.
 
   Use the cheapest model that holds recall at each step, measured against
   the Phase 1 baseline with the eval tier for that step: replay for step 4,
