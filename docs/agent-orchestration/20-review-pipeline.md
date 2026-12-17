@@ -405,6 +405,26 @@ so for real, run both on the next loop PRs and compare the findings.
     model on the light side. It's measured the same way, on a sample, before anything acts on it.
     Step 4 stays on Opus until then.
 
+**Reviewers as calls, not agent sessions (17-12-2026).** `calls.mjs` runs each reviewer (its
+real agent definition) as one model call on a context built once and cached; replay grades the
+reports with the same graders. On the 6 bug cases of the design search:
+
+| Design | Findings | Cost per run |
+|---|---|---|
+| Agent review (today) | 70% (79% on the 5 rerun) | $2.60 |
+| Calls, context = diff + touched files | 67% | $1.75 |
+| Calls, context from the language service (`lsp.mjs`), run 1 | 89% | $1.73, 34% less |
+| The same, run 2 (5 cases) | 63% | $1.08 (run 1's cache still warm) |
+
+- **Code bugs held:** #212's version check was caught in both runs (agents 2 of 3), #19's pinning
+  bug in both (agents 0 of 1).
+- **Text findings didn't:** #432's stale test and #446's leftover listing were caught in run 1,
+  missed in run 2; the agents catch both every time. For text the context is chosen by name
+  search, which finds the contradicting file only some of the time.
+- **Step 4 is now half the cost** and still an agent session; as a call it's the next saving.
+- **Next, if pursued:** better context for skill and doc text (references a change breaks, not
+  just names), 3 runs per case, and the healthy cases graded, before anything goes live.
+
 **The review design search (17-12-2026, about $92 of a $150 cap).** Goal: the lowest cost per
 PR that keeps the full review's findings and noise, MCP-repo cases weighted double. Tools, in
 `plugins/mcp-issue-loop/evals/review/`: `agents.mjs` (which agents raise which known finding,
