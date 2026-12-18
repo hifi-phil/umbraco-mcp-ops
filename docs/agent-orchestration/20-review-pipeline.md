@@ -423,7 +423,16 @@ reports with the same graders. On the 6 bug cases of the design search:
   search, which finds the contradicting file only some of the time.
 - **Step 4 is now half the cost** and still an agent session; as a call it's the next saving.
 - **Next, if pursued:** better context for skill and doc text (references a change breaks, not
-  just names), 3 runs per case, and the healthy cases graded, before anything goes live.
+  just names), 3 runs per case, and the healthy cases graded, before anything goes live. And three
+  fixes to `lsp.mjs`, seen in Editor #411's context (about 20k tokens):
+  - merge the many one-line definition snippets into nearby ranges, or drop them;
+  - for a caller that is an MCP tool, include its description (the text an LLM acts on, and
+    what #411's real finding was about), not just the part that references the change;
+  - keep `CLAUDE.md` first so it's cached, but consider only the sections that apply to the
+    files the change touches.
+- **What to measure next:** three context builders on the same cases, 3 runs each: touched files
+  only, the language service only, and both plus the text search. So far the saving comes from
+  the calls and the cache; what the language service adds to findings isn't shown yet.
 
 **The review design search (17-12-2026, about $92 of a $150 cap).** Goal: the lowest cost per
 PR that keeps the full review's findings and noise, MCP-repo cases weighted double. Tools, in
