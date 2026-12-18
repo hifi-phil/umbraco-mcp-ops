@@ -182,7 +182,8 @@ for (const name of readdirSync(here)) {
 
 /** Writes a replay case per recorded run of `c`; returns how many. @param {Case} c */
 function writeReplays(c) {
-  const rec = join(here, "recordings", c.name);
+  // EVAL_RECORDINGS: replay other recorded reports, e.g. call-based reviewers' (calls.mjs).
+  const rec = join(process.env.EVAL_RECORDINGS || join(here, "recordings"), c.name);
   if (!existsSync(rec)) return 0;
   let n = 0;
   for (const file of readdirSync(rec).filter((f) => /^run-\d+\.json$/.test(f)).sort()) {
