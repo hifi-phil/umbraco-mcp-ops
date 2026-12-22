@@ -259,7 +259,11 @@ verdict on repeat runs.
     grepped across the repo (automates pre-PR check 1). **Report-only
     16-12-2026** (`scripts/leftover-check/`): a removed name is a backticked
     token or step heading the change took out of every file it touched and
-    that isn't an existing path. Backtest on 8 October PRs: 6 report
+    that isn't an existing path. Also a Markdown heading removed from a file
+    under `plugins/` or `docs/` (not added back anywhere), reported where a
+    backticked name or an anchor link in those trees still uses it, and a
+    deleted or renamed skill folder, reported where another file there names
+    the skill in backticks. Backtest on 8 October PRs: 6 report
     nothing, #371 reports 8 places: the Worker still sends the
     `orchestrated=true` marker no skill reads any more (harmless: the fire
     text explains itself), and `/goal clear`, which another skill still uses

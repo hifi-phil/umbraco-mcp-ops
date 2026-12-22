@@ -7,6 +7,11 @@
 // stops mentioning `graph/` removes nothing) and it isn't the path of a file that still
 // exists. Each removed name still found by `git grep -F` at HEAD elsewhere, outside the
 // files kept as history, is reported with where it was found.
+// Two more kinds of name, both scoped to plugins/ and docs/: a Markdown heading the diff
+// removes from a file there without adding the same heading back anywhere, and a skill
+// folder (plugins/*/skills/<name>/) the diff deletes or renames. Files under plugins/ and
+// docs/ that still name the heading (in backticks, or a link to its anchor) or the skill
+// (in backticks) are reported, history files included: docs/ is in scope on purpose.
 // Usage: node scripts/leftover-check/check.mjs <base> [head]   (prints `file:line` hits;
 //        exit 0 always: report-only)
 import { execFileSync } from "node:child_process";
@@ -80,5 +85,69 @@ for (const name of gone) {
   }
 }
 
-console.log(`leftover check: ${gone.length} names removed, ${hits.length} places still use them`);
+// Removed headings and skill folders, looked for under plugins/ and docs/ only.
+const SCOPE = ["plugins/", "docs/"];
+const inScope = (/** @type {string} */ f) => SCOPE.some((d) => f.startsWith(d));
+/** @param {string} needle @param {(f: string) => boolean} skip @param {string} label */
+const report = (needle, skip, label) => {
+  let out = "";
+  try {
+    out = git(["grep", "-n", "-F", "-e", needle, head, "--", ...SCOPE]);
+  } catch {
+    return; // no match: nothing left behind
+  }
+  for (const hit of out.split("\n").filter(Boolean)) {
+    const rest = hit.slice(head.length + 1);
+    const file = rest.slice(0, rest.indexOf(":"));
+    if (skip(file)) continue;
+    hits.push(`${rest.slice(0, 200)}  ← ${label}`);
+    if (process.env.GITHUB_ACTIONS) {
+      const line = rest.slice(file.length + 1, rest.indexOf(":", file.length + 1));
+      console.log(`::warning file=${file},line=${line},title=leftover::Still names ${label}, which this change removed`);
+    }
+  }
+};
+const anchor = (/** @type {string} */ t) => t.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").trim().replace(/\s/g, "-");
+
+// Skill folders: a SKILL.md at base with no SKILL.md at the same path at head, and no
+// skill of that name anywhere at head (a move to another plugin is not a removal).
+const skillPaths = (/** @type {string} */ rev) =>
+  git(["ls-tree", "-r", "--name-only", rev]).split("\n").filter((p) => /^plugins\/[^/]+\/skills\/[^/]+\/SKILL\.md$/.test(p));
+const skillsAtHead = new Set(skillPaths(head));
+const skillNamesAtHead = new Set([...skillsAtHead].map((p) => p.split("/")[3]));
+const goneSkills = skillPaths(base).filter((p) => !skillsAtHead.has(p) && !skillNamesAtHead.has(p.split("/")[3]));
+for (const p of goneSkills) {
+  const name = p.split("/")[3];
+  const dir = p.slice(0, -"SKILL.md".length);
+  report(`\`${name}\``, (f) => f.startsWith(dir), `skill \`${name}\``);
+}
+
+// Headings: removed from a file in scope, not added again anywhere in the diff, and not in
+// a skill folder that is itself gone (the skill pass covers those).
+/** @type {Set<string>} */
+const addedHeadings = new Set();
+/** @type {Map<string, Set<string>>} */
+const removedHeadings = new Map(); // heading text -> files it was removed from
+let cur = "";
+for (const line of git(["diff", "--no-renames", "-U0", base, head, "--", ...SCOPE, ":(glob)**/*.md"]).split("\n")) {
+  if (line.startsWith("--- ")) cur = line.slice(4).replace(/^a\//, "");
+  else if (line.startsWith("+++ ")) cur = line === "+++ /dev/null" ? cur : line.slice(4).replace(/^b\//, "");
+  const m = /^([-+])#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+  if (!m || line.startsWith("---") || line.startsWith("+++") || !inScope(cur)) continue;
+  const text = m[2];
+  if (m[1] === "+") addedHeadings.add(text);
+  else if (!goneSkills.some((p) => cur.startsWith(p.slice(0, -"SKILL.md".length)))) {
+    removedHeadings.set(text, (removedHeadings.get(text) ?? new Set()).add(cur));
+  }
+}
+let goneHeadings = 0;
+for (const [text, files] of removedHeadings) {
+  if (addedHeadings.has(text) || text.length < 4 || GENERIC.test(text)) continue;
+  goneHeadings++;
+  const anchorLink = `#${anchor(text)})`;
+  report(`\`${text}\``, (f) => files.has(f), `heading "${text}"`);
+  report(anchorLink, (f) => files.has(f), `heading "${text}"`);
+}
+
+console.log(`leftover check: ${gone.length + goneSkills.length + goneHeadings} names removed, ${hits.length} places still use them`);
 for (const h of hits) console.log(`  ${h}`);
