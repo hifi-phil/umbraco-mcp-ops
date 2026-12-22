@@ -6,7 +6,7 @@
 // Each reviewer's instructions are its real agent definition (pr-review-toolkit's, our
 // security-reviewer). The reports are written in recordings' format, so the replay tier grades
 // them with the same graders: EVAL_RECORDINGS=<out> run.sh --tag replay.
-// Usage: node calls.mjs --out <dir> [--context files|lsp] [--model opus] <case> ...
+// Usage: node calls.mjs --out <dir> [--context files|lsp] [--model opus] [--runs 3] <case> ...
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +21,9 @@ const opt = (/** @type {string} */ n, /** @type {string} */ d) => (argv.includes
 const out = opt("--out", "");
 const mode = opt("--context", "files");
 const model = opt("--model", "opus");
+// Runs per case, back to back, so runs after the first read the context from a warm cache; the
+// cost of a real review is run 1's.
+const runs = Number(opt("--runs", "1"));
 const names = argv.filter((a, i) => !a.startsWith("--") && !argv[i - 1]?.startsWith("--"));
 if (!out || !names.length) {
   console.error("usage: node calls.mjs --out <dir> [--context files|lsp] [--model opus] <case> ...");
@@ -84,7 +87,7 @@ for (const name of names) {
     console.error(`${name}: no such case`);
     continue;
   }
-  if (existsSync(join(out, name, "run-1.json"))) continue;
+  if (existsSync(join(out, name, `run-${runs}.json`))) continue;
   const { clone, dir, diff } = checkout(c);
   try {
     const files = mode === "lsp" ? await lspContext(dir, diff) : filesContext(dir, diff);
@@ -108,13 +111,17 @@ ${diff.slice(0, CONTEXT_CAP / 2)}
     const ask = (/** @type {string} */ agent) =>
       call(systemFile, `${body(/** @type {Record<string, string>} */ (AGENTS)[agent])}\n\n---\n\nReview the change above as the instructions say. You can't read files or run tools here: everything you have is in the context. Report each problem you find with its file and line, how serious it is, and what's wrong; say "No findings" if there are none.`);
     const [first, ...rest] = Object.keys(AGENTS);
-    const reports = [{ agent: first, ...(await ask(first)) }];
-    reports.push(...(await Promise.all(rest.map(async (a) => ({ agent: a, ...(await ask(a)) })))));
     mkdirSync(join(out, name), { recursive: true });
-    writeFileSync(join(out, name, "run-1.json"), JSON.stringify({ case: name, recordedFrom: `calls.mjs --context ${mode} --model ${model}`, reports: reports.map((r) => ({ agent: r.agent, output: r.text })) }, null, 1));
-    costs[name] = { cost: reports.reduce((s, r) => s + r.cost, 0), contextChars: context.length, files: files.length };
-    writeFileSync(join(out, "costs.json"), JSON.stringify(costs, null, 1));
-    console.error(`${name}: ${files.length} files, ${Math.round(context.length / 1000)}k chars, reviewers $${costs[name].cost.toFixed(2)}`);
+    for (let r = 1; r <= runs; r++) {
+      if (existsSync(join(out, name, `run-${r}.json`))) continue;
+      const reports = [{ agent: first, ...(await ask(first)) }];
+      reports.push(...(await Promise.all(rest.map(async (a) => ({ agent: a, ...(await ask(a)) })))));
+      writeFileSync(join(out, name, `run-${r}.json`), JSON.stringify({ case: name, recordedFrom: `calls.mjs --context ${mode} --model ${model}`, reports: reports.map((x) => ({ agent: x.agent, output: x.text })) }, null, 1));
+      const cost = reports.reduce((s, x) => s + x.cost, 0);
+      costs[r === 1 ? name : `${name}/run-${r}`] = { cost, contextChars: context.length, files: files.length };
+      writeFileSync(join(out, "costs.json"), JSON.stringify(costs, null, 1));
+      console.error(`${name} run ${r}: ${files.length} snippets, ${Math.round(context.length / 1000)}k chars, reviewers $${cost.toFixed(2)}`);
+    }
   } finally {
     execFileSync("git", ["-C", clone, "worktree", "remove", "--force", dir], { stdio: "ignore" });
     rmSync(dir, { recursive: true, force: true });

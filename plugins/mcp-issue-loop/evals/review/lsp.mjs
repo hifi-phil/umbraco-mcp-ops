@@ -67,7 +67,7 @@ export function lspContext(dir, diff) {
     getScriptVersion: () => "1",
     getScriptSnapshot: (f) => (existsSync(f) ? ts.ScriptSnapshot.fromString(read(f)) : undefined),
     getCurrentDirectory: () => dir,
-    getCompilationSettings: () => ({ allowJs: true, checkJs: false, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext, jsx: ts.JsxEmit.Preserve, noEmit: true }),
+    getCompilationSettings: () => ({ allowJs: true, checkJs: false, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, jsx: ts.JsxEmit.Preserve, noEmit: true }),
     getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
     fileExists: (f) => existsSync(f),
     readFile: (f) => (existsSync(f) ? read(f) : undefined),
