@@ -135,6 +135,21 @@ Review this change the way review-loop's Step 2 does, using the mcp-review skill
 ${REPLY}
 `;
 
+// mcp-review's fork mode, from its own SKILL.md text (EVAL_FORK_MODE=1 writes <case>-forkmode):
+// the e2e prompt sets the mode the repo's CLAUDE.md would, points the context script at
+// change.diff (no git here) and at the reviewer definitions copied into the case.
+const FORKMODE_PROMPT = `---
+plugins: ["${PLUGIN}"]
+max_turns: 80
+timeout_seconds: 1500
+allowed_tools: [Read, Glob, Grep, Skill, Agent]
+---
+
+Review this change the way review-loop's Step 2 does: run the mcp-review skill in report-only mode on the change in \`change.diff\`, in its **fork mode** (treat the repo's \`CLAUDE.md\` as saying \`review mode: forks\` under a *Review* heading). The repository is checked out at the change's head. There's no GitHub access and no shell here, so the context script has already been run: the shared context is \`reviewers/context.txt\` (use it in place of \`/tmp/review-context.txt\`). Skip step 1's eligibility gate. In this eval the reviewer agents' definitions are in \`reviewers/roles/<agent>.md\`, not \`~/.claude/agents/\`.
+
+${REPLY}
+`;
+
 // Where a mined case's repo comes from: mine.mjs's clone when there is one, else GitHub.
 /** @param {string} repo */
 const source = (repo) => `repo="$case_dir/../../../../../.eval-cache/mine/${repo.split("/")[1]}"
@@ -219,7 +234,7 @@ function writeCase(dir, c, tag, prompt, replay) {
 
 for (const name of readdirSync(here)) {
   const p = join(here, name);
-  if (statSync(p).isDirectory() && /^(pr\d+-r\d+|[\w-]+-(pr\d+|c[0-9a-f]{7}))(-replay-\d+|-security|-single|-final-\d+|-fork)?$/.test(name)) rmSync(p, { recursive: true });
+  if (statSync(p).isDirectory() && /^(pr\d+-r\d+|[\w-]+-(pr\d+|c[0-9a-f]{7}))(-replay-\d+|-security|-single|-final-\d+|-fork|-forkmode)?$/.test(name)) rmSync(p, { recursive: true });
 }
 
 /** Writes a replay case per recorded run of `c`; returns how many. @param {Case} c */
@@ -290,6 +305,23 @@ if (process.env.EVAL_FINALS)
     }
   }
 if (finals) console.log(`wrote ${finals} final-review cases`);
+
+let forkModeCases = 0;
+if (process.env.EVAL_FORK_MODE) {
+  const roles = join(here, "../../.eval-cache/pr-review-toolkit/agents");
+  const ROLES = ["code-reviewer", "silent-failure-hunter", "pr-test-analyzer", "comment-analyzer", "type-design-analyzer"].map((r) => [r, join(roles, `${r}.md`)]).concat([["security-reviewer", join(here, "../../agents/security-reviewer.md")]]);
+  for (const c of [...cases, ...mined]) {
+    const fdir = join(here, `${c.name}-forkmode`);
+    writeCase(fdir, c, "forkmode", FORKMODE_PROMPT, true);
+    mkdirSync(join(fdir, "reviewers", "roles"), { recursive: true });
+    for (const [r, p] of ROLES) writeFileSync(join(fdir, "reviewers", "roles", `${r}.md`), readFileSync(p, "utf8"));
+    // The script's output, built beforehand (EVAL_FORK_CONTEXT=<dir> of <case>/context.txt).
+    const ctx = process.env.EVAL_FORK_CONTEXT && join(process.env.EVAL_FORK_CONTEXT, c.name, "context.txt");
+    if (ctx && existsSync(ctx)) writeFileSync(join(fdir, "reviewers", "context.txt"), readFileSync(ctx, "utf8"));
+    forkModeCases++;
+  }
+  console.log(`wrote ${forkModeCases} fork-mode cases`);
+}
 
 let agentCases = 0;
 for (const c of [...cases, ...mined]) {
