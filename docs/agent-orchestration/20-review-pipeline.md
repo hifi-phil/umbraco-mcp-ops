@@ -461,10 +461,18 @@ MCP tool descriptions, text naming a changed skill, callers across extension-les
 - **How the reviewers share the context: forks, not `claude -p` (direction 22-12-2026).** The
   main session builds or reads the shared context, then forks one reviewer per role; a fork
   inherits the session's context and reads it from cache, so it all stays in one review session
-  on the seat, with no nested CLI calls or API key. Spike on 6 cases: 39% cheaper than today,
-  noise equal, 78% of findings against the agents' 81% (the call-based reviewers got 100% on the
-  same cases, one run each). Being re-tested on 12 cases, 2 runs each, with each fork given its
-  role's instructions in its prompt and told to work from the shared context.
+  on the seat, with no nested CLI calls or API key. **Measured 22-12-2026 on 12 cases, 2 runs
+  each: 93% of findings against the agents' 88%, noise 94% against 92%, $2.02 a round against
+  $3.04 (34% less)**, level with the call-based reviewers (95%) and catching the two-hop bugs they
+  missed (#421, #433). What made it work, in order of effect:
+  - step 4 loads the mcp-review skill only after the forks report: without its severity rules it
+    called stale SKILL.md text a Nit, and findings fell to 42%;
+  - the main session reads only the shared context before forking, and each fork reads only its
+    own role file: when it read all six first, every fork carried all six roles (61%);
+  - the security fork is told to trace outside input through the code, try to get past each
+    filter, and check where a secret can end up: security findings went from 1 of 4 to 4 of 4.
+  Still missed in both runs: #446's "stop before merge_blocked". The design is `-fork` cases in
+  `build-cases.mjs` (EVAL_FORK_CONTEXT) and `calls.mjs --write-context`.
 - **This is changeable:** how step 4 runs is one setting (session or call), not a redesign. Shadow
   runs both on the same live PRs; if the call keeps what the session keeps there, or if cost
   matters more later, switch step 4 to a call, or use the session only for large or risky

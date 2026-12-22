@@ -128,9 +128,9 @@ allowed_tools: [Read, Glob, Grep, Agent]
 
 Review this change the way review-loop's Step 2 does, using the mcp-review skill in report-only mode, but with forked reviewers instead of spawned ones.
 
-1. Read \`reviewers/context.txt\` in full: the change and the code and text related to it. That's the shared context. Then read each file in \`reviewers/roles/\`: one reviewer's instructions each.
-2. For each role, call the Agent tool with subagent_type "fork". Its prompt is that role's instructions, pasted in full, followed by: "Review the change in the shared context above as these instructions say. Work from the context you already have; open a file only when a finding depends on code the context doesn't show, and say which. Report each problem with its file and line, how serious it is, and what's wrong, or say No findings." Fork all the roles in one turn, then wait for every report.
-3. Then do mcp-review's step 4 on the reports yourself: consolidate and confidence-filter them exactly as it says, reading the code where you need to.
+1. Read \`reviewers/context.txt\` in full: the change and the code and text related to it. That's the shared context. Read nothing else yet.
+2. Straight away, in one turn, call the Agent tool once for each file in \`reviewers/roles/\` (code-reviewer.md, silent-failure-hunter.md, pr-test-analyzer.md, comment-analyzer.md, type-design-analyzer.md, security-reviewer.md), each with subagent_type "fork" and the prompt: "Read reviewers/roles/<file> and follow those instructions only, reviewing the change in the shared context above. Work from that context; open another file only when a finding depends on code it doesn't show. Report each problem with its file and line, how serious it is, and what's wrong, or say No findings." For security-reviewer.md, add to that prompt: "Trace every input that comes from outside (a user, a PR or issue, an agent's or tool's output, a file, an environment variable) through the code in the context to where it's used. For each filter, sanitiser or check on the way, try to get past it: nested values, other encodings, case, whitespace, a different field. And check whether a credential, token or secret can end up in any output, log or message." Then wait for every report.
+3. Only now, with every report in, load the mcp-review skill (Skill tool) and read its step 4. Then do step 4 on the reports yourself, exactly as it says, including its severity rules (text an agent follows as instructions, such as a SKILL.md, is never a Nit), reading the code where you need to.
 
 ${REPLY}
 `;
