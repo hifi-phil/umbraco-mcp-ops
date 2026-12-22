@@ -405,6 +405,83 @@ so for real, run both on the next loop PRs and compare the findings.
     model on the light side. It's measured the same way, on a sample, before anything acts on it.
     Step 4 stays on Opus until then.
 
+**Reviewers as calls, not agent sessions (17-12-2026).** `calls.mjs` runs each reviewer (its
+real agent definition) as one model call on a context built once and cached; replay grades the
+reports with the same graders. On the 6 bug cases of the design search:
+
+| Design | Findings | Cost per run |
+|---|---|---|
+| Agent review (today) | 70% (79% on the 5 rerun) | $2.60 |
+| Calls, context = diff + touched files | 67% | $1.75 |
+| Calls, context from the language service (`lsp.mjs`), run 1 | 89% | $1.73, 34% less |
+| The same, run 2 (5 cases) | 63% | $1.08 (run 1's cache still warm) |
+
+- **Code bugs held:** #212's version check was caught in both runs (agents 2 of 3), #19's pinning
+  bug in both (agents 0 of 1).
+- **Text findings didn't:** #432's stale test and #446's leftover listing were caught in run 1,
+  missed in run 2; the agents catch both every time. For text the context is chosen by name
+  search, which finds the contradicting file only some of the time.
+- **Step 4 is now half the cost** and still an agent session; as a call it's the next saving.
+- **Next, if pursued:** better context for skill and doc text (references a change breaks, not
+  just names), 3 runs per case, and the healthy cases graded, before anything goes live. And three
+  fixes to `lsp.mjs`, seen in Editor #411's context (about 20k tokens):
+  - merge the many one-line definition snippets into nearby ranges, or drop them;
+  - for a caller that is an MCP tool, include its description (the text an LLM acts on, and
+    what #411's real finding was about), not just the part that references the change;
+  - keep `CLAUDE.md` first so it's cached, but consider only the sections that apply to the
+    files the change touches.
+**The whole review as calls (22-12-2026, about $55).** After the context fixes (snippets merged,
+MCP tool descriptions, text naming a changed skill, callers across extension-less imports), on
+12 bug cases (6 here, 6 in the MCP repos):
+- **Reviewers, 3 runs each, judged directly:** the calls raise 91% of known findings, the
+  agents' recorded reports 94%; code 91% against 92%, text 94% against 100%. One consistent miss,
+  #421, needs two hops (the changed function, its caller, where the caller's flag is set).
+- **The final review, same graders as the agents' replay:** call reviewers with step 4 as today's
+  agent session kept 95% against 88%, and passed every noise check (8 of 8 against 92%); step 4
+  read the code and caught #421. With step 4 as a call too, 86% against 88%, noise 8 of 8; it
+  lost #446's leftover listing in its one run.
+- **Cost of a round, reviewers and step 4 both as calls:** $1.31 against $3.04 for the agent
+  review on 11 of the cases, **57% less**. Step 4 as a call is $0.11 to $0.53 a case.
+- **Decided 22-12-2026: hybrid.** Reviewers run as calls on the shared cached context; step 4
+  stays an agent session. The reviewers in one context pick up most problems, and step 4, able to
+  read any code to check a claim, is the final backstop (it caught #421 when no reviewer did).
+  About 35% cheaper than today and finding more, against 57% for all calls.
+- **Local shadow on 10 recent real PRs (22-12-2026, about $45):** the hybrid, with review-loop's
+  own rules in step 4 (scope check against the issue, severity check, REVIEW-DECISIONS.md), at
+  each PR's round-1 head, against what review-loop actually posted:
+  - kept 19 of the real review's 25 findings (76%); with mcp-review's rules alone, 21 (84%);
+  - raised 40 Important findings the real review didn't (4 a PR, against its 2.5). A judge
+    reading the code found 33 real and 7 wrong; 6 matched what later real rounds went on to find.
+    Most are unhandled failure paths, bypassable checks, unsafe trust and untested new behaviour,
+    which review-loop's rules count as findings;
+  - cost $1.62 a round, against about $3 for the agent review in the evals.
+  So it finds more, and mostly real problems, a third earlier than rounds 2 and 3 do. More
+  Important findings in round 1 means more rework there; whether it means fewer rounds overall
+  is what the live shadow measures.
+- **How the reviewers share the context: forks, not `claude -p` (direction 22-12-2026).** The
+  main session builds or reads the shared context, then forks one reviewer per role; a fork
+  inherits the session's context and reads it from cache, so it all stays in one review session
+  on the seat, with no nested CLI calls or API key. **Measured 22-12-2026 on 12 cases, 2 runs
+  each: 93% of findings against the agents' 88%, noise 94% against 92%, $2.02 a round against
+  $3.04 (34% less)**, level with the call-based reviewers (95%) and catching the two-hop bugs they
+  missed (#421, #433). What made it work, in order of effect:
+  - step 4 loads the mcp-review skill only after the forks report: without its severity rules it
+    called stale SKILL.md text a Nit, and findings fell to 42%;
+  - the main session reads only the shared context before forking, and each fork reads only its
+    own role file: when it read all six first, every fork carried all six roles (61%);
+  - the security fork is told to trace outside input through the code, try to get past each
+    filter, and check where a secret can end up: security findings went from 1 of 4 to 4 of 4.
+  Still missed in both runs: #446's "stop before merge_blocked". The design is `-fork` cases in
+  `build-cases.mjs` (EVAL_FORK_CONTEXT) and `calls.mjs --write-context`.
+- **This is changeable:** how step 4 runs is one setting (session or call), not a redesign. Shadow
+  runs both on the same live PRs; if the call keeps what the session keeps there, or if cost
+  matters more later, switch step 4 to a call, or use the session only for large or risky
+  changes.
+
+- **What to measure next:** three context builders on the same cases, 3 runs each: touched files
+  only, the language service only, and both plus the text search. So far the saving comes from
+  the calls and the cache; what the language service adds to findings isn't shown yet.
+
 **The review design search (17-12-2026, about $92 of a $150 cap).** Goal: the lowest cost per
 PR that keeps the full review's findings and noise, MCP-repo cases weighted double. Tools, in
 `plugins/mcp-issue-loop/evals/review/`: `agents.mjs` (which agents raise which known finding,
@@ -535,4 +612,5 @@ fewer on average, measured with `scripts/review-metrics/`.
 | Where Jev runs | Phase 4 | **Decided 16-12-2026: a GitHub Action** (report-only in shadow; revisit at Phase 5 if the Worker should act on it) |
 | Jev triage for code hunks only (text always reviewed in full) | Phase 5 | **Decided 16-12-2026: yes**, and Jev, not the file extension, says whether a hunk is code or text |
 | Step 4 (consolidate, verify) on Sonnet: half the cost, about 2% of findings lost | Phase 5 | Stay on Opus |
+| How step 4 runs once reviewers are calls | Phase 5 | **Decided 22-12-2026: an agent session (hybrid)**, as the final backstop; changeable to a call, or a call for small changes only, on shadow results |
 | Claude Ship plan eligibility | Phase 6 | Keep our own gate |

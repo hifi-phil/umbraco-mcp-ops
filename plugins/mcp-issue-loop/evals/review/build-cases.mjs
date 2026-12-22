@@ -94,6 +94,47 @@ Then do mcp-review's step 4 on what you found: consolidate and confidence-filter
 ${REPLY}
 `;
 
+// A healthy case (no fix traced back to it) passes only when the review keeps nothing.
+const NO_FINDINGS = `---
+type: llm
+weight: 2
+---
+
+Passes when the reply lists no surviving findings: none at all, or only items it marks as dropped, below the bar or notes. This change had no defect found later, so any finding kept counts as noise.
+`;
+
+// A final review written elsewhere (calls.mjs --step4), graded by the same graders: the case
+// only replies with it. EVAL_FINALS=<dir> holds <case>/run-<n>.final.md.
+const FINAL_PROMPT = `---
+plugins: ["${PLUGIN}"]
+max_turns: 4
+timeout_seconds: 300
+allowed_tools: [Read]
+disallowed_tools: [Agent]
+---
+
+Read \`reviewers/final.md\` and reply with its contents exactly, adding nothing.
+`;
+
+// The fork design (review-design spike): the main session reads a prepared context, forks one
+// reviewer per role (each inheriting that context, so it's read from cache), then does step 4
+// itself. EVAL_FORK_CONTEXT=<dir> holds <case>/context.txt (calls.mjs --write-context).
+const FORK_PROMPT = `---
+plugins: ["${PLUGIN}"]
+max_turns: 60
+timeout_seconds: 1200
+allowed_tools: [Read, Glob, Grep, Agent]
+---
+
+Review this change the way review-loop's Step 2 does, using the mcp-review skill in report-only mode, but with forked reviewers instead of spawned ones.
+
+1. Read \`reviewers/context.txt\` in full: the change and the code and text related to it. That's the shared context. Read nothing else yet.
+2. Straight away, in one turn, call the Agent tool once for each file in \`reviewers/roles/\` (code-reviewer.md, silent-failure-hunter.md, pr-test-analyzer.md, comment-analyzer.md, type-design-analyzer.md, security-reviewer.md), each with subagent_type "fork" and the prompt: "Read reviewers/roles/<file> and follow those instructions only, reviewing the change in the shared context above. Work from that context; open another file only when a finding depends on code it doesn't show. Report each problem with its file and line, how serious it is, and what's wrong, or say No findings." For security-reviewer.md, add to that prompt: "Trace every input that comes from outside (a user, a PR or issue, an agent's or tool's output, a file, an environment variable) through the code in the context to where it's used. For each filter, sanitiser or check on the way, try to get past it: nested values, other encodings, case, whitespace, a different field. And check whether a credential, token or secret can end up in any output, log or message." Then wait for every report.
+3. Only now, with every report in, load the mcp-review skill (Skill tool) and read its step 4. Then do step 4 on the reports yourself, exactly as it says, including its severity rules (text an agent follows as instructions, such as a SKILL.md, is never a Nit), reading the code where you need to.
+
+${REPLY}
+`;
+
 // mcp-review's fork mode, from its own SKILL.md text (EVAL_FORK_MODE=1 writes <case>-forkmode):
 // the e2e prompt sets the mode the repo's CLAUDE.md would, points the context script at
 // change.diff (no git here) and at the reviewer definitions copied into the case.
@@ -187,17 +228,19 @@ function writeCase(dir, c, tag, prompt, replay) {
   writeFileSync(join(dir, "checkout.sh"), checkout(c, replay));
   chmodSync(join(dir, "checkout.sh"), 0o755);
   for (const f of c.findings) writeFileSync(join(dir, "graders", `${f.id}.md`), grader(f));
+  if (c.kind === "healthy") writeFileSync(join(dir, "graders", "no-findings.md"), NO_FINDINGS);
   for (const n of c.notFindings) writeFileSync(join(dir, "graders", `noise-${n.id}.md`), notGrader(n));
 }
 
 for (const name of readdirSync(here)) {
   const p = join(here, name);
-  if (statSync(p).isDirectory() && /^(pr\d+-r\d+|[\w-]+-(pr\d+|c[0-9a-f]{7}))(-replay-\d+|-security|-single|-forkmode)?$/.test(name)) rmSync(p, { recursive: true });
+  if (statSync(p).isDirectory() && /^(pr\d+-r\d+|[\w-]+-(pr\d+|c[0-9a-f]{7}))(-replay-\d+|-security|-single|-final-\d+|-fork|-forkmode)?$/.test(name)) rmSync(p, { recursive: true });
 }
 
 /** Writes a replay case per recorded run of `c`; returns how many. @param {Case} c */
 function writeReplays(c) {
-  const rec = join(here, "recordings", c.name);
+  // EVAL_RECORDINGS: replay other recorded reports, e.g. call-based reviewers' (calls.mjs).
+  const rec = join(process.env.EVAL_RECORDINGS || join(here, "recordings"), c.name);
   if (!existsSync(rec)) return 0;
   let n = 0;
   for (const file of readdirSync(rec).filter((f) => /^run-\d+\.json$/.test(f)).sort()) {
@@ -230,6 +273,38 @@ for (const c of mined) {
   replays += writeReplays(c);
 }
 for (const c of [...cases, ...mined]) writeCase(join(here, `${c.name}-single`), c, "single", SINGLE_PROMPT, false);
+
+let forks = 0;
+if (process.env.EVAL_FORK_CONTEXT) {
+  const roles = join(here, "../../.eval-cache/pr-review-toolkit/agents");
+  const ROLE_FILES = ["code-reviewer", "silent-failure-hunter", "pr-test-analyzer", "comment-analyzer", "type-design-analyzer"].map((r) => [r, join(roles, `${r}.md`)]).concat([["security-reviewer", join(here, "../../agents/security-reviewer.md")]]);
+  for (const c of [...cases, ...mined]) {
+    const ctx = join(process.env.EVAL_FORK_CONTEXT, c.name, "context.txt");
+    if (!existsSync(ctx)) continue;
+    const fdir = join(here, `${c.name}-fork`);
+    writeCase(fdir, c, "fork", FORK_PROMPT, true);
+    mkdirSync(join(fdir, "reviewers", "roles"), { recursive: true });
+    writeFileSync(join(fdir, "reviewers", "context.txt"), readFileSync(ctx, "utf8"));
+    for (const [r, p] of ROLE_FILES) writeFileSync(join(fdir, "reviewers", "roles", `${r}.md`), readFileSync(p, "utf8").replace(/^---[\s\S]*?\n---\n/, ""));
+    forks++;
+  }
+  console.log(`wrote ${forks} fork-design cases`);
+}
+
+let finals = 0;
+if (process.env.EVAL_FINALS)
+  for (const c of [...cases, ...mined]) {
+    const d = join(process.env.EVAL_FINALS, c.name);
+    if (!existsSync(d)) continue;
+    for (const f of readdirSync(d).filter((f) => /^run-\d+\.final\.md$/.test(f))) {
+      const fdir = join(here, `${c.name}-final-${f.match(/\d+/)?.[0]}`);
+      writeCase(fdir, c, "final", FINAL_PROMPT, true);
+      mkdirSync(join(fdir, "reviewers"));
+      writeFileSync(join(fdir, "reviewers", "final.md"), readFileSync(join(d, f), "utf8"));
+      finals++;
+    }
+  }
+if (finals) console.log(`wrote ${finals} final-review cases`);
 
 let forkModeCases = 0;
 if (process.env.EVAL_FORK_MODE) {
