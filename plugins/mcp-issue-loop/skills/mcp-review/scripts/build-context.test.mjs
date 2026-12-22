@@ -46,14 +46,16 @@ test("with TypeScript, the context holds the changed function and its caller", (
   }
 });
 
-test("without TypeScript, the context is the diff and the touched files, whole", () => {
+test("without TypeScript (and no install), the context is the diff and the touched files, whole", () => {
   const { dir, base, head } = fixture(false);
+  process.env.REVIEW_CONTEXT_NO_INSTALL = "1";
   try {
     const r = buildContext(dir, base, head, "cap the limit");
     assert.equal(r.mode, "touched files");
     assert.match(r.context, /<file path="b\.ts \(changed, whole file\)">/);
     assert.doesNotMatch(r.context, /a\.ts/);
   } finally {
+    delete process.env.REVIEW_CONTEXT_NO_INSTALL;
     rmSync(dir, { recursive: true, force: true });
   }
 });
