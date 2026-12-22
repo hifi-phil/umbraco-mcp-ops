@@ -42,9 +42,13 @@ function addedLines(diff) {
 function textNames(diff, file) {
   const section = diff.split(/^diff --git /m).find((s) => s.includes(`b/${file}\n`)) ?? "";
   const names = new Set();
+  // The skill or agent the file belongs to: other text names it by that.
+  const skill = /(?:^|\/)skills\/([\w-]+)\//.exec(file)?.[1] ?? /(?:^|\/)agents\/([\w-]+)\.md$/.exec(file)?.[1];
+  if (skill) names.add(skill);
   for (const row of section.split("\n")) {
     if (!/^[+-][^+-]/.test(row)) continue;
     for (const m of row.matchAll(/`([\w./:-]{4,60})`/g)) names.add(m[1]);
+    for (const m of row.matchAll(/\]\(([\w./-]+\.\w+)(?:#[\w-]+)?\)/g)) names.add(m[1].split("/").pop() ?? m[1]);
     const h = /^[+-]#+\s+(.{4,80})$/.exec(row);
     if (h) names.add(h[1].trim());
   }
@@ -70,7 +74,7 @@ export function lspContext(dir, diff) {
   });
   const program = service.getProgram();
 
-  /** @type {Map<string, { path: string, start: number, end: number, why: string, namePos?: number }>} */
+  /** @type {Map<string, { path: string, start: number, end: number, why: string, namePos?: number, lines?: boolean }>} */
   const snippets = new Map();
   /** The whole top-level declaration (or method) holding `pos` in `sf`. @param {import("typescript").SourceFile} sf @param {number} pos @param {string} why */
   const keep = (sf, pos, why) => {
@@ -127,14 +131,14 @@ export function lspContext(dir, diff) {
     } else if (!TEXT.test(file) && existsSync(full)) {
       // No language service for it (a shell script, workflow, config): the whole file.
       const n = readFileSync(full, "utf8").split("\n").length;
-      snippets.set(`${file}:whole`, { path: file, start: 0, end: -n, why: "changed, whole file" });
+      snippets.set(`${file}:whole`, { path: file, start: 0, end: -n, why: "changed, whole file", lines: true });
     } else if (TEXT.test(file) && existsSync(full)) {
       // The changed text's own section, and other places that name what it named.
       const body = readFileSync(full, "utf8").split("\n");
       const lns = [...lines].sort((a, b) => a - b);
       if (lns.length) {
         const from = Math.max(0, lns[0] - 15), to = Math.min(body.length, lns[lns.length - 1] + 15);
-        snippets.set(`${file}:text`, { path: file, start: -from, end: -to, why: "changed text" });
+        snippets.set(`${file}:text`, { path: file, start: -from, end: -to, why: "changed text", lines: true });
       }
       for (const name of textNames(diff, file)) {
         let hits = "";
@@ -144,18 +148,66 @@ export function lspContext(dir, diff) {
         for (const h of hits.split("\n").filter(Boolean).slice(0, 6)) {
           const [p, l] = h.split(":");
           if (p === file) continue;
-          snippets.set(`${p}:${l}`, { path: p, start: -Math.max(0, Number(l) - 6), end: -(Number(l) + 6), why: `names \`${name}\`` });
+          snippets.set(`${p}:${l}`, { path: p, start: -Math.max(0, Number(l) - 6), end: -(Number(l) + 6), why: `names \`${name}\``, lines: true });
         }
       }
     }
   }
 
+  // An MCP tool's description is text an LLM acts on: for every code file in the context, the
+  // `description` of an object that also has a `name` (a tool definition), whole.
+  for (const path of new Set([...snippets.values()].filter((s) => !s.lines && CODE.test(s.path)).map((s) => s.path))) {
+    const sf = program?.getSourceFile(join(dir, path));
+    if (!sf) continue;
+    const visit = (/** @type {import("typescript").Node} */ n) => {
+      if (ts.isObjectLiteralExpression(n)) {
+        const props = n.properties.filter(ts.isPropertyAssignment);
+        const has = (/** @type {string} */ k) => props.find((p) => p.name.getText(sf) === k);
+        const d = has("description");
+        if (d && has("name")) snippets.set(`${path}:desc:${d.getStart(sf)}`, { path, start: d.getStart(sf), end: d.getEnd(), why: "tool description" });
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
+
+  // Merge snippets of one file that overlap or sit within a few lines of each other, so the
+  // context isn't many one-line fragments.
+  const RANK = (/** @type {string} */ w) => (w.startsWith("changed") ? 0 : w === "tool description" ? 1 : w.startsWith("used") ? 2 : 3);
+  /** @type {Map<string, { path: string, start: number, end: number, why: string, namePos?: number }[]>} */
+  const byFile = new Map();
+  for (const s of snippets.values()) {
+    const k = `${s.path}|${s.lines ? "lines" : "code"}`;
+    if (!byFile.has(k)) byFile.set(k, []);
+    /** @type {any[]} */ (byFile.get(k)).push(s);
+  }
+  const merged = [];
+  for (const [k, list] of byFile) {
+    const lineMode = k.endsWith("|lines");
+    // Line-mode snippets store -line numbers; compare them as positive line numbers.
+    const lo = (/** @type {any} */ s) => (lineMode ? -s.start : s.start), hi = (/** @type {any} */ s) => (lineMode ? -s.end : s.end);
+    const gap = lineMode ? 3 : 300;
+    list.sort((a, b) => lo(a) - lo(b));
+    let cur = { ...list[0] };
+    for (const s of list.slice(1)) {
+      if (lo(s) <= hi(cur) + gap) {
+        if (lineMode) cur.end = -Math.max(hi(cur), hi(s));
+        else cur.end = Math.max(cur.end, s.end);
+        if (RANK(s.why) < RANK(cur.why)) cur.why = s.why;
+      } else {
+        merged.push(cur);
+        cur = { ...s };
+      }
+    }
+    merged.push(cur);
+  }
+
   /** @type {{ path: string, text: string }[]} */
   const out = [];
-  for (const s of snippets.values()) {
+  for (const s of merged) {
     const src = readFileSync(join(dir, s.path), "utf8");
     let text;
-    if (s.why === "changed text" || s.why.startsWith("names") || s.why === "changed, whole file") {
+    if (s.lines) {
       const lines = src.split("\n");
       const from = -s.start, to = -s.end;
       text = lines.slice(from, to).map((l, i) => `${from + i + 1}: ${l}`).join("\n");
@@ -166,6 +218,6 @@ export function lspContext(dir, diff) {
     out.push({ path: `${s.path} (${s.why})`, text: text.slice(0, MAX_SNIPPET) });
   }
   // Changed code first, then what it uses, then its callers and the text that names it.
-  const rank = (/** @type {string} */ p) => (/\(changed/.test(p) ? 0 : /used by/.test(p) ? 1 : 2);
+  const rank = (/** @type {string} */ p) => RANK(/\(([^)]*)\)$/.exec(p)?.[1] ?? "");
   return out.sort((a, b) => rank(a.path) - rank(b.path));
 }

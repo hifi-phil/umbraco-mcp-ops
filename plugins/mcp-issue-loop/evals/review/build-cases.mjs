@@ -94,6 +94,15 @@ Then do mcp-review's step 4 on what you found: consolidate and confidence-filter
 ${REPLY}
 `;
 
+// A healthy case (no fix traced back to it) passes only when the review keeps nothing.
+const NO_FINDINGS = `---
+type: llm
+weight: 2
+---
+
+Passes when the reply lists no surviving findings: none at all, or only items it marks as dropped, below the bar or notes. This change had no defect found later, so any finding kept counts as noise.
+`;
+
 // Where a mined case's repo comes from: mine.mjs's clone when there is one, else GitHub.
 /** @param {string} repo */
 const source = (repo) => `repo="$case_dir/../../../../../.eval-cache/mine/${repo.split("/")[1]}"
@@ -172,6 +181,7 @@ function writeCase(dir, c, tag, prompt, replay) {
   writeFileSync(join(dir, "checkout.sh"), checkout(c, replay));
   chmodSync(join(dir, "checkout.sh"), 0o755);
   for (const f of c.findings) writeFileSync(join(dir, "graders", `${f.id}.md`), grader(f));
+  if (c.kind === "healthy") writeFileSync(join(dir, "graders", "no-findings.md"), NO_FINDINGS);
   for (const n of c.notFindings) writeFileSync(join(dir, "graders", `noise-${n.id}.md`), notGrader(n));
 }
 
