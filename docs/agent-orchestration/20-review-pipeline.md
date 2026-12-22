@@ -446,6 +446,18 @@ MCP tool descriptions, text naming a changed skill, callers across extension-les
   stays an agent session. The reviewers in one context pick up most problems, and step 4, able to
   read any code to check a claim, is the final backstop (it caught #421 when no reviewer did).
   About 35% cheaper than today and finding more, against 57% for all calls.
+- **Local shadow on 10 recent real PRs (22-12-2026, about $45):** the hybrid, with review-loop's
+  own rules in step 4 (scope check against the issue, severity check, REVIEW-DECISIONS.md), at
+  each PR's round-1 head, against what review-loop actually posted:
+  - kept 19 of the real review's 25 findings (76%); with mcp-review's rules alone, 21 (84%);
+  - raised 40 Important findings the real review didn't (4 a PR, against its 2.5). A judge
+    reading the code found 33 real and 7 wrong; 6 matched what later real rounds went on to find.
+    Most are unhandled failure paths, bypassable checks, unsafe trust and untested new behaviour,
+    which review-loop's rules count as findings;
+  - cost $1.62 a round, against about $3 for the agent review in the evals.
+  So it finds more, and mostly real problems, a third earlier than rounds 2 and 3 do. More
+  Important findings in round 1 means more rework there; whether it means fewer rounds overall
+  is what the live shadow measures.
 - **This is changeable:** how step 4 runs is one setting (session or call), not a redesign. Shadow
   runs both on the same live PRs; if the call keeps what the session keeps there, or if cost
   matters more later, switch step 4 to a call, or use the session only for large or risky
