@@ -9,11 +9,13 @@ on:
   pull_request:
     paths:
       - 'plugins/*/scripts/**'
+      - 'plugins/*/skills/*/scripts/**'
       - '.github/workflows/plugin-scripts-test.yml'
   push:
     branches: [main]
     paths:
       - 'plugins/*/scripts/**'
+      - 'plugins/*/skills/*/scripts/**'
 
 jobs:
   # Named distinctly on purpose: cloud-skill-sync-test.yml also has a `lint` job, and the
@@ -54,3 +56,22 @@ jobs:
 
       - name: shellcheck (warnings, informational)
         run: xargs -a /tmp/scripts.txt shellcheck --severity=warning || true
+
+  # Node scripts that skills ship (build-context.mjs): their tests, with the repo's TypeScript
+  # installed (build-context uses the reviewed repo's own TypeScript; the root install stands in).
+  skill-node-scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: "Install (npm workspaces: one install at the root)"
+        run: npm ci
+      - name: node --test
+        run: |
+          mapfile -t tests < <(find plugins -path '*/skills/*/scripts/*' -name '*.test.mjs' | sort)
+          if [ ${#tests[@]} -eq 0 ]; then echo "no skill script tests found"; exit 0; fi
+          node --test "${tests[@]}"
