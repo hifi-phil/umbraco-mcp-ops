@@ -49,6 +49,16 @@ printf '## Usage\n' >> "$r/plugins/p/skills/a/SKILL.md"; printf '## Usage\nSee [
 git -C "$r" add -A; git -C "$r" commit -qm add; sed -i '/^## Usage/d' "$r/plugins/p/skills/a/SKILL.md"; git -C "$r" commit -qam rm
 expect "bare anchor link to another file's own heading not flagged" "$r" '#usage)' 0
 
+r="$(repo otherfile)"
+mkdir -p "$r/plugins/p/skills/c"; printf '## Usage\n' >> "$r/plugins/p/skills/a/SKILL.md"; printf '## Usage\n' > "$r/plugins/p/skills/c/SKILL.md"
+printf 'See [u](../c/SKILL.md#usage).\n' >> "$r/plugins/p/skills/b/SKILL.md"
+git -C "$r" add -A; git -C "$r" commit -qm add; sed -i '/^## Usage/d' "$r/plugins/p/skills/a/SKILL.md"; git -C "$r" commit -qam rm
+expect "link to a file the heading was not removed from not flagged" "$r" '#usage)' 0
+r="$(repo samefile)"
+printf '## Usage\n' >> "$r/plugins/p/skills/a/SKILL.md"; printf 'See [u](../a/SKILL.md#usage).\n' >> "$r/plugins/p/skills/b/SKILL.md"
+git -C "$r" add -A; git -C "$r" commit -qm add; sed -i '/^## Usage/d' "$r/plugins/p/skills/a/SKILL.md"; git -C "$r" commit -qam rm
+expect "link to the file the heading was removed from flagged" "$r" '#usage)' 1
+
 r="$(repo moved)"
 sed -i '/Step 2/d' "$r/plugins/p/skills/a/SKILL.md"; printf '## Step 2 — post it\n' >> "$r/docs/moved.md"
 git -C "$r" add -A; git -C "$r" commit -qm mv
