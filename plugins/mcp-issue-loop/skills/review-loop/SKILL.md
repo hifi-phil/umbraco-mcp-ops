@@ -61,8 +61,9 @@ changed. One about lines an earlier round already reviewed goes under *Notes* as
 findings as below. If that SHA isn't reachable (the branch was force-pushed), review the
 whole PR as a first round.
 
-**Always spawn them**, however small the change is or however prose-only: the size of a
-diff is never a reason to read it yourself instead. Reading the diff yourself is the "as a
+**Always spawn them** (or fork them, when `mcp-review` runs in fork mode), however small the
+change is or however prose-only: the size of a diff is never a reason to read it yourself
+instead. In round 2 and later, fork mode's base is the earlier round's SHA. Reading the diff yourself is the "as a
 whole" judgment below, on top of the reviewers, not a substitute for them. If they can't be
 spawned (no Agent tool, or a selected reviewer agent missing or failing to spawn), say so in the review and the outcome
 comment, and report `review_blocked` with that reason rather than a verdict on a review

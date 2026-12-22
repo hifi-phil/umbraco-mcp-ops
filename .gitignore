@@ -15,3 +15,6 @@ plugins/*/.eval-cache/
 
 # Test coverage reports (npm run coverage).
 coverage/
+# Mutation testing (scripts/mutation/check.mjs).
+**/reports/mutation/
+.stryker-tmp/

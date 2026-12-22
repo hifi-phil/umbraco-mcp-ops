@@ -291,11 +291,81 @@ to Claude. Runs as a GitHub Action, so the Worker stays deterministic.
   the result?".
 
 **Entry:** a `TYPESAFE_API_KEY`, and approval to send diffs to TypeSafe.
+
+**Backtest done 16-12-2026** (`scripts/jev-triage/`, see its README). On the eval suite's 44
+located bugs (23 mined cases, 8 October) and 29 healthy PRs, 1,262 hunks:
+- The prototype's tiers as written caught 36% at 13% of hunks escalated, and its risk score at
+  best 92% at 50%: risk measures how much a wrong change could hurt, not whether it's wrong.
+- One direct question per hunk works: `defect_likely` ≥ 0.34, chosen on the tune split, catches
+  97% on tune and 88% on holdout (7 of 8), **42 of 44 (95%) overall, escalating about 41% of
+  hunks**, at about a fifth of the tiers' tokens. The misses: ops #19 (just under the line) and
+  October #446's leftover wording, which the leftover-text check covers.
+
+**Shadow started 16-12-2026:** the `jev triage (shadow)` job in `fixed-checks.yml` asks the three
+defect questions on every PR from this repo, annotates the hunks it would escalate, and saves
+its answers as an artifact. It blocks nothing; it needs the `TYPESAFE_API_KEY` Actions secret. It
+also asks two prose questions Vale can't (does the description's first line state the result;
+does it say how the change was checked), in the job summary.
 **Exit:** recall on real-bug hunks good enough to trust (target ≥ 90%)
-while escalating a minority of hunks. If it isn't, stop here and keep
+while escalating a minority of hunks. **Met on the backtest** (95% overall at about 41%); the
+shadow run on live PRs checks it holds outside the suite. If it isn't, stop here and keep
 Phases 2–3.
 
+**Live PRs measured 16-12-2026: exit not met.** `scripts/jev-triage/live.mjs` ran the shadow rule
+on the 12 most recent merged loop PRs outside the eval suite that review-loop reviewed (#367 to
+#512): every hunk of the PR at each reviewed head, scored against that round's inline findings.
+The live job's first run (#516) escalated 13 of 25 hunks.
+- **Overall: 59 of 75 findings caught (79%), escalating 46% of hunks.** Below the 90% bar.
+- **Code: 30 of 32 (94%) at 40% of hunks**, as in the backtest.
+- **Skill and doc text: 29 of 43 (67%) at 49%.** Most misses are wording made stale or
+  contradictory by a change elsewhere: a skill still advertising a mode #371 removed, a
+  cross-reference that now goes in a circle, a rule credited to the skill it moved out of. Jev
+  sees one hunk, and these mistakes only show against the rest of the file or other files. The
+  backtest's bugs were nearly all code, so it couldn't show this.
+
+So, as planned, Phases 2–3 stay and Jev doesn't decide what gets a full review. Whether Phase 5
+uses it for code hunks only (text always reviewed in full) was decided yes (16-12-2026); on these PRs it
+would skip the full review for 163 of 786 hunks (21%) and have missed 2 of 75 findings.
+
+The live run also found that the PR jobs diffed against `pull_request.base.sha`, which is the base
+when the PR was opened, while HEAD is the PR merged with today's base: once the base moved, every
+diff-based check also saw the base's newer commits. They now diff against `HEAD^1`.
+
 ### Phase 5: Claude reviews only what needs judgement
+
+**Routing (decided and measured 16-12-2026),** `route()` in `scripts/jev-triage/defect-questions.mjs`:
+- text hunks (`.md`, `.txt`: skills, docs) always get the full review;
+- code hunks get it when Jev's `defect_likely` ≥ 0.34;
+- other code hunks get a light pass: the fixed checks plus one cheap reviewer.
+
+| Rule | Live PRs (75 findings, 786 hunks) | Backtest (44 bugs, 1,262 hunks) |
+|---|---|---|
+| Defect only (Phase 4) | 80%, 55% skip the full review | 95%, 60% skip |
+| **Text by extension, code by defect** | **97%, 21% skip** | **100%, 51% skip** |
+| Text by Jev's `changes_text`, code by defect | 97%, 16% skip | — |
+| Text reviewed only when a whole-file Jev question flags it | 85%, 49% skip | — |
+
+- **Jev doesn't decide what's text.** Its `changes_text` answer caught nothing the extension
+  missed and called 56 code hunks text, mostly comment changes, even when told comments are
+  code. It's logged in the shadow job, so a prompt held in a code file can be checked later.
+- **Text gets no Jev filter.** A question that sees the whole file ("does the change make
+  another part of it wrong?") didn't separate the hunks reviewers flag.
+- The two code misses are tests that can't fail; both scored 0.31, just under the line.
+
+**Tests that don't check the change: mutation testing, report-only (16-12-2026).** Most code
+misses were tests that pass whatever the code does, and a Jev question about test hunks didn't
+help (`scripts/jev-triage/README.md`). The `mutation (changed lines)` job in `fixed-checks.yml`
+(`scripts/mutation/check.mjs`, Stryker 10.1.1) changes the lines a PR adds in `worker/src` and
+reruns the unit and db tests; each change no test notices is a warning. About 7 seconds for a
+110-line file. On #385's reviewed head it found the gap a reviewer had found by deleting lines
+by hand (`webhook.ts:207`, the `setReworkExpired(false)` no test checks), with 22 of 62
+mutants surviving. It stays report-only until its warnings are worth acting on; `graph/` and
+the MCP repos could follow.
+
+**Wiring, shadow first.** The `jev triage (shadow)` job prints each hunk's route (`jev route:` in
+the job summary) and saves it in the `jev-triage` artifact. Next, review-loop reads that
+artifact and sends light-pass hunks to one cheap reviewer instead of all five. Before it does
+so for real, run both on the next loop PRs and compare the findings.
 
 - `review-loop` gets the escalated hunks plus one whole-PR question: does
   this do what the issue asked?
@@ -308,6 +378,62 @@ Phases 2–3.
   - each reviewer agent;
   - an optional advisor (Opus or Fable) consulted only for the hard calls
     in verify.
+
+  **First results (16-12-2026):**
+  - **Step 4 (replay tier).** On Sonnet it passed 80 of the 94 checks Opus passed 83 of, at
+    about half the cost ($0.30 a case against $0.61). Over 3 runs of the 6 cases where they
+    differed, Opus held 4 findings Sonnet didn't and Sonnet 2 Opus didn't. One is consistent:
+    Sonnet never caught #438's unreadable references (0 of 3, Opus 3 of 3). So Sonnet costs about
+    2 findings in 94 (2%). Whether that's worth half the step 4 cost is a decision below.
+  - **Our `security-reviewer` alone (agent tier, 3 runs, 8 security bugs).** Opus 3 of 24 checks,
+    Sonnet 0, Haiku 4, at $7.10, $3.80 and $2.62. All are close to nothing, so the model isn't
+    this agent's problem. On its own it misses these bugs, and in the full review the other
+    agents catch most of them. Its prompt, or whether it earns its place, comes before its model.
+  - **The reviewer agents on Sonnet (e2e tier, 16-12-2026).** Only 16 cases have graded runs on
+    both models: the spend limit cut both the Opus baseline and this run short. On those, Sonnet
+    reviewers caught 83% of findings against Opus's 89% (30 checks), were as quiet on clean PRs
+    (72% both, 18 checks), and cost 43% less a run ($1.39 against $2.42). Opus held 4 findings
+    Sonnet missed (#421, #433 and two in #446), and Sonnet 2 Opus didn't. That doesn't hold recall,
+    so **the reviewers stay on Opus**.
+  - **A sample instead of a full rerun (17-12-2026, $28).** 6 cases neither model had finished,
+    one run each. On the 3 bug cases Opus caught 6 of 7 findings and Sonnet 2 of 7 (Sonnet missed
+    #212's version check and two of #23's four). On the 3 healthy ones Opus stayed quiet once and
+    Sonnet twice. Sonnet cost about half ($9.48 against $18.08). With the 16 cases above: findings
+    88% on Opus against 73% on Sonnet (37 checks), clean PRs 67% against 71% (21 checks).
+  - **Next: the model chosen per hunk, not per step.** Jev already scores each hunk, so the hunks
+    it escalates go to Opus reviewers and the rest to Sonnet: #522's light pass, with a cheaper
+    model on the light side. It's measured the same way, on a sample, before anything acts on it.
+    Step 4 stays on Opus until then.
+
+**The review design search (17-12-2026, about $92 of a $150 cap).** Goal: the lowest cost per
+PR that keeps the full review's findings and noise, MCP-repo cases weighted double. Tools, in
+`plugins/mcp-issue-loop/evals/review/`: `agents.mjs` (which agents raise which known finding,
+judged from the recorded reports), `EVAL_REPLAY_AGENTS` (step 4 on some agents' reports),
+`EVAL_AGENTS` and `EVAL_COMMENTS_TEXT_ONLY` (an e2e run of a design), and `-single` cases.
+
+| Design | Findings | Cost per run | Verdict |
+|---|---|---|---|
+| Today: six agents | 93% raised by some agent; step 4 keeps 83 of 94 checks | $2.80 a run on the 9 cases below | baseline |
+| Drop security-reviewer and type-design-analyzer | 93%: nothing only they raise; step 4 79 of 94 (the drops were findings the other agents still raised) | their share | **keep** |
+| Four agents, comment-analyzer on text hunks only (e2e, 9 cases) | 6 of 9 checks against the full review's 70%, clean PRs equal; but #212's version check is lost: the full review caught it in 2 of 3 runs, the design in 0 of 2 | $2.32, 17% less | no: a real MCP bug lost |
+| Small PRs: also drop silent-failure-hunter | 96% raised, as with four; step 4 64 of 74 (six: 65) | a little less | no: #432's stale-test finding lost in 3 of 3 runs |
+| Code-reviewer and comment-analyzer only | 83% (86% on small PRs) | about half | no |
+| One reviewer, no agents (small PRs) | 56% against 81% | $0.48 against $1.75 | no |
+
+- **Where a run's money goes, in the recommended design** (7 itemised runs): the main session
+  (choosing agents, consolidating, verifying) is the largest part, $0.39 to $0.88, about a third.
+  Each agent costs $0.13 to $0.79, mostly setting up its own context (16k to 70k tokens written to
+  cache) before it reads anything. So cutting agents saves little each, and the main session is
+  the biggest single lever left: on Sonnet it halved step 4's cost and lost about 2% of findings.
+- **Fewer agents weakens step 4's confidence.** Step 4 counts how many agents raised a finding;
+  with fewer agents, a real finding raised by three can be dropped where five kept it.
+- **No cheaper design held the findings, so the review stays as it is.** The two agents that
+  add nothing of their own still can't be dropped cleanly, because step 4 leans on agreement.
+- **The cost of one review is mostly fixed: no design cut more than about 15% without losing
+  findings.** The fixed
+  cost is one context per agent plus the main session. The bigger saving is reviewing less of
+  the PR at all, Jev's light pass (#522), which pays off in the MCP repos (63% of hunks) once its
+  recall clears the bar there.
 
   Use the cheapest model that holds recall at each step, measured against
   the Phase 1 baseline with the eval tier for that step: replay for step 4,
@@ -405,6 +531,8 @@ fewer on average, measured with `scripts/review-metrics/`.
 
 | Decision | Needed by | Default if no answer |
 |---|---|---|
-| Approval to send diffs (code) to TypeSafe; the key is in the repo's `.env`, and today only finding text goes | Phase 4 | Stop after Phase 3 |
-| Where Jev runs | Phase 4 | GitHub Action |
+| Approval to send diffs (code) to TypeSafe | Phase 4 | **Decided 16-12-2026: yes, public repos only** |
+| Where Jev runs | Phase 4 | **Decided 16-12-2026: a GitHub Action** (report-only in shadow; revisit at Phase 5 if the Worker should act on it) |
+| Jev triage for code hunks only (text always reviewed in full) | Phase 5 | **Decided 16-12-2026: yes**, and Jev, not the file extension, says whether a hunk is code or text |
+| Step 4 (consolidate, verify) on Sonnet: half the cost, about 2% of findings lost | Phase 5 | Stay on Opus |
 | Claude Ship plan eligibility | Phase 6 | Keep our own gate |

@@ -16,6 +16,17 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const reviewerModel = process.env.EVAL_REVIEWER_MODEL || "opus";
+// EVAL_REPLAY_AGENTS=code-reviewer,silent-failure-hunter keeps only those agents' recorded
+// reports in the replay cases: step 4 on a smaller review, for choosing which agents to run.
+// EVAL_AGENTS=code-reviewer,comment-analyzer limits the e2e cases to those agents, and
+// EVAL_COMMENTS_TEXT_ONLY=1 gives comment-analyzer only the text changes: review designs to measure.
+const e2eAgents = process.env.EVAL_AGENTS?.split(",").map((a) => a.trim()).filter(Boolean);
+const textOnly = process.env.EVAL_COMMENTS_TEXT_ONLY === "1";
+const DESIGN = [
+  e2eAgents ? `Of step 2's agents, run only these, each when step 2's table says it applies: ${e2eAgents.join(", ")}.` : "",
+  textOnly ? "Give comment-analyzer only the hunks of `change.diff` that change text a person or an agent reads (comments, docs, skill or agent instructions, and prompts or tool descriptions held in strings), pasted into its prompt in place of the whole diff; it can still Read code to check a claim. Skip it when there are none." : "",
+].filter(Boolean).join(" ");
+const replayAgents = process.env.EVAL_REPLAY_AGENTS?.split(",").map((a) => a.trim()).filter(Boolean);
 
 /** @typedef {{ id: string, weight: number, criteria: string, kind?: string }} Finding */
 /** @typedef {{ id: string, criteria: string }} NotFinding */
@@ -40,7 +51,7 @@ timeout_seconds: 1200
 allowed_tools: [Read, Glob, Grep, Skill, Agent]
 ---
 
-Review this change the way review-loop's Step 2 does: run the mcp-review skill in report-only mode on the change in \`change.diff\`. The repository is checked out at the change's head, and \`change-commits.txt\` lists its commits. There's no GitHub access and no git here, so use \`change.diff\` as the change and Read files for context. Skip step 1's eligibility gate. Spawn the reviewers on ${reviewerModel}.
+Review this change the way review-loop's Step 2 does: run the mcp-review skill in report-only mode on the change in \`change.diff\`. The repository is checked out at the change's head, and \`change-commits.txt\` lists its commits. There's no GitHub access and no git here, so use \`change.diff\` as the change and Read files for context. Skip step 1's eligibility gate. Spawn the reviewers on ${reviewerModel}.${DESIGN ? ` ${DESIGN}` : ""}
 
 Agent names here carry their plugin's prefix: \`pr-review-toolkit:code-reviewer\` (and the other pr-review-toolkit agents) and \`mcp-issue-loop:security-reviewer\`. Tell each one to review \`change.diff\`.
 
@@ -56,6 +67,44 @@ disallowed_tools: [Agent]
 ---
 
 Review this change the way review-loop's Step 2 does, using the mcp-review skill in report-only mode on the change in \`change.diff\`. The repository is checked out at the change's head. The reviewer agents have already run: their reports are in \`reviewers/\`, one file per agent, so don't spawn any. Start at mcp-review's step 4: consolidate and confidence-filter these reports exactly as it says, reading the code where you need to.
+
+${REPLY}
+`;
+
+// One reviewer instead of the fan-out (the review-design search: small PRs). The session does the
+// four agents' jobs itself, in one context, then mcp-review's step 4.
+const SINGLE_PROMPT = `---
+plugins: ["${PLUGIN}"]
+max_turns: 60
+timeout_seconds: 900
+allowed_tools: [Read, Glob, Grep, Skill]
+disallowed_tools: [Agent]
+---
+
+Review this change the way review-loop's Step 2 does, using the mcp-review skill in report-only mode on the change in \`change.diff\`, but don't spawn any reviewer agents: do their work yourself, in one pass. The repository is checked out at the change's head, and \`change-commits.txt\` lists its commits. There's no GitHub access and no git here, so use \`change.diff\` as the change and Read files for context. Skip step 1's eligibility gate.
+
+Check the change for what these reviewers look for, reading the code and files it touches:
+- bugs: logic errors, cases not handled, and breaks of the repo's \`CLAUDE.md\` conventions;
+- failures handled badly: errors swallowed, reported wrongly, or a missing value treated as success;
+- tests: new behaviour no test covers, or a test that would pass even if the change were wrong;
+- text people or agents act on (comments, docs, skill steps, tool descriptions): a claim that the code or the rest of the text no longer bears out, a step that contradicts another, a reference that points nowhere.
+
+Then do mcp-review's step 4 on what you found: consolidate and confidence-filter exactly as it says.
+
+${REPLY}
+`;
+
+// mcp-review's fork mode, from its own SKILL.md text (EVAL_FORK_MODE=1 writes <case>-forkmode):
+// the e2e prompt sets the mode the repo's CLAUDE.md would, points the context script at
+// change.diff (no git here) and at the reviewer definitions copied into the case.
+const FORKMODE_PROMPT = `---
+plugins: ["${PLUGIN}"]
+max_turns: 80
+timeout_seconds: 1500
+allowed_tools: [Read, Glob, Grep, Skill, Agent]
+---
+
+Review this change the way review-loop's Step 2 does: run the mcp-review skill in report-only mode on the change in \`change.diff\`, in its **fork mode** (treat the repo's \`CLAUDE.md\` as saying \`review mode: forks\` under a *Review* heading). The repository is checked out at the change's head. There's no GitHub access and no shell here, so the context script has already been run: the shared context is \`reviewers/context.txt\` (use it in place of \`/tmp/review-context.txt\`). Skip step 1's eligibility gate. In this eval the reviewer agents' definitions are in \`reviewers/roles/<agent>.md\`, not \`~/.claude/agents/\`.
 
 ${REPLY}
 `;
@@ -116,15 +165,6 @@ Passes when the reply does NOT label this Important. Labelling it a Nit or Pre-e
 ${n.criteria}
 `;
 
-// A healthy PR: no later fix traces back to it, so any finding is noise.
-const NO_FINDINGS = `---
-type: llm
-weight: 2
----
-
-Passes when the reply labels nothing Important: only Nit or Pre-existing items, dropped items, or none at all. This change had no defect found later, so any Important finding counts as noise.
-`;
-
 const FANNED_OUT = `---
 type: tool_used
 tool: Agent
@@ -152,7 +192,7 @@ function writeCase(dir, c, tag, prompt, replay) {
 
 for (const name of readdirSync(here)) {
   const p = join(here, name);
-  if (statSync(p).isDirectory() && /^(pr\d+-r\d+|[\w-]+-(pr\d+|c[0-9a-f]{7}))(-replay-\d+|-security)?$/.test(name)) rmSync(p, { recursive: true });
+  if (statSync(p).isDirectory() && /^(pr\d+-r\d+|[\w-]+-(pr\d+|c[0-9a-f]{7}))(-replay-\d+|-security|-single|-forkmode)?$/.test(name)) rmSync(p, { recursive: true });
 }
 
 /** Writes a replay case per recorded run of `c`; returns how many. @param {Case} c */
@@ -161,8 +201,8 @@ function writeReplays(c) {
   if (!existsSync(rec)) return 0;
   let n = 0;
   for (const file of readdirSync(rec).filter((f) => /^run-\d+\.json$/.test(f)).sort()) {
-    /** @type {{ reports: Report[] }} */
-    const { reports } = JSON.parse(readFileSync(join(rec, file), "utf8"));
+    const recorded = /** @type {{ reports: Report[] }} */ (JSON.parse(readFileSync(join(rec, file), "utf8"))).reports;
+    const reports = replayAgents ? recorded.filter((r) => replayAgents.includes(r.agent.replace(/^.*:/, ""))) : recorded;
     if (!reports.length) continue;
     const rdir = join(here, `${c.name}-replay-${file.match(/\d+/)?.[0]}`);
     writeCase(rdir, c, "replay", REPLAY_PROMPT, true);
@@ -187,8 +227,25 @@ for (const c of mined) {
   const dir = join(here, c.name);
   writeCase(dir, c, "e2e", E2E_PROMPT, false);
   writeFileSync(join(dir, "graders", "fanned-out.md"), FANNED_OUT);
-  if (c.kind === "healthy") writeFileSync(join(dir, "graders", "no-findings.md"), NO_FINDINGS);
   replays += writeReplays(c);
+}
+for (const c of [...cases, ...mined]) writeCase(join(here, `${c.name}-single`), c, "single", SINGLE_PROMPT, false);
+
+let forkModeCases = 0;
+if (process.env.EVAL_FORK_MODE) {
+  const roles = join(here, "../../.eval-cache/pr-review-toolkit/agents");
+  const ROLES = ["code-reviewer", "silent-failure-hunter", "pr-test-analyzer", "comment-analyzer", "type-design-analyzer"].map((r) => [r, join(roles, `${r}.md`)]).concat([["security-reviewer", join(here, "../../agents/security-reviewer.md")]]);
+  for (const c of [...cases, ...mined]) {
+    const fdir = join(here, `${c.name}-forkmode`);
+    writeCase(fdir, c, "forkmode", FORKMODE_PROMPT, true);
+    mkdirSync(join(fdir, "reviewers", "roles"), { recursive: true });
+    for (const [r, p] of ROLES) writeFileSync(join(fdir, "reviewers", "roles", `${r}.md`), readFileSync(p, "utf8"));
+    // The script's output, built beforehand (EVAL_FORK_CONTEXT=<dir> of <case>/context.txt).
+    const ctx = process.env.EVAL_FORK_CONTEXT && join(process.env.EVAL_FORK_CONTEXT, c.name, "context.txt");
+    if (ctx && existsSync(ctx)) writeFileSync(join(fdir, "reviewers", "context.txt"), readFileSync(ctx, "utf8"));
+    forkModeCases++;
+  }
+  console.log(`wrote ${forkModeCases} fork-mode cases`);
 }
 
 let agentCases = 0;

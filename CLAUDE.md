@@ -14,6 +14,13 @@ tooling (`release-tag.yml`, `sync-main-to-dev.yml`) keys off that
 specific commit landing on `main`. `release-and-branching`'s own
 base-branch detection (`git branch -a`) picks this up automatically.
 
+## Review
+
+review mode: forks
+
+`mcp-review`'s fork mode: the reviewers fork from one shared context instead of each building
+its own. Delete this line to go back to spawned reviewers.
+
 ## Releases
 
 A release is the marketplace version (`.claude-plugin/marketplace.json`

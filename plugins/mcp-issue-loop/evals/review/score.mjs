@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Scores an e2e run the way the plan counts it (Phase 1), from `claude plugin eval --json`:
 // - recall: a known bug is caught when more than half of its case's runs pass its grader;
-// - noise: a healthy case is noisy when more than half of its runs keep a finding;
 // - agreement: how often a case's runs all agree on a grader, the run-to-run swing.
 // Mined cases are split by tune and holdout; the October cases (cases.json) report apart.
 // Usage: node score.mjs <result.json> [<result.json> ...]   (several runs of one suite pool)
@@ -54,11 +53,12 @@ function tally(rs) {
   return t;
 }
 
+// "no-findings" is the healthy-case grader older result files carry; it is not a bug grader.
 const isBugGrader = (/** @type {string} */ g) => g !== "fanned-out" && g !== "no-findings" && !g.startsWith("noise-");
 
 /** @param {string} label @param {(name: string) => boolean} pick */
 function report(label, pick) {
-  let bugs = 0, caught = 0, healthy = 0, noisy = 0, graders = 0, unanimous = 0;
+  let bugs = 0, caught = 0, graders = 0, unanimous = 0;
   /** @type {string[]} */
   const missed = [];
   for (const [name, rs] of runs) {
@@ -66,10 +66,7 @@ function report(label, pick) {
     for (const [g, x] of tally(rs)) {
       graders++;
       if (x.pass === 0 || x.pass === x.runs) unanimous++;
-      if (g === "no-findings") {
-        healthy++;
-        if (x.pass * 2 <= x.runs) noisy++;
-      } else if (isBugGrader(g)) {
+      if (isBugGrader(g)) {
         bugs++;
         if (x.pass * 2 > x.runs) caught++;
         else missed.push(`${name}/${g} (${x.pass}/${x.runs})`);
@@ -78,7 +75,6 @@ function report(label, pick) {
   }
   const pct = (/** @type {number} */ a, /** @type {number} */ b) => (b ? `${Math.round((100 * a) / b)}%` : "-");
   console.log(`${label}: recall ${caught}/${bugs} (${pct(caught, bugs)})` +
-    (healthy ? `, noisy ${noisy}/${healthy} healthy (${pct(noisy, healthy)})` : "") +
     `, runs agree on ${pct(unanimous, graders)} of graders`);
   if (missed.length) console.log(`  missed: ${missed.join(", ")}`);
 }
