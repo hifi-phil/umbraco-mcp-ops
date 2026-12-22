@@ -34,6 +34,9 @@ const step4Session = argv.includes("--step4-session");
 // issue, severity check, asked for by the issue, REVIEW-DECISIONS.md), as a live round 1 does;
 // written to run-<n>.loop.md.
 const loopRules = argv.includes("--review-loop");
+// --write-context: only write each case's context to <out>/<case>/context.txt (for the fork
+// design, where the main session reads it and forks the reviewers); no model calls.
+const writeOnly = argv.includes("--write-context");
 const LOOP_RULES = (readFileSync(join(here, "../../skills/review-loop/SKILL.md"), "utf8").match(/\*\*Scope check\.\*\*[\s\S]*?(?=\*\*Then, and only then, read the work log)/) ?? [""])[0];
 const sessionOut = loopRules ? "loop" : "session";
 const STEP4 = (readFileSync(join(here, "../../skills/mcp-review/SKILL.md"), "utf8").match(/## 4\. Consolidate[\s\S]*?(?=\n## 5)/) ?? [""])[0];
@@ -108,7 +111,8 @@ for (const name of names) {
     console.error(`${name}: no such case`);
     continue;
   }
-  if (existsSync(join(out, name, `run-${runs}.json`)) && (!step4 || existsSync(join(out, name, `run-${runs}.final.md`))) && (!step4Session || existsSync(join(out, name, `run-${runs}.${sessionOut}.md`)))) continue;
+  if (writeOnly && existsSync(join(out, name, "context.txt"))) continue;
+  if (!writeOnly && existsSync(join(out, name, `run-${runs}.json`)) && (!step4 || existsSync(join(out, name, `run-${runs}.final.md`))) && (!step4Session || existsSync(join(out, name, `run-${runs}.${sessionOut}.md`)))) continue;
   const { clone, dir, diff } = checkout(c);
   try {
     const files = mode === "lsp" ? await lspContext(dir, diff) : filesContext(dir, diff);
@@ -129,6 +133,12 @@ ${diff.slice(0, CONTEXT_CAP / 2)}
     }
     const systemFile = join(dir, ".review-context.txt");
     writeFileSync(systemFile, context);
+    if (writeOnly) {
+      mkdirSync(join(out, name), { recursive: true });
+      writeFileSync(join(out, name, "context.txt"), context);
+      console.error(`${name}: context ${Math.round(context.length / 1000)}k chars`);
+      continue;
+    }
     const ask = (/** @type {string} */ agent) =>
       call(systemFile, `${body(/** @type {Record<string, string>} */ (AGENTS)[agent])}\n\n---\n\nReview the change above as the instructions say. You can't read files or run tools here: everything you have is in the context. Report each problem you find with its file and line, how serious it is, and what's wrong; say "No findings" if there are none.`);
     const [first, ...rest] = Object.keys(AGENTS);

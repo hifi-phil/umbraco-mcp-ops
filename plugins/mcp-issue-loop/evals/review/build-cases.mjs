@@ -116,6 +116,25 @@ disallowed_tools: [Agent]
 Read \`reviewers/final.md\` and reply with its contents exactly, adding nothing.
 `;
 
+// The fork design (review-design spike): the main session reads a prepared context, forks one
+// reviewer per role (each inheriting that context, so it's read from cache), then does step 4
+// itself. EVAL_FORK_CONTEXT=<dir> holds <case>/context.txt (calls.mjs --write-context).
+const FORK_PROMPT = `---
+plugins: ["${PLUGIN}"]
+max_turns: 60
+timeout_seconds: 1200
+allowed_tools: [Read, Glob, Grep, Agent]
+---
+
+Review this change the way review-loop's Step 2 does, using the mcp-review skill in report-only mode, but with forked reviewers instead of spawned ones.
+
+1. Read \`reviewers/context.txt\` in full: the change and the code and text related to it. That's the shared context. Then read each file in \`reviewers/roles/\`: one reviewer's instructions each.
+2. For each role, call the Agent tool with subagent_type "fork". Its prompt is that role's instructions, pasted in full, followed by: "Review the change in the shared context above as these instructions say. Work from the context you already have; open a file only when a finding depends on code the context doesn't show, and say which. Report each problem with its file and line, how serious it is, and what's wrong, or say No findings." Fork all the roles in one turn, then wait for every report.
+3. Then do mcp-review's step 4 on the reports yourself: consolidate and confidence-filter them exactly as it says, reading the code where you need to.
+
+${REPLY}
+`;
+
 // Where a mined case's repo comes from: mine.mjs's clone when there is one, else GitHub.
 /** @param {string} repo */
 const source = (repo) => `repo="$case_dir/../../../../../.eval-cache/mine/${repo.split("/")[1]}"
@@ -200,7 +219,7 @@ function writeCase(dir, c, tag, prompt, replay) {
 
 for (const name of readdirSync(here)) {
   const p = join(here, name);
-  if (statSync(p).isDirectory() && /^(pr\d+-r\d+|[\w-]+-(pr\d+|c[0-9a-f]{7}))(-replay-\d+|-security|-single|-final-\d+)?$/.test(name)) rmSync(p, { recursive: true });
+  if (statSync(p).isDirectory() && /^(pr\d+-r\d+|[\w-]+-(pr\d+|c[0-9a-f]{7}))(-replay-\d+|-security|-single|-final-\d+|-fork)?$/.test(name)) rmSync(p, { recursive: true });
 }
 
 /** Writes a replay case per recorded run of `c`; returns how many. @param {Case} c */
@@ -239,6 +258,23 @@ for (const c of mined) {
   replays += writeReplays(c);
 }
 for (const c of [...cases, ...mined]) writeCase(join(here, `${c.name}-single`), c, "single", SINGLE_PROMPT, false);
+
+let forks = 0;
+if (process.env.EVAL_FORK_CONTEXT) {
+  const roles = join(here, "../../.eval-cache/pr-review-toolkit/agents");
+  const ROLE_FILES = ["code-reviewer", "silent-failure-hunter", "pr-test-analyzer", "comment-analyzer", "type-design-analyzer"].map((r) => [r, join(roles, `${r}.md`)]).concat([["security-reviewer", join(here, "../../agents/security-reviewer.md")]]);
+  for (const c of [...cases, ...mined]) {
+    const ctx = join(process.env.EVAL_FORK_CONTEXT, c.name, "context.txt");
+    if (!existsSync(ctx)) continue;
+    const fdir = join(here, `${c.name}-fork`);
+    writeCase(fdir, c, "fork", FORK_PROMPT, true);
+    mkdirSync(join(fdir, "reviewers", "roles"), { recursive: true });
+    writeFileSync(join(fdir, "reviewers", "context.txt"), readFileSync(ctx, "utf8"));
+    for (const [r, p] of ROLE_FILES) writeFileSync(join(fdir, "reviewers", "roles", `${r}.md`), readFileSync(p, "utf8").replace(/^---[\s\S]*?\n---\n/, ""));
+    forks++;
+  }
+  console.log(`wrote ${forks} fork-design cases`);
+}
 
 let finals = 0;
 if (process.env.EVAL_FINALS)

@@ -458,6 +458,13 @@ MCP tool descriptions, text naming a changed skill, callers across extension-les
   So it finds more, and mostly real problems, a third earlier than rounds 2 and 3 do. More
   Important findings in round 1 means more rework there; whether it means fewer rounds overall
   is what the live shadow measures.
+- **How the reviewers share the context: forks, not `claude -p` (direction 22-12-2026).** The
+  main session builds or reads the shared context, then forks one reviewer per role; a fork
+  inherits the session's context and reads it from cache, so it all stays in one review session
+  on the seat, with no nested CLI calls or API key. Spike on 6 cases: 39% cheaper than today,
+  noise equal, 78% of findings against the agents' 81% (the call-based reviewers got 100% on the
+  same cases, one run each). Being re-tested on 12 cases, 2 runs each, with each fork given its
+  role's instructions in its prompt and told to work from the shared context.
 - **This is changeable:** how step 4 runs is one setting (session or call), not a redesign. Shadow
   runs both on the same live PRs; if the call keeps what the session keeps there, or if cost
   matters more later, switch step 4 to a call, or use the session only for large or risky
