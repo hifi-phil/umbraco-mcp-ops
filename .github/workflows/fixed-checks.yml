@@ -203,6 +203,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: leftover check self-test
+        run: scripts/leftover-check/test.sh
       # Report-only: names this PR removes that other files still use (pre-PR check 1).
       - name: leftover check
         env:
