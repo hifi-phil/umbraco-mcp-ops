@@ -15,6 +15,7 @@
 // Usage: node scripts/leftover-check/check.mjs <base> [head]   (prints `file:line` hits;
 //        exit 0 always: report-only)
 import { execFileSync } from "node:child_process";
+import { posix } from "node:path";
 
 const [base, head = "HEAD"] = process.argv.slice(2);
 if (!base) {
@@ -88,8 +89,9 @@ for (const name of gone) {
 // Removed headings and skill folders, looked for under plugins/ and docs/ only.
 const SCOPE = ["plugins/", "docs/"];
 const inScope = (/** @type {string} */ f) => SCOPE.some((d) => f.startsWith(d));
-/** @param {string} needle @param {(f: string) => boolean} skip @param {string} label */
-const report = (needle, skip, label) => {
+/** @param {string} needle @param {(f: string) => boolean} skip @param {string} label
+ *  @param {(file: string, text: string) => boolean} [keep] extra test on the matching line */
+const report = (needle, skip, label, keep = () => true) => {
   let out = "";
   try {
     out = git(["grep", "-n", "-F", "-e", needle, head, "--", ...SCOPE]);
@@ -100,6 +102,8 @@ const report = (needle, skip, label) => {
     const rest = hit.slice(head.length + 1);
     const file = rest.slice(0, rest.indexOf(":"));
     if (skip(file)) continue;
+    const afterLine = rest.indexOf(":", file.length + 1);
+    if (!keep(file, rest.slice(afterLine + 1))) continue;
     hits.push(`${rest.slice(0, 200)}  ← ${label}`);
     if (process.env.GITHUB_ACTIONS) {
       const line = rest.slice(file.length + 1, rest.indexOf(":", file.length + 1));
@@ -107,7 +111,7 @@ const report = (needle, skip, label) => {
     }
   }
 };
-const anchor = (/** @type {string} */ t) => t.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").trim().replace(/\s/g, "-");
+const anchor = (/** @type {string} */ t) => t.toLowerCase().replace(/[^\p{L}\p{N}_\s-]/gu, "").trim().replace(/\s/g, "-");
 
 // Skill folders: a SKILL.md at base with no SKILL.md at the same path at head, and no
 // skill of that name anywhere at head (a move to another plugin is not a removal).
@@ -129,7 +133,7 @@ const addedHeadings = new Set();
 /** @type {Map<string, Set<string>>} */
 const removedHeadings = new Map(); // heading text -> files it was removed from
 let cur = "";
-for (const line of git(["diff", "--no-renames", "-U0", base, head, "--", ...SCOPE, ":(glob)**/*.md"]).split("\n")) {
+for (const line of git(["diff", "--no-renames", "-U0", base, head, "--", ":(glob)plugins/**/*.md", ":(glob)docs/**/*.md"]).split("\n")) {
   if (line.startsWith("--- ")) cur = line.slice(4).replace(/^a\//, "");
   else if (line.startsWith("+++ ")) cur = line === "+++ /dev/null" ? cur : line.slice(4).replace(/^b\//, "");
   const m = /^([-+])#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
@@ -146,7 +150,13 @@ for (const [text, files] of removedHeadings) {
   goneHeadings++;
   const anchorLink = `#${anchor(text)})`;
   report(`\`${text}\``, (f) => files.has(f), `heading "${text}"`);
-  report(anchorLink, (f) => files.has(f), `heading "${text}"`);
+  // Only a link whose path part resolves to a file the heading was removed from counts: a bare
+  // (#anchor) points at the linking file's own heading, so it never names the removed one.
+  const pointsAtRemoved = (/** @type {string} */ file, /** @type {string} */ line) =>
+    [...line.matchAll(/\(([^()#\s]*)#([^()\s]*)\)/g)].some(
+      (l) => l[1] && `#${l[2]})` === anchorLink && files.has(posix.normalize(posix.join(posix.dirname(file), l[1]))),
+    );
+  report(anchorLink, (f) => files.has(f), `heading "${text}"`, pointsAtRemoved);
 }
 
 console.log(`leftover check: ${gone.length + goneSkills.length + goneHeadings} names removed, ${hits.length} places still use them`);

@@ -26,6 +26,29 @@ sed -i '/Step 2/d' "$r/plugins/p/skills/a/SKILL.md"; git -C "$r" commit -qam rm
 expect "removed heading flagged" "$r" 'heading "Step 2 — post it"' 1
 expect "anchor link found" "$r" 'SKILL.md:3:.*#step-2--post-it)' 1
 
+r="$(repo backtick)"
+sed -i '/Step 2/d' "$r/plugins/p/skills/a/SKILL.md"; sed -i '/See \[post\]/d' "$r/plugins/p/skills/b/SKILL.md"; git -C "$r" commit -qam rm
+expect "backticked heading name found on its own" "$r" 'SKILL.md:3:.*heading "Step 2' 1
+
+r="$(repo shell)"
+sed -i '/Step 2/d' "$r/plugins/p/skills/a/SKILL.md"; printf '# Step 2 — post it\n' > "$r/plugins/p/a.sh"
+git -C "$r" add -A; git -C "$r" commit -qm sh
+expect "heading-like comment in a .sh file does not hide a removal" "$r" 'heading "Step 2 — post it"' 1
+r="$(repo shellrm)"
+printf '# Gone heading\n' > "$r/plugins/p/a.sh"; printf 'See `Gone heading`.\n' > "$r/docs/c.md"; git -C "$r" add -A; git -C "$r" commit -qm add
+sed -i '/Gone heading/d' "$r/plugins/p/a.sh"; git -C "$r" commit -qam rm
+expect "comment removed from a .sh file is not a removed heading" "$r" 'Gone heading' 0
+
+r="$(repo underscore)"
+printf '## The review_passed outcome\n' >> "$r/plugins/p/skills/a/SKILL.md"; printf 'See [x](../a/SKILL.md#the-review_passed-outcome).\n' >> "$r/plugins/p/skills/b/SKILL.md"
+git -C "$r" add -A; git -C "$r" commit -qm add; sed -i '/review_passed/d' "$r/plugins/p/skills/a/SKILL.md"; git -C "$r" commit -qam rm
+expect "anchor with an underscore found" "$r" '#the-review_passed-outcome)' 1
+
+r="$(repo bare)"
+printf '## Usage\n' >> "$r/plugins/p/skills/a/SKILL.md"; printf '## Usage\nSee [u](#usage).\n' >> "$r/plugins/p/skills/b/SKILL.md"
+git -C "$r" add -A; git -C "$r" commit -qm add; sed -i '/^## Usage/d' "$r/plugins/p/skills/a/SKILL.md"; git -C "$r" commit -qam rm
+expect "bare anchor link to another file's own heading not flagged" "$r" '#usage)' 0
+
 r="$(repo moved)"
 sed -i '/Step 2/d' "$r/plugins/p/skills/a/SKILL.md"; printf '## Step 2 — post it\n' >> "$r/docs/moved.md"
 git -C "$r" add -A; git -C "$r" commit -qm mv
