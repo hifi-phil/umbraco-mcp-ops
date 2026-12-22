@@ -76,6 +76,10 @@ umbraco-mcp-ops). Do this in place of the spawning above:
 
 A fork that fails counts as a reviewer that didn't run.
 
+In fork mode, say how the reviewers ran wherever you list them (the review body and the outcome
+comment): "forked from one shared context", or "spawned (fork mode fell back: <reason>)". List
+every agent step 2 selected, and for any you didn't run, say which and why.
+
 ## 4. Consolidate + verify
 
 Merge the findings and drop duplicates, noting how many agents raised each one. Then give
