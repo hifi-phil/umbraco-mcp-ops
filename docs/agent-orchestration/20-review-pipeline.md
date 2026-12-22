@@ -442,9 +442,14 @@ MCP tool descriptions, text naming a changed skill, callers across extension-les
   lost #446's leftover listing in its one run.
 - **Cost of a round, reviewers and step 4 both as calls:** $1.31 against $3.04 for the agent
   review on 11 of the cases, **57% less**. Step 4 as a call is $0.11 to $0.53 a case.
-- **The choice:** all calls, about 57% cheaper with findings within about 2 points; or call
-  reviewers with step 4 as an agent session, more findings than today for about 35% less. Either
-  is measured on one run of step 4, so it's confirmed in shadow before it acts.
+- **Decided 22-12-2026: hybrid.** Reviewers run as calls on the shared cached context; step 4
+  stays an agent session. The reviewers in one context pick up most problems, and step 4, able to
+  read any code to check a claim, is the final backstop (it caught #421 when no reviewer did).
+  About 35% cheaper than today and finding more, against 57% for all calls.
+- **This is changeable:** how step 4 runs is one setting (session or call), not a redesign. Shadow
+  runs both on the same live PRs; if the call keeps what the session keeps there, or if cost
+  matters more later, switch step 4 to a call, or use the session only for large or risky
+  changes.
 
 - **What to measure next:** three context builders on the same cases, 3 runs each: touched files
   only, the language service only, and both plus the text search. So far the saving comes from
@@ -580,4 +585,5 @@ fewer on average, measured with `scripts/review-metrics/`.
 | Where Jev runs | Phase 4 | **Decided 16-12-2026: a GitHub Action** (report-only in shadow; revisit at Phase 5 if the Worker should act on it) |
 | Jev triage for code hunks only (text always reviewed in full) | Phase 5 | **Decided 16-12-2026: yes**, and Jev, not the file extension, says whether a hunk is code or text |
 | Step 4 (consolidate, verify) on Sonnet: half the cost, about 2% of findings lost | Phase 5 | Stay on Opus |
+| How step 4 runs once reviewers are calls | Phase 5 | **Decided 22-12-2026: an agent session (hybrid)**, as the final backstop; changeable to a call, or a call for small changes only, on shadow results |
 | Claude Ship plan eligibility | Phase 6 | Keep our own gate |
