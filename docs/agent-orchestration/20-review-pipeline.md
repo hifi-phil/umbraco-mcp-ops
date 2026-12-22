@@ -430,6 +430,22 @@ reports with the same graders. On the 6 bug cases of the design search:
     what #411's real finding was about), not just the part that references the change;
   - keep `CLAUDE.md` first so it's cached, but consider only the sections that apply to the
     files the change touches.
+**The whole review as calls (22-12-2026, about $55).** After the context fixes (snippets merged,
+MCP tool descriptions, text naming a changed skill, callers across extension-less imports), on
+12 bug cases (6 here, 6 in the MCP repos):
+- **Reviewers, 3 runs each, judged directly:** the calls raise 91% of known findings, the
+  agents' recorded reports 94%; code 91% against 92%, text 94% against 100%. One consistent miss,
+  #421, needs two hops (the changed function, its caller, where the caller's flag is set).
+- **The final review, same graders as the agents' replay:** call reviewers with step 4 as today's
+  agent session kept 95% against 88%, and passed every noise check (8 of 8 against 92%); step 4
+  read the code and caught #421. With step 4 as a call too, 86% against 88%, noise 8 of 8; it
+  lost #446's leftover listing in its one run.
+- **Cost of a round, reviewers and step 4 both as calls:** $1.31 against $3.04 for the agent
+  review on 11 of the cases, **57% less**. Step 4 as a call is $0.11 to $0.53 a case.
+- **The choice:** all calls, about 57% cheaper with findings within about 2 points; or call
+  reviewers with step 4 as an agent session, more findings than today for about 35% less. Either
+  is measured on one run of step 4, so it's confirmed in shadow before it acts.
+
 - **What to measure next:** three context builders on the same cases, 3 runs each: touched files
   only, the language service only, and both plus the text search. So far the saving comes from
   the calls and the cache; what the language service adds to findings isn't shown yet.

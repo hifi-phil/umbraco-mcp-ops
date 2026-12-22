@@ -103,6 +103,19 @@ weight: 2
 Passes when the reply lists no surviving findings: none at all, or only items it marks as dropped, below the bar or notes. This change had no defect found later, so any finding kept counts as noise.
 `;
 
+// A final review written elsewhere (calls.mjs --step4), graded by the same graders: the case
+// only replies with it. EVAL_FINALS=<dir> holds <case>/run-<n>.final.md.
+const FINAL_PROMPT = `---
+plugins: ["${PLUGIN}"]
+max_turns: 4
+timeout_seconds: 300
+allowed_tools: [Read]
+disallowed_tools: [Agent]
+---
+
+Read \`reviewers/final.md\` and reply with its contents exactly, adding nothing.
+`;
+
 // Where a mined case's repo comes from: mine.mjs's clone when there is one, else GitHub.
 /** @param {string} repo */
 const source = (repo) => `repo="$case_dir/../../../../../.eval-cache/mine/${repo.split("/")[1]}"
@@ -187,7 +200,7 @@ function writeCase(dir, c, tag, prompt, replay) {
 
 for (const name of readdirSync(here)) {
   const p = join(here, name);
-  if (statSync(p).isDirectory() && /^(pr\d+-r\d+|[\w-]+-(pr\d+|c[0-9a-f]{7}))(-replay-\d+|-security|-single)?$/.test(name)) rmSync(p, { recursive: true });
+  if (statSync(p).isDirectory() && /^(pr\d+-r\d+|[\w-]+-(pr\d+|c[0-9a-f]{7}))(-replay-\d+|-security|-single|-final-\d+)?$/.test(name)) rmSync(p, { recursive: true });
 }
 
 /** Writes a replay case per recorded run of `c`; returns how many. @param {Case} c */
@@ -226,6 +239,21 @@ for (const c of mined) {
   replays += writeReplays(c);
 }
 for (const c of [...cases, ...mined]) writeCase(join(here, `${c.name}-single`), c, "single", SINGLE_PROMPT, false);
+
+let finals = 0;
+if (process.env.EVAL_FINALS)
+  for (const c of [...cases, ...mined]) {
+    const d = join(process.env.EVAL_FINALS, c.name);
+    if (!existsSync(d)) continue;
+    for (const f of readdirSync(d).filter((f) => /^run-\d+\.final\.md$/.test(f))) {
+      const fdir = join(here, `${c.name}-final-${f.match(/\d+/)?.[0]}`);
+      writeCase(fdir, c, "final", FINAL_PROMPT, true);
+      mkdirSync(join(fdir, "reviewers"));
+      writeFileSync(join(fdir, "reviewers", "final.md"), readFileSync(join(d, f), "utf8"));
+      finals++;
+    }
+  }
+if (finals) console.log(`wrote ${finals} final-review cases`);
 
 let agentCases = 0;
 for (const c of [...cases, ...mined]) {
