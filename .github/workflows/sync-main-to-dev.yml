@@ -15,9 +15,12 @@
 #      with GITHUB_TOKEN belongs to the GitHub Actions app, as the
 #      protection requires). The commits already passed their checks on the
 #      release PR on the way into main, so the title says they were skipped;
-#   2. cancels the pull_request runs on the sync commit that have not
-#      completed (found through the runs API by head sha), so they show as
-#      cancelled, not failed, and logs each run's status;
+#   2. handles the pull_request runs on the sync commit that wait for
+#      approval. The API reports such a run as completed with conclusion
+#      action_required, so it cannot be cancelled, and the merge would turn it
+#      into a failure. Each one is approved, so it runs and reports a real
+#      result; if approving is refused, its record is deleted instead, with a
+#      notice. Each run is logged with its status and the path taken;
 #   3. merges the PR with a merge commit.
 # A merge made with GITHUB_TOKEN starts no new push runs on dev, so nothing
 # re-runs the checks after the merge.
@@ -106,29 +109,32 @@ jobs:
             echo "reported check $name on $SHA"
           done <<< "$REQUIRED"
 
-          # Cancel the pull_request runs on the sync commit that wait for
-          # approval, so they show as cancelled and not failed. Runs are
-          # found through the runs API by head sha, and every run that is not
-          # completed is cancelled, whatever its status: a run waiting for
-          # approval may not report action_required. Each run is logged with
-          # its status and conclusion, so a release shows what state they
-          # are really in. A failed listing fails the step; a failed cancel
-          # only warns.
+          # Handle the pull_request runs on the sync commit that wait for
+          # approval. Runs are found through the runs API by head sha. A run
+          # waiting for approval is completed with conclusion action_required
+          # (it cannot be cancelled). Approve it; if GitHub refuses, delete
+          # the run record and say so. A failed listing fails the step; a
+          # failed approve or delete only warns.
           list_runs() {
             gh api "repos/$REPO/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" \
               --jq '.workflow_runs[] | [.id, .name, .status, (.conclusion // "-")] | @tsv'
           }
-          cancel_waiting() {
+          handle_waiting() {
             local runs id name status conclusion msg
             runs=$(list_runs)
             while IFS=$'\t' read -r id name status conclusion; do
               [ -n "$id" ] || continue
               echo "run $id ($name): status=$status conclusion=$conclusion"
-              [ "$status" = completed ] && continue
-              if msg=$(gh api -X POST "repos/$REPO/actions/runs/$id/cancel" 2>&1); then
-                echo "  cancel requested for run $id"
+              [ "$conclusion" = action_required ] || continue
+              if msg=$(gh api -X POST "repos/$REPO/actions/runs/$id/approve" 2>&1); then
+                echo "  approved run $id; it will report its own result"
               else
-                echo "::warning::could not cancel run $id ($name, status=$status): $(printf '%s' "$msg" | head -c 300 | tr '\n' ' ')"
+                echo "  approve refused for run $id: $(printf '%s' "$msg" | head -c 300 | tr '\n' ' ')"
+                if msg=$(gh api -X DELETE "repos/$REPO/actions/runs/$id" 2>&1); then
+                  echo "::notice::deleted run $id ($name): it never ran because it waited for approval"
+                else
+                  echo "::warning::could not approve or delete run $id ($name): $(printf '%s' "$msg" | head -c 300 | tr '\n' ' ')"
+                fi
               fi
             done <<< "$runs"
           }
@@ -146,7 +152,7 @@ jobs:
             fi
             prev="$cur"
           done
-          cancel_waiting
+          handle_waiting
 
           # Merge by number with a merge commit, retrying while GitHub counts
           # the new checks. Stop early when the PR cannot merge for another
@@ -167,11 +173,11 @@ jobs:
           done
           if [ "$merged" != true ]; then
             echo "::error::could not merge sync PR #$PR into dev"
-            cancel_waiting
+            handle_waiting
             exit 1
           fi
           # Last check for runs that registered late; logs what it sees.
-          cancel_waiting
+          handle_waiting
 
           git fetch origin dev
           if ! git merge-base --is-ancestor origin/main origin/dev; then
