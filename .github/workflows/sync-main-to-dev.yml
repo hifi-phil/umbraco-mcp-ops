@@ -15,7 +15,7 @@
 #      with GITHUB_TOKEN belongs to the GitHub Actions app, as the
 #      protection requires). The commits already passed their checks on the
 #      release PR on the way into main, so the title says they were skipped;
-#   2. cancels the pull_request runs waiting for approval, so they show as
+#   2. cancels the runs on the sync commit waiting for approval, so they show as
 #      cancelled, not failed;
 #   3. merges the PR with a merge commit.
 # A merge made with GITHUB_TOKEN starts no new push runs on dev, so nothing
@@ -90,9 +90,9 @@ jobs:
           # GITHUB_TOKEN may not be allowed to read the protection; then use
           # the names known at the time of writing.
           if ! REQUIRED=$(gh api "repos/$REPO/branches/dev/protection/required_status_checks" \
-                --jq '[.checks[].context] + .contexts | unique | .[]' 2>/dev/null) \
+                --jq '[.checks[].context] + .contexts | unique | .[]' 2>"$RUNNER_TEMP/protection.err") \
              || [ -z "$REQUIRED" ]; then
-            echo "::warning::could not read dev's required checks; using router-test and hook-test"
+            echo "::warning::could not read dev's required checks ($(head -c 300 "$RUNNER_TEMP/protection.err" | tr '\n' ' ')); using router-test and hook-test"
             REQUIRED=$'router-test\nhook-test'
           fi
           while IFS= read -r name; do
@@ -101,13 +101,14 @@ jobs:
               -f name="$name" -f head_sha="$SHA" \
               -f status=completed -f conclusion=success \
               -f 'output[title]=Skipped for the main-to-dev sync' \
-              -f 'output[summary]=These commits already passed their checks on the release PR into main. This check is reported by sync-main-to-dev because the bot-authored sync PR cannot run it.'
+              -f 'output[summary]=The commits being merged already passed their checks on the release PR into main; the merge commit itself was not tested. This check is reported by sync-main-to-dev because the bot-authored sync PR cannot run it.'
             echo "reported check $name on $SHA"
           done <<< "$REQUIRED"
 
           # Cancel runs waiting for approval, so they show as cancelled and
-          # not failed. Done before the merge, so a failed merge still
-          # leaves them cancelled. A failed gh run list fails the step.
+          # not failed. Called before the merge, and again after it: runs
+          # are created asynchronously, so some register late. A failed
+          # gh run list fails the step.
           cancel_waiting() {
             local ids run
             ids=$(gh run list --commit "$SHA" --status action_required --json databaseId --jq '.[].databaseId')
@@ -136,10 +137,13 @@ jobs:
             sleep 10
           done
           if [ "$merged" != true ]; then
-            cancel_waiting
             echo "::error::could not merge sync PR #$PR into dev"
+            cancel_waiting
             exit 1
           fi
+          # Catch runs that registered after the first listing.
+          sleep 5
+          cancel_waiting
 
           git fetch origin dev
           if ! git merge-base --is-ancestor origin/main origin/dev; then
