@@ -75,14 +75,21 @@ differently.
 3. **Merge `<main>` back into its own `<dev>`.** **Never across lines.** If `<main>` has no
    `<dev>` (by the rule above, or the repo's `CLAUDE.md`), don't guess: say so on the issue
    and skip the sync. **Always through a PR**, never a merge pushed straight
-   to `<dev>`: if `sync-main-to-dev.yml` opened a PR for exactly this pair, merge that one;
-   otherwise open one `<main>` → `<dev>` and merge it. Always a **merge commit**, never
-   squash or rebase. A conflict: leave the PR open, say so on the
-   issue, and carry on (the release is out; syncing is a person's job then).
+   to `<dev>`. Always a **merge commit**, never squash or rebase. Then:
+   1. If `<dev>` already contains `<main>`'s tip, the sync is done: note who merged it (from
+      the merged sync PR, if there is one) and skip to the Report (the outer step 4, after this list).
+   2. If an open PR `<main>` → `<dev>` exists (e.g. opened by `sync-main-to-dev.yml`), give
+      it time to merge on its own: re-check about every 15 s for up to about 3 minutes. A
+      sync workflow that merges its own PR will do it; don't race it.
+   3. Still open after that: merge it yourself. If no sync PR exists at all, open one
+      `<main>` → `<dev>` and merge it. (A workflow that only opens the PR is merged here.)
+   4. A conflict: leave the PR open, say so on the issue, and carry on (the release is out;
+      syncing is a person's job then).
 4. **Report.** One comment on the release issue with the **required** `release_published`
    artifact (report it through the `agent-outcomes` script, load it, and use the body it printed): `version`, and `tag`, the tag
-   from step 1, exactly as the repo named it. Mention anything that didn't go to plan (the
-   Slack post, the sync). Don't close the issue or touch its labels: the orchestrator does.
+   from step 1, exactly as the repo named it. Say how the sync ended: merged by the workflow, merged by
+   release-publish, already in `<dev>`, or left open (conflict or timeout). Mention anything else that didn't go to plan (the
+   Slack post). Don't close the issue or touch its labels: the orchestrator does.
 
 ## Guardrails
 
