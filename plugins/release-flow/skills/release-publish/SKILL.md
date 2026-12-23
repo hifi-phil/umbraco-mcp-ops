@@ -93,22 +93,25 @@ differently.
 
       Record the PR's head SHA when it passes. A PR that passes the ancestry check but not
       the rest is not the sync PR: leave it alone, say so on the issue naming the PR, and
-      **open no new sync PR** in sub-step 3 (report the sync as left open). If a sync PR exists (e.g. opened by `sync-main-to-dev.yml`),
-      give it time to merge on its own: re-check about every 15 s for up to about 12 minutes
-      (the workflow waits up to about 10 minutes for the PR's checks). A sync workflow that
-      merges its own PR will do it; don't race it.
+      **open no new sync PR** in sub-step 3 (report the sync as left open).
+
+      **Wait whether or not a sync PR exists yet.** `sync-main-to-dev.yml` may not have opened
+      its PR yet, or may still be waiting on its checks. Re-check about every 15 s for up to
+      about 12 minutes (the workflow waits up to about 10 minutes for the PR's checks). A sync
+      workflow that merges its own PR will do it; don't race it. A sync PR that is closed
+      unmerged during the wait counts as no PR passing the checks.
    3. If it merged during the wait, the sync is done (merged by the workflow). Still open after
       that: re-read its head. If the head SHA differs from the one recorded, or it no longer
       passes the checks in 2, leave it alone and say so on the issue; otherwise merge it
       yourself, pinned to the recorded SHA if github-ops supports that. If no PR passed
-      the checks in 2 and none was rejected there, at the end of the wait, open one `<main>` → `<dev>` and merge it. (A workflow that only
-      opens the PR is merged here.)
+      the checks in 2 and none was rejected there, **only after the full wait has ended**, open one `<main>` → `<dev>` and merge it. (A workflow
+      that only opens the PR is merged here.)
    4. A conflict: leave the PR open, say so on the issue, and carry on (the release is out;
       syncing is a person's job then).
 4. **Report.** One comment on the release issue with the **required** `release_published`
    artifact (report it through the `agent-outcomes` script, load it, and use the body it printed): `version`, and `tag`, the tag
    from step 1, exactly as the repo named it. Say how the sync ended: merged by the workflow, merged by
-   release-publish, already in `<dev>`, or left open (conflict or timeout). Mention anything else that didn't go to plan (the
+   release-publish, already in `<dev>`, or left open (conflict, timeout, a PR left alone as not the sync PR, or one whose head changed during the wait). Mention anything else that didn't go to plan (the
    Slack post). Don't close the issue or touch its labels: the orchestrator does.
 
 ## Guardrails
