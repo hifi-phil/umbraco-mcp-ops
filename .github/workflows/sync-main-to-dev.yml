@@ -21,7 +21,12 @@
 #      into a failure. Each one is approved, so it runs and reports a real
 #      result; if approving is refused, its record is deleted instead, with a
 #      notice. Each run is logged with its status and the path taken;
-#   3. merges the PR with a merge commit.
+#   3. waits (up to about 10 minutes) for the approved runs to finish. An
+#      approved router-test or hook-test replaces the success reported in
+#      step 1 while it runs, so the branch protection blocks the merge until
+#      it ends. If an approved run fails, the sync fails without merging: a
+#      real check failing on the sync commit is a real problem;
+#   4. merges the PR with a merge commit.
 # A merge made with GITHUB_TOKEN starts no new push runs on dev, so nothing
 # re-runs the checks after the merge.
 #
@@ -119,6 +124,8 @@ jobs:
             gh api "repos/$REPO/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" \
               --jq '.workflow_runs[] | [.id, .name, .status, (.conclusion // "-")] | @tsv'
           }
+          APPROVED="$RUNNER_TEMP/approved-runs"
+          : > "$APPROVED"
           handle_waiting() {
             local runs id name status conclusion msg
             runs=$(list_runs)
@@ -128,6 +135,7 @@ jobs:
               [ "$conclusion" = action_required ] || continue
               if msg=$(gh api -X POST "repos/$REPO/actions/runs/$id/approve" 2>&1); then
                 echo "  approved run $id; it will report its own result"
+                echo "$id" >> "$APPROVED"
               else
                 echo "  approve refused for run $id: $(printf '%s' "$msg" | head -c 300 | tr '\n' ' ')"
                 if msg=$(gh api -X DELETE "repos/$REPO/actions/runs/$id" 2>&1); then
@@ -153,6 +161,56 @@ jobs:
             prev="$cur"
           done
           handle_waiting
+
+          # Wait for the approved runs to finish: while they run they replace
+          # the reported checks, and the protection blocks the merge. Poll
+          # every 15 s for up to about 10 minutes. A run counts as pending
+          # until it is completed and no longer action_required (the status
+          # can lag right after approving).
+          if [ -s "$APPROVED" ]; then
+            pending=""
+            for i in $(seq 1 40); do
+              runs=$(list_runs)
+              pending=""
+              while IFS=$'\t' read -r id name status conclusion; do
+                [ -n "$id" ] || continue
+                grep -qx "$id" "$APPROVED" || continue
+                if [ "$status" != completed ] || [ "$conclusion" = action_required ]; then
+                  pending="$pending $id"
+                fi
+              done <<< "$runs"
+              [ -n "$pending" ] || break
+              echo "waiting for approved runs (poll $i):$pending"
+              sleep 15
+            done
+            if [ -n "$pending" ]; then
+              echo "::error::approved runs still not finished after about 10 minutes:$pending"
+              exit 1
+            fi
+            failed=false
+            runs=$(list_runs)
+            while IFS=$'\t' read -r id name status conclusion; do
+              [ -n "$id" ] || continue
+              grep -qx "$id" "$APPROVED" || continue
+              echo "approved run $id ($name) finished: conclusion=$conclusion"
+              case "$conclusion" in
+                success|skipped|neutral) ;;
+                *) echo "::error::approved run $id ($name) ended as $conclusion on sync commit $SHA"; failed=true ;;
+              esac
+            done <<< "$runs"
+            # An approved run missing from the listing was never seen finishing.
+            while read -r id; do
+              [ -n "$id" ] || continue
+              if ! printf '%s\n' "$runs" | cut -f1 | grep -qx "$id"; then
+                echo "::error::approved run $id is missing from the final listing"
+                failed=true
+              fi
+            done < "$APPROVED"
+            if [ "$failed" = true ]; then
+              echo "::error::not merging sync PR #$PR: a check failed on the sync commit"
+              exit 1
+            fi
+          fi
 
           # Merge by number with a merge commit, retrying while GitHub counts
           # the new checks. Stop early when the PR cannot merge for another
