@@ -78,14 +78,22 @@ differently.
    to `<dev>`. Always a **merge commit**, never squash or rebase. Then:
    1. If `<dev>` already contains `<main>`'s tip, the sync is done: note who merged it (from
       the merged sync PR, if there is one) and skip to the Report (the outer step 4, after this list).
-   2. The **sync PR** is any open PR into `<dev>` whose head contains `<main>`'s tip,
-      whatever its head branch is (e.g. `chore/merge-main-to-dev`, which
-      `sync-main-to-dev.yml` builds from `<dev>` with `<main>` merged in; not only a PR
-      from `<main>` itself). Check that `<main>`'s tip is an ancestor of the PR's head
-      commit (github-ops compare: `<main>`'s tip against the head; status `behind` or
-      `identical` means it is). If one exists (e.g. opened by `sync-main-to-dev.yml`), give
-      it time to merge on its own: re-check about every 15 s for up to about 3 minutes. A
-      sync workflow that merges its own PR will do it; don't race it.
+   2. The **sync PR** is an open PR into `<dev>` that meets all of these, whatever its head
+      branch is (e.g. `chore/merge-main-to-dev`, which `sync-main-to-dev.yml` builds from
+      `<main>`; not only a PR from `<main>` itself):
+      - its head contains `<main>`'s tip. Compare (github-ops compare) base = the PR's head
+        commit, head = `<main>`'s tip; status `behind` or `identical` means the PR contains
+        the tip;
+      - its head branch is in this repo, not a fork;
+      - it was opened by the sync workflow (author `github-actions[bot]`);
+      - it holds nothing beyond `<dev>` plus `<main>`: every commit on it not in `<dev>` is
+        in `<main>` or is a merge of `<main>`.
+
+      A PR that passes the ancestry check but not the rest is not the sync PR: leave it alone
+      and say so on the issue. If a sync PR exists (e.g. opened by `sync-main-to-dev.yml`),
+      give it time to merge on its own: re-check about every 15 s for up to about 12 minutes
+      (the workflow waits up to about 10 minutes for the PR's checks). A sync workflow that
+      merges its own PR will do it; don't race it.
    3. If it merged during the wait, the sync is done (merged by the workflow). Still open after
       that: merge it yourself. If no sync PR (as defined in 2) exists at
       the end of the wait, open one `<main>` → `<dev>` and merge it. (A workflow that only
