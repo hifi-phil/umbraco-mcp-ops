@@ -15,8 +15,9 @@
 #      with GITHUB_TOKEN belongs to the GitHub Actions app, as the
 #      protection requires). The commits already passed their checks on the
 #      release PR on the way into main, so the title says they were skipped;
-#   2. cancels the runs on the sync commit waiting for approval, so they show as
-#      cancelled, not failed;
+#   2. cancels the pull_request runs on the sync commit that have not
+#      completed (found through the runs API by head sha), so they show as
+#      cancelled, not failed, and logs each run's status;
 #   3. merges the PR with a merge commit.
 # A merge made with GITHUB_TOKEN starts no new push runs on dev, so nothing
 # re-runs the checks after the merge.
@@ -105,18 +106,46 @@ jobs:
             echo "reported check $name on $SHA"
           done <<< "$REQUIRED"
 
-          # Cancel runs waiting for approval, so they show as cancelled and
-          # not failed. Called before the merge, and again after it: runs
-          # are created asynchronously, so some register late. A failed
-          # gh run list fails the step.
-          cancel_waiting() {
-            local ids run
-            ids=$(gh run list --commit "$SHA" --status action_required --json databaseId --jq '.[].databaseId')
-            for run in $ids; do
-              gh run cancel "$run" || echo "::warning::could not cancel run $run"
-            done
+          # Cancel the pull_request runs on the sync commit that wait for
+          # approval, so they show as cancelled and not failed. Runs are
+          # found through the runs API by head sha, and every run that is not
+          # completed is cancelled, whatever its status: a run waiting for
+          # approval may not report action_required. Each run is logged with
+          # its status and conclusion, so a release shows what state they
+          # are really in. A failed listing fails the step; a failed cancel
+          # only warns.
+          list_runs() {
+            gh api "repos/$REPO/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" \
+              --jq '.workflow_runs[] | [.id, .name, .status, (.conclusion // "-")] | @tsv'
           }
-          sleep 5
+          cancel_waiting() {
+            local runs id name status conclusion msg
+            runs=$(list_runs)
+            while IFS=$'\t' read -r id name status conclusion; do
+              [ -n "$id" ] || continue
+              echo "run $id ($name): status=$status conclusion=$conclusion"
+              [ "$status" = completed ] && continue
+              if msg=$(gh api -X POST "repos/$REPO/actions/runs/$id/cancel" 2>&1); then
+                echo "  cancel requested for run $id"
+              else
+                echo "::warning::could not cancel run $id ($name, status=$status): $(printf '%s' "$msg" | head -c 300 | tr '\n' ' ')"
+              fi
+            done <<< "$runs"
+          }
+
+          # Runs are created a few seconds after the check runs are posted.
+          # Poll for up to about 60 s until at least one has appeared and
+          # two listings 10 s apart agree on the set of run ids.
+          prev=""
+          for i in 1 2 3 4 5 6; do
+            sleep 10
+            cur=$(list_runs | cut -f1 | sort | tr '\n' ' ')
+            echo "poll $i: pull_request runs on $SHA: ${cur:-none}"
+            if [ -n "$cur" ] && [ "$cur" = "$prev" ]; then
+              break
+            fi
+            prev="$cur"
+          done
           cancel_waiting
 
           # Merge by number with a merge commit, retrying while GitHub counts
@@ -141,8 +170,7 @@ jobs:
             cancel_waiting
             exit 1
           fi
-          # Catch runs that registered after the first listing.
-          sleep 5
+          # Last check for runs that registered late; logs what it sees.
           cancel_waiting
 
           git fetch origin dev
