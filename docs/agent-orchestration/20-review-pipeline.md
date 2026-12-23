@@ -516,6 +516,22 @@ judged from the recorded reports), `EVAL_REPLAY_AGENTS` (step 4 on some agents' 
   the PR at all, Jev's light pass (#522), which pays off in the MCP repos (63% of hunks) once its
   recall clears the bar there.
 
+**Later review rounds (17-12-2026).** On the 25 loop PRs review-loop reviewed, later rounds are
+41 of 66 review runs (62%) and raised 102 findings against round 1's 59. A Sonnet judge sorted
+them against the earlier rounds' findings: 43% new problems the rework added, 32% fixes that were
+wrong or incomplete, 16% problems round 1 saw and missed, 9% repeats. So a light later round that
+only checks fixes would miss the largest group, and later rounds stay full reviews.
+- **A self-check before the rework pushes** (replayed on the 34 rework diffs): one pass over the
+  rework's own diff, with the findings it was fixing, caught 52% of the broken fixes but 9% of the
+  new problems, on Sonnet ($0.09 a diff) and Opus ($0.25) alike. It would have made only 4 of 34
+  rounds unnecessary. Cheap enough to be worth adding to rework-loop, but it isn't the saving.
+- **The repeats (9%)** are waste the round-2 rule and REVIEW-DECISIONS.md should already stop;
+  worth finding out why they don't.
+- **Where the cost per PR comes from:** a fixed fan-out per round, times rounds, and the rework
+  causes most rounds. The PRs with the most later findings were the largest (#371: 8 rounds, 25
+  later findings). Smaller PRs and fewer rework-introduced problems are the levers left; checking
+  the change against the issue's requirements could be a cheap Jev question per requirement.
+
   Use the cheapest model that holds recall at each step, measured against
   the Phase 1 baseline with the eval tier for that step: replay for step 4,
   a single-agent run for each reviewer, and one e2e run to confirm the
