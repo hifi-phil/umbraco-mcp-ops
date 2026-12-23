@@ -78,11 +78,18 @@ differently.
    to `<dev>`. Always a **merge commit**, never squash or rebase. Then:
    1. If `<dev>` already contains `<main>`'s tip, the sync is done: note who merged it (from
       the merged sync PR, if there is one) and skip to the Report (the outer step 4, after this list).
-   2. If an open PR `<main>` → `<dev>` exists (e.g. opened by `sync-main-to-dev.yml`), give
+   2. The **sync PR** is any open PR into `<dev>` whose head contains `<main>`'s tip,
+      whatever its head branch is (e.g. `chore/merge-main-to-dev`, which
+      `sync-main-to-dev.yml` builds from `<dev>` with `<main>` merged in; not only a PR
+      from `<main>` itself). Check that `<main>`'s tip is an ancestor of the PR's head
+      commit (github-ops compare: `<main>`'s tip against the head; status `behind` or
+      `identical` means it is). If one exists (e.g. opened by `sync-main-to-dev.yml`), give
       it time to merge on its own: re-check about every 15 s for up to about 3 minutes. A
       sync workflow that merges its own PR will do it; don't race it.
-   3. Still open after that: merge it yourself. If no sync PR exists at all, open one
-      `<main>` → `<dev>` and merge it. (A workflow that only opens the PR is merged here.)
+   3. If it merged during the wait, the sync is done (merged by the workflow). Still open after
+      that: merge it yourself. If no sync PR (as defined in 2) exists at
+      the end of the wait, open one `<main>` → `<dev>` and merge it. (A workflow that only
+      opens the PR is merged here.)
    4. A conflict: leave the PR open, say so on the issue, and carry on (the release is out;
       syncing is a person's job then).
 4. **Report.** One comment on the release issue with the **required** `release_published`
