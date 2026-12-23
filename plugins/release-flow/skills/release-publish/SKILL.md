@@ -78,17 +78,40 @@ differently.
    to `<dev>`. Always a **merge commit**, never squash or rebase. Then:
    1. If `<dev>` already contains `<main>`'s tip, the sync is done: note who merged it (from
       the merged sync PR, if there is one) and skip to the Report (the outer step 4, after this list).
-   2. If an open PR `<main>` → `<dev>` exists (e.g. opened by `sync-main-to-dev.yml`), give
-      it time to merge on its own: re-check about every 15 s for up to about 3 minutes. A
-      sync workflow that merges its own PR will do it; don't race it.
-   3. Still open after that: merge it yourself. If no sync PR exists at all, open one
-      `<main>` → `<dev>` and merge it. (A workflow that only opens the PR is merged here.)
+   2. The **sync PR** is an open PR into `<dev>` that meets all of these, whatever its head
+      branch is (e.g. `chore/merge-main-to-dev`, which `sync-main-to-dev.yml` builds from
+      `<dev>` with `<main>` merged in; not only a PR from `<main>` itself):
+      - its head contains `<main>`'s tip. Compare (github-ops compare) base = the PR's head
+        commit, head = `<main>`'s tip; status `behind` or `identical` means the PR contains
+        the tip;
+      - its head branch is in this repo, not a fork;
+      - it was opened by the sync workflow (author `github-actions[bot]`);
+      - it holds nothing beyond `<dev>` plus `<main>`: compare (github-ops compare) base =
+        `<dev>`, head = the PR's head, and list the commits. Each must be a commit that is
+        already in `<main>`, or a merge commit whose parents are a `<dev>`-side commit and
+        `<main>`'s tip (or a commit of `<main>`) and that changes nothing beyond that merge.
+
+      Record the PR's head SHA when it passes. A PR that passes the ancestry check but not
+      the rest is not the sync PR: leave it alone, say so on the issue naming the PR, and
+      **open no new sync PR** in sub-step 3 (report the sync as left open).
+
+      **Wait whether or not a sync PR exists yet.** `sync-main-to-dev.yml` may not have opened
+      its PR yet, or may still be waiting on its checks. Re-check about every 15 s for up to
+      about 12 minutes (the workflow waits up to about 10 minutes for the PR's checks). A sync
+      workflow that merges its own PR will do it; don't race it. A sync PR that is closed
+      unmerged during the wait counts as no PR passing the checks.
+   3. If it merged during the wait, the sync is done (merged by the workflow). Still open after
+      that: re-read its head. If the head SHA differs from the one recorded, or it no longer
+      passes the checks in 2, leave it alone and say so on the issue; otherwise merge it
+      yourself, pinned to the recorded SHA if github-ops supports that. If no PR passed
+      the checks in 2 and none was rejected there, **only after the full wait has ended**, open one `<main>` → `<dev>` and merge it. (A workflow
+      that only opens the PR is merged here.)
    4. A conflict: leave the PR open, say so on the issue, and carry on (the release is out;
       syncing is a person's job then).
 4. **Report.** One comment on the release issue with the **required** `release_published`
    artifact (report it through the `agent-outcomes` script, load it, and use the body it printed): `version`, and `tag`, the tag
    from step 1, exactly as the repo named it. Say how the sync ended: merged by the workflow, merged by
-   release-publish, already in `<dev>`, or left open (conflict or timeout). Mention anything else that didn't go to plan (the
+   release-publish, already in `<dev>`, or left open (conflict, timeout, a PR left alone as not the sync PR, or one whose head changed during the wait). Mention anything else that didn't go to plan (the
    Slack post). Don't close the issue or touch its labels: the orchestrator does.
 
 ## Guardrails
