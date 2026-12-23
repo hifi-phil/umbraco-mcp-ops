@@ -40,7 +40,8 @@ bumped only when files under their folder changed since the last `v*` tag.
 - Tag + GitHub Release: `.github/workflows/release-tag.yml`, fires on
   push to `main`, tags `v<marketplace version>`. No per-component tags.
 - Sync back: `.github/workflows/sync-main-to-dev.yml` opens a PR merging
-  `main` back into `dev` after a release, so `dev` picks up the bump.
+  `main` back into `dev` after a release and merges it itself (merge commit),
+  so `dev` picks up the bump.
 - Release note: `release-notifications`. Not published to npm, so the
   note carries no npm link.
 
