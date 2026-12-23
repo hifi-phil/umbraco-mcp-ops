@@ -77,7 +77,7 @@ differently.
    and skip the sync. **Always through a PR**, never a merge pushed straight
    to `<dev>`. Always a **merge commit**, never squash or rebase. Then:
    1. If `<dev>` already contains `<main>`'s tip, the sync is done: note who merged it (from
-      the merged sync PR, if there is one) and go to step 4.
+      the merged sync PR, if there is one) and skip to the Report (the outer step 4, after this list).
    2. If an open PR `<main>` → `<dev>` exists (e.g. opened by `sync-main-to-dev.yml`), give
       it time to merge on its own: re-check about every 15 s for up to about 3 minutes. A
       sync workflow that merges its own PR will do it; don't race it.
