@@ -198,6 +198,14 @@ jobs:
                 *) echo "::error::approved run $id ($name) ended as $conclusion on sync commit $SHA"; failed=true ;;
               esac
             done <<< "$runs"
+            # An approved run missing from the listing was never seen finishing.
+            while read -r id; do
+              [ -n "$id" ] || continue
+              if ! printf '%s\n' "$runs" | cut -f1 | grep -qx "$id"; then
+                echo "::error::approved run $id is missing from the final listing"
+                failed=true
+              fi
+            done < "$APPROVED"
             if [ "$failed" = true ]; then
               echo "::error::not merging sync PR #$PR: a check failed on the sync commit"
               exit 1
