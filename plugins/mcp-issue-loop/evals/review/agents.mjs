@@ -6,7 +6,7 @@
 // Step 4 (consolidate, verify) isn't modelled: a subset that raises a finding can still lose it
 // there, so the best subsets go on to replay. MCP-repo cases count double (`--mcp-weight`).
 // Judge answers are cached in .eval-cache/agents-judge/ at the repo root.
-// Usage: node agents.mjs [--mcp-weight 2] [--show]
+// Usage: node agents.mjs [--mcp-weight 2] [--show] [--recordings <dir>] [--cases a,b] [--json out.json]
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -19,6 +19,11 @@ const run = promisify(execFile);
 const CACHE = join(here, "../../../../.eval-cache/agents-judge");
 const argv = process.argv.slice(2);
 const mcpWeight = Number(argv.includes("--mcp-weight") ? argv[argv.indexOf("--mcp-weight") + 1] : 2);
+// --recordings <dir>: judge other recorded reports (calls.mjs output); --cases a,b: only these;
+// --json <file>: write (case, run, finding) -> agents that raised it.
+const recDir = argv.includes("--recordings") ? argv[argv.indexOf("--recordings") + 1] : join(here, "recordings");
+const only = argv.includes("--cases") ? new Set(argv[argv.indexOf("--cases") + 1].split(",")) : null;
+const jsonOut = argv.includes("--json") ? argv[argv.indexOf("--json") + 1] : null;
 
 /** @typedef {{ name: string, repo?: string, kind?: string, holdout?: boolean, findings: { id: string, criteria: string }[] }} Case */
 /** @type {Map<string, Case>} */
@@ -65,11 +70,11 @@ async function pool(items, n, fn) {
 mkdirSync(CACHE, { recursive: true });
 /** @type {{ case: Case, run: string, reports: { agent: string, output: string }[] }[]} */
 const runs = [];
-for (const name of readdirSync(join(here, "recordings"))) {
+for (const name of readdirSync(recDir)) {
   const c = cases.get(name);
-  if (!c || !c.findings?.length) continue;
-  for (const f of readdirSync(join(here, "recordings", name)))
-    runs.push({ case: c, run: f, reports: JSON.parse(readFileSync(join(here, "recordings", name, f), "utf8")).reports });
+  if (!c || !c.findings?.length || (only && !only.has(name))) continue;
+  for (const f of readdirSync(join(recDir, name)).filter((f) => /^run-\d+\.json$/.test(f)))
+    runs.push({ case: c, run: f, reports: JSON.parse(readFileSync(join(recDir, name, f), "utf8")).reports });
 }
 const short = (/** @type {string} */ a) => a.replace(/^.*:/, "");
 /** run key -> agent -> covered ids @type {Map<string, Map<string, Set<string>>>} */
@@ -114,6 +119,12 @@ console.log("smallest subsets within 3 points of all six (tune):");
 for (const n of [1, 2, 3, 4, 5]) {
   const best = subsets.filter((s) => s.subset.length === n).sort((a, b) => b.tune - a.tune)[0];
   console.log(`  ${n} agent(s): ${best.subset.join(", ")}: tune ${(100 * best.tune).toFixed(0)}%, holdout ${(100 * best.holdout).toFixed(0)}%${best.tune >= full - 0.03 ? "  <- within 3 points" : ""}`);
+}
+if (jsonOut) {
+  /** @type {Record<string, string[]>} */
+  const rows = {};
+  for (const r of runs) for (const f of r.case.findings) rows[`${r.case.name}/${r.run}/${f.id}`] = AGENTS.filter((a) => covered.get(`${r.case.name}/${r.run}`)?.get(a)?.has(f.id));
+  writeFileSync(jsonOut, JSON.stringify(rows, null, 1));
 }
 if (argv.includes("--show"))
   for (const r of runs) for (const f of r.case.findings) {
