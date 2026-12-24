@@ -50,8 +50,8 @@ SUCCEEDED_COMMENT='PR opened: https://github.com/x/y/pull/123
 
 # 1. An outcome artifact in a tool call is no longer sniffed: nothing is
 #    logged as detected, and nothing is sent (an outcome goes through post-outcome.sh).
-printf '%s' "$(mcp_event "$SUCCEEDED_COMMENT")" | env AGENT_OUTCOMES_LOG="$WORK/sniff.log" bash "$SCRIPT"
-if [ $? -eq 0 ] && ! grep -q 'agent-outcome\|detected outcome' "$WORK/sniff.log" 2>/dev/null; then
+if printf '%s' "$(mcp_event "$SUCCEEDED_COMMENT")" | env AGENT_OUTCOMES_LOG="$WORK/sniff.log" bash "$SCRIPT" \
+  && ! grep -q 'agent-outcome\|detected outcome' "$WORK/sniff.log" 2>/dev/null; then
   echo "PASS [no_marker_sniffing]"; pass=$((pass+1))
 else
   echo "FAIL [no_marker_sniffing]"; fail=$((fail+1))
@@ -379,6 +379,7 @@ s.serve_forever()
   FENCES="$(printf '%s\n' "$BODY" | grep -c '^```')"
   PARSED="$(printf '%s\n' "$BODY" | sed -n '/^```json$/,/^```$/p' | sed '1d;$d' | jq -r '.reason' 2>/dev/null)"
   if [ "$FENCES" -eq 2 ] && [ "$PARSED" = "$TICKS" ]; then echo "PASS [backticks_escaped]"; pass=$((pass+1)); else echo "FAIL [backticks_escaped]: fences=$FENCES parsed=$PARSED"; fail=$((fail+1)); fi
+  # shellcheck disable=SC2016 # a jq filter: the backticks are literal
   expect_last backticks_sent_raw '.body.signal.outcome.reason == "has ``` inside"'
 
   # 22. The Worker unreachable -> still prints the body, exit 0 (the comment carries the outcome)

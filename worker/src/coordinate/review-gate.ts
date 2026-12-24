@@ -74,6 +74,10 @@ async function handReviewToRework(
         : `CI is still failing after ${attempts} fix attempts (${failed})`,
     );
   }
+  const what =
+    why === "conflict"
+      ? "🔀 This PR conflicts with its base, so CI can't run. Handing it to rework-loop to merge the base in and resolve the conflicts"
+      : `🔧 CI failing: ${failed}. Handing this to rework-loop to fix`;
   const result = await applyEvent(deps, input, EVENTS.REVIEW_CI_FAILED, currentLabels);
   if (result.outcome === "applied") {
     await deps.setCiFix({ attempts: attempts + 1, pending: true, returnTo: LABELS.AI_REVIEWING });
@@ -82,12 +86,8 @@ async function handReviewToRework(
       input.owner,
       input.repo,
       input.issueNumber,
-      (why === "conflict"
-        ? `🔀 This PR conflicts with its base, so CI can't run. Handing it to rework-loop to merge the base in and resolve ` +
-          `the conflicts before the review (attempt ${attempts + 1} of ${deps.caps.ciFixAttempts}); `
-        : `🔧 CI failing: ${failed}. Handing this to rework-loop to fix before the review (attempt ${attempts + 1} of ` +
-          `${deps.caps.ciFixAttempts}); `) +
-        `\`${LABELS.AI_REVIEWING}\` comes back when it pushes the fix. (Automatic, from the orchestrator.)`,
+      `${what} before the review (attempt ${attempts + 1} of ` +
+        `${deps.caps.ciFixAttempts}); \`${LABELS.AI_REVIEWING}\` comes back when it pushes the fix. (Automatic, from the orchestrator.)`,
     );
   }
   return result;

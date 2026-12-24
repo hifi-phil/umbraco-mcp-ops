@@ -49,6 +49,9 @@ REVIEW_REPO="https://github.com/anthropics/claude-plugins-official"
 REVIEW_REF="e5635ad1f03874dbe6862f8b56f8873b8d4035dc"
 REVIEW_SUBPATH="plugins/pr-review-toolkit/agents"
 
+# names_in <dir>: the names of the entries in <dir>, sorted, on one line (for the log).
+names_in() { find "$1" -mindepth 1 -maxdepth 1 -print 2>/dev/null | sed 's#.*/##' | sort | tr '\n' ' '; }
+
 mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
 {
   echo "===== cloud-skill-sync v$VERSION ====="
@@ -132,7 +135,7 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
       schema="$plug/skills/proto-learning-capture/references/proto-learning-schema.md"
       [ -f "$schema" ] && cp "$schema" "$HOOKS_ROOT/skills/proto-learning-capture/references/"
       chmod +x "$HOOKS_ROOT/hooks/"*.sh 2>/dev/null || true
-      echo "installed hooks: $(ls -1 "$HOOKS_ROOT/hooks" 2>/dev/null | tr '\n' ' ')"
+      echo "installed hooks: $(names_in "$HOOKS_ROOT/hooks")"
       # Register SubagentStop + SessionEnd (idempotent). CLAUDE_PLUGIN_ROOT is set inline
       # so the capture script resolves its analyzer prompts + schema under $HOOKS_ROOT.
       if command -v jq >/dev/null 2>&1; then
@@ -263,9 +266,9 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
     mkdir -p "$HOME/.claude/ops-refresh"; echo "$SRC_COMMIT" > "$HOME/.claude/ops-refresh/synced-commit"
     echo "synced commit: ${SRC_COMMIT:0:7}"
   fi
-  echo "skills present: $(ls -1 "$SKILLS_DEST" 2>/dev/null | tr '\n' ' ')"
-  echo "agents present: $(ls -1 "$AGENTS_DEST" 2>/dev/null | tr '\n' ' ')"
-  echo "hooks present:  $(ls -1 "$HOOKS_ROOT/hooks" 2>/dev/null | tr '\n' ' ')"
+  echo "skills present: $(names_in "$SKILLS_DEST")"
+  echo "agents present: $(names_in "$AGENTS_DEST")"
+  echo "hooks present:  $(names_in "$HOOKS_ROOT/hooks")"
   echo "===== cloud-skill-sync done ====="
 } 2>&1 | tee "$LOG"
 exit 0
