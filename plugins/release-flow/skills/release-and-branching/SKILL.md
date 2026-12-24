@@ -31,30 +31,18 @@ git ls-remote --heads origin | sed 's#.*refs/heads/##' | sort -u
 - Neither / mixed / genuinely unclear → **ask the user which model to follow** before doing
   anything. Never invent a `dev` branch.
 
-## Loop PRs (the orchestrator's agent loops)
+## Loop PRs
 
-A PR an agent loop builds or works on (a build, a rework, a review or CI fix) uses these
-rules, which win over the detection in Step 2. This is the one place they are written down.
-They exclude a release PR: `auto-release-loop`'s `release/<version>` PR goes into `main` (or
-`vN/main`) by design.
+A PR an agent loop builds or works on (not a release PR):
 
-- **Its base (`<base>`) is the integration branch for the issue's line.** If the repo's
-  `CLAUDE.md` names its branches (Step 1), it's the integration branch given there for that
-  line. Otherwise it's **`dev`**, or **`vN/dev`** when the issue is for a version line: it names
-  `vN` in its title or body, or carries a `vN` label. Never the default branch or a release
-  branch (`main`, `vN/main`): those take only `release/<version>` PRs.
-- **A new build starts from `<base>`, before its first commit.** (A rework, review or CI-fix
-  session stays on the PR's existing head and only checks that the PR's base is `<base>`;
-  never `checkout -B` over a branch that already has commits.) A routine session starts on a branch cut from the
-  default branch, not from `<base>`. Read that branch's name (`git branch --show-current`; if
-  it's empty, use `claude/issue-<number>`), then `git fetch origin <base>` and
-  `git checkout -B <that name> origin/<base>`. Nothing is committed yet, so this only moves the
-  branch. `git log -1 --oneline` should match `origin/<base>`.
-- **Open the PR with `<base>` given explicitly**, and read the PR's base back afterwards; report blocked if it isn't `<base>`.
-- **A repo without `<base>` on the remote can't run the loop:** stop and report blocked,
-  naming the branch. Never fall back to `main`. That includes a main-only repo.
-- The Worker refuses a loop on a PR into the repo's default branch and moves it to
-  `ai-stuck`. That is a backstop, not the rule.
+- **Its base (`<base>`)** is the integration branch for the issue's line: the one the repo's
+  `CLAUDE.md` names (Step 1), else `dev`, or `vN/dev` when the issue names a version line
+  (`vN` in its title or body, or a `vN` label). Never the default branch or `main`/`vN/main`.
+  If `<base>` isn't on the remote, stop and report blocked; never fall back to `main`.
+- **A build starts from `<base>`.** Its session's branch was cut from the default branch, so
+  before the first commit: `git fetch origin <base>`, then
+  `git checkout -B <current branch> origin/<base>`. A rework or fix stays on the PR's head.
+- **Open the PR with `<base>` as its base**, and check the base after opening it.
 
 ## Rules common to both models
 

@@ -59,8 +59,8 @@ For the one issue the fire names:
      of this gate (`mcp-playbook.md` step 4) — CI's own gated `evals` job covers those.
    - **The build subagent does NOT review its own code, and does NOT drive CI.** Don't
      run `/security-review`/`/code-review` here — see `SKILL.md`'s Rules for why. Once
-     local tests are green, **commit, push, and open the PR** with `<base>` given explicitly as
-     its base (github-ops → *Create a PR*; `<base>` comes from the base session), linking the issue (`Closes #N`), ready for review, not draft — then
+     local tests are green, **commit, push, and open the PR** against `<base>` (github-ops →
+     *Create a PR*), linking the issue (`Closes #N`), ready for review, not draft — then
      **return**. The pre-PR checks and reporting (step 3) are the **base session's** job.
 3. **Run the pre-PR checks, then report — from the base session.** As `SKILL.md` Step 3:
    run its pre-PR checks; fix what they find by **dispatching a fix on the build subagent's

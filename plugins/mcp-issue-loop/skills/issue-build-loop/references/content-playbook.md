@@ -25,8 +25,8 @@ the per-issue prompt substituted into each build subagent, in place of the MCP s
 4. **Review isn't yours.** Don't run `/security-review` / `/code-review` — see
    `SKILL.md`'s Rules for why they can't run in a subagent. `review-loop` reviews the PR
    independently once CI is green.
-5. **Commit, push, open the PR** with `<base>` given explicitly as its base (the base session
-   passes it).
+5. **Commit, push, open the PR** against the base branch (detect via
+   `release-and-branching` — never assume it; these repos don't share one model).
    Link the issue (`Closes #N`), ready for review, never draft. `umbraco-mcp-ops` runs
    the hook-test workflow when `hooks/**` changes.
 6. **Return** as in the MCP playbook (`pr-open`, or `blocked` with the reason). Capture is automatic — do nothing.

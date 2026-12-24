@@ -3,8 +3,8 @@ name: merge-flow
 description: >-
   Guardrail loop for merging one pull request safely. Takes the PR its fire names
   (labelled `auto-merging`) and merges it only once every safety gate holds; on any unmet
-  gate it comments the blocker and stops rather than merging (a `release/*` PR into
-  `main` or `vN/main` is left alone without comment; any other PR into those is a blocker). Replaces error-prone manual
+  gate it comments the blocker and stops rather than merging (a release PR into `main`
+  is left alone without comment). Replaces error-prone manual
   merges. Repo-agnostic; fired by the Worker through `loop-dispatch`; requires the
   `github-ops` and `agent-outcomes` skills. Trigger: a PR labelled `auto-merging`.
 ---
@@ -19,7 +19,7 @@ every gate holds**, and never otherwise.
 One fire is one PR: the one the fire names, and only that one. `/goal` makes "done"
 unambiguous: the loop keeps working until that PR is either **merged** (branch deleted
 where the environment can — see Step 3), **flagged with the reason it couldn't be**,
-left alone without comment (a `release/*` PR into `main` or `vN/main`), or found no longer open or
+left alone without comment (a release PR into `main`), or found no longer open or
 labelled `auto-merging` (Step 1).
 No half-done merges.
 
@@ -47,7 +47,7 @@ at any other `auto-merging` PR. If it is no longer open or no longer carries
 
 ## Step 2 — verify EVERY gate (this is the whole point)
 
-**Check gate 4 (right base) first**: a `release/*` PR into `main` or `vN/main` stops quietly there, before any other gate comments, waits or pushes. Then all of these must hold for the PR — if any fails, **do not merge** (go to Step 4):
+**Check gate 4 (right base) first**: a `release/*` PR into `main` stops quietly there, before any other gate comments, waits or pushes. Then all of these must hold for the PR — if any fails, **do not merge** (go to Step 4):
 
 1. **Human approval = the `auto-merging` label.** The merge stays human-gated: a
    maintainer must deliberately apply the `auto-merging` label after reviewing the PR,
@@ -67,14 +67,10 @@ at any other `auto-merging` PR. If it is no longer open or no longer carries
 3. **Mergeable / no conflicts.** The PR must report mergeable with no conflicts (get
    it via github-ops → *Get a PR*). If it's behind its base, update the branch first,
    then re-check CI (that restarts checks).
-4. **Right base.** Read the PR's head and base (github-ops → *Get a PR*):
-   - A `release/*` head into `main` or `vN/main` is a **release** merge. The Worker makes
-     it after `release_approved`, not this loop: don't merge it, and stop without
-     commenting a blocker.
-   - Any other PR must target `dev` or `vN/dev` (the `release-and-branching` skill's
-     *Loop PRs* section). On any other base it's a hard block: never merge it. Report
-     `merge_blocked` with the base it has (Step 4), so a person sees it straight away
-     instead of after the watchdog.
+4. **Right base.** The PR targets the expected integration branch for its repo's merge
+   strategy (see Config). A `release/*` PR into `main` is a **release** merge — the Worker
+   makes it after `release_approved`, not this loop; don't merge it, and stop without
+   commenting a blocker. Any other PR into `main` is a hard block: report `merge_blocked`.
 
 ## Step 3 — merge
 

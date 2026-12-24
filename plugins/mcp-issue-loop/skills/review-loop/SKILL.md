@@ -14,7 +14,7 @@ description: >-
 # review-loop
 
 The review half of the build/review split (`docs/agent-orchestration/15-agent-splits.md`).
-`issue-build-loop` builds and opens the PR, then stops. The Worker waits for the PR's CI to go green and fires this routine. It judges the PR
+`issue-build-loop` builds, reviews and opens the PR, then stops. The Worker waits for the PR's CI to go green and fires this routine. It judges the PR
 with fresh eyes and reports a verdict; the Worker turns that into the next label.
 
 ## Non-negotiables
@@ -33,11 +33,6 @@ with fresh eyes and reports a verdict; the Worker turns that into the next label
 The fire names the PR (`route=review-loop … number=<n>`). Fetch it (github-ops → *Get a PR*)
 and confirm it is **open** and still carries `ai-reviewing`; if not, quiet no-op. Note its
 **head SHA**: the verdict is for that commit.
-
-Check its **base** against the `release-and-branching` skill's *Loop PRs* section: `dev` or `vN/dev`. A wrong one
-→ report `review_blocked` (Step 4) with the reason `PR targets <base>`, and don't review it. Rework
-can't fix a base, so this is never a finding. The Worker normally stops a PR into the default branch before
-review; any other wrong base is caught here.
 
 ## Step 2 — review
 
@@ -167,9 +162,8 @@ earlier finding's status (fixed / answered / answered (note) / answered (settled
 - No in-scope finding survived (out-of-scope items and notes don't count), and every earlier finding is fixed, answered, answered (note) or answered (settled) → `review_passed`.
 - Findings → `review_findings` with `findings`: how many inline comments you posted, plus
   any findings listed in the review body (notes aren't counted).
-- The approach is wrong, the reviewers couldn't be spawned (Step 2), or the PR has the wrong
-  base (Step 1) → `review_blocked` with a one-line `reason`. For a wrong base, no reviewer
-  ran: say so, and skip the earlier-findings list.
+- The approach is wrong, or the reviewers couldn't be spawned (Step 2) → `review_blocked`
+  with a one-line `reason`.
 
 **On a pass, out of scope:** when Step 2's scope check set items aside, add an **Out of scope**
 section to the pass comment, one line each (`file:line` where there is one). They don't change

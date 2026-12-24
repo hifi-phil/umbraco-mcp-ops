@@ -23,7 +23,7 @@ How the session runs (checkout, local Umbraco) is in [`references/cloud-mode.md`
 
 | Thing | How to resolve | Default |
 |-------|----------------|---------|
-| Repo | identify the current repo (github-ops → *Get repo metadata*) | current repo |
+| Repo | identify the current repo (github-ops → *Detect base branch / repo*) | current repo |
 | AI label | fixed | `ai-ready` |
 | Base branch (`<base>`) | the `release-and-branching` skill's *Loop PRs* section | `dev` |
 
@@ -50,10 +50,8 @@ command.
 ## Step 1 — read the issue
 
 Read the issue the fire names (github-ops → *Get / read*): number, title, body. Confirm it
-is still open and still carries `ai-ready`; if not, quiet no-op.
-
-Then **start from `<base>`**, before any work, as the `release-and-branching` skill's *Loop
-PRs* section says. If `<base>` doesn't exist on the remote, report `build_blocked` naming it.
+is still open and still carries `ai-ready`; if not, quiet no-op. Then start from `<base>`, as
+`release-and-branching` → *Loop PRs* says.
 
 ## Step 2 — build
 
@@ -61,7 +59,7 @@ Spawn **one** build subagent (`agentType: general-purpose`, background) whose pr
 **build playbook matching the repo's shape** —
 [`references/mcp-playbook.md`](references/mcp-playbook.md) for MCP repos,
 [`references/content-playbook.md`](references/content-playbook.md) for content
-repos — with the issue's number/title/body and `<base>` substituted in, working per
+repos — with the issue's number/title/body substituted in, working per
 [`references/cloud-mode.md`](references/cloud-mode.md).
 
 **You choose the model** — see [Model selection](#model-selection). Triage the issue's scope
@@ -93,9 +91,7 @@ They catch what most reviews send back for:
 3. **Failure paths.** Where a call can throw (a GitHub call, a write, a fire), state recorded
    before it must still be right if the call fails and is retried; an error that's caught
    logs a line naming the owner/repo and item.
-4. **Right base.** Read the PR back (github-ops → *Get a PR*): its base is `<base>`. If it
-   isn't, report `build_blocked` with the base it has. The Worker won't review it anyway.
-5. **Skill text** (when `plugins/` changed): every stop path reports its outcome through the
+4. **Skill text** (when `plugins/` changed): every stop path reports its outcome through the
    `agent-outcomes` script (or is a documented no-outcome stop), every operation it names is
    in `github-ops`, and no step points at one that's gone. Then give the skill files the PR
    adds or changes (each `SKILL.md` and its `references/`), whole, to **one fresh subagent**
