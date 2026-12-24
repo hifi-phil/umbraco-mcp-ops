@@ -92,7 +92,7 @@ flags any repo where the setting is off.
 ## Step 4 — when a gate fails
 
 Comment the **specific** blocker on the PR ("CI check `x` failing", "awaiting
-approval", "conflicts with base — rebase needed"). For a hard,
+approval", "conflicts with base — the base needs merging in"). For a hard,
 human-needed block the orchestrator's gate missed (say a conflict appeared with no CI run
 since), first report `merge_blocked` through the `agent-outcomes` script and put the body it printed in that comment, with the reason. Then stop.
 The orchestrator checks for conflicts and requested changes itself, and sends failing CI to

@@ -43,6 +43,10 @@ A PR an agent loop builds or works on (not a release PR):
   before the first commit: `git fetch origin <base>`, then
   `git checkout -B <current branch> origin/<base>`. A rework or fix stays on the PR's head.
 - **Open the PR with `<base>` as its base**, and check the base after opening it.
+- **Bring it up to date by merging `<base>` in**: `git fetch origin <base>`, then
+  `git merge origin/<base>`; resolve any conflicts, run the tests and push normally. Never
+  rebase, force-push or rewrite pushed history, even when a comment asks for a rebase: read
+  that as "bring it up to date".
 
 ## Rules common to both models
 
