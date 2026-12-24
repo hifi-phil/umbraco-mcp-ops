@@ -13,6 +13,10 @@
 #   {kind:"ended", detail:"<reason>"}
 #   Only if this run delivered no outcome (post-outcome.sh leaves a state
 #   file when its POST went out), and once per run.
+# - Stop, the main thread ending a turn: a routine's session mostly idles instead
+#   of ending, so SessionEnd rarely comes (#579). With nothing in flight
+#   (`background_tasks` empty) and no outcome delivered, it blocks the stop once
+#   per run, asking the agent to report one. Sends nothing; prints the decision.
 #
 # Which run this is comes from the session's own first prompt (signal-lib.sh,
 # no fallback to another session's run); a session the Worker didn't fire sends nothing. The detail is quoted on GitHub,
@@ -79,6 +83,17 @@ case "$(printf '%s' "$EVENT" | jq -r '.hook_event_name // empty' 2>/dev/null)" i
       '{kind:"ended", routine:$routine, issue:$issue, detail:$detail}')"
     # The once-per-run marker only once it went out: a failed send leaves a later attempt free to retry.
     send "$SIGNAL" "ended" "$CTX" && { : >"$STATE/ended-$KEY" 2>/dev/null || true; }
+    ;;
+  Stop)
+    # Not when continuing because of a Stop hook already, nor while a background
+    # subagent or task is still running (the run isn't over), nor once reported.
+    [ "$(printf '%s' "$EVENT" | jq -r '.stop_hook_active // false' 2>/dev/null)" = "true" ] && exit 0
+    [ "$(printf '%s' "$EVENT" | jq -r '(.background_tasks // []) | length' 2>/dev/null)" = "0" ] || exit 0
+    [ -f "$STATE/reported-$KEY" ] && exit 0
+    [ -f "$STATE/nudged-$KEY" ] && exit 0
+    : >"$STATE/nudged-$KEY" 2>/dev/null || true
+    log "nudged: no outcome yet for $CTX"
+    jq -cn --arg routine "$ROUTINE" '{decision:"block", reason:("This " + $routine + " run has not reported an outcome, so the orchestrator waits for its watchdog to run out before a person sees it. If the work is finished, or you are giving up, report the outcome your skill names through the agent-outcomes script now (say why in its reason), then stop. If your skill says this stop reports no outcome, stop again.")}'
     ;;
   *) log "unhandled hook event: $(printf '%s' "$EVENT" | head -c 200)" ;;
 esac

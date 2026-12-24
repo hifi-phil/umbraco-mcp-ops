@@ -257,9 +257,34 @@ s.serve_forever()
   esignal ended_twice "$(with_transcript "$(end_event)" "$TRANSCRIPT" e1)" "$WORK/s15"
   expect_requests ended_once 0
 
-  # 17. A Stop (the main thread waiting on a background subagent) -> nothing
+  # 17. A Stop while a background subagent runs -> nothing sent, the stop allowed
   : >"$SERVER_LOG"
-  esignal stopped "$(with_transcript "$(stop_event)" "$TRANSCRIPT" e2)" "$WORK/s17"
+  BUSY="$(jq -n '{hook_event_name:"Stop", session_id:"test", background_tasks:[{id:"a1", type:"agent", status:"running"}]}')"
+  OUT="$(esignal stopped "$(with_transcript "$BUSY" "$TRANSCRIPT" e2)" "$WORK/s17")"
+  expect_requests stop_busy_nothing_sent 0
+  [ -z "$OUT" ] && { echo "PASS [stop_busy_allowed]"; pass=$((pass+1)); } || { echo "FAIL [stop_busy_allowed]: $OUT"; fail=$((fail+1)); }
+
+  # 18. A Stop with nothing in flight and no outcome -> blocked once, asking for one (#579)
+  : >"$SERVER_LOG"
+  OUT="$(esignal stop_idle "$(with_transcript "$(stop_event)" "$TRANSCRIPT" e3)" "$WORK/s18")"
+  expect_requests stop_idle_nothing_sent 0
+  printf '%s' "$OUT" | jq -e '.decision == "block" and (.reason | contains("agent-outcomes"))' >/dev/null 2>&1 \
+    && { echo "PASS [stop_idle_blocks]"; pass=$((pass+1)); } || { echo "FAIL [stop_idle_blocks]: $OUT"; fail=$((fail+1)); }
+  # ...once per run: the next Stop is allowed
+  OUT="$(esignal stop_idle2 "$(with_transcript "$(stop_event)" "$TRANSCRIPT" e3)" "$WORK/s18")"
+  [ -z "$OUT" ] && { echo "PASS [stop_nudges_once]"; pass=$((pass+1)); } || { echo "FAIL [stop_nudges_once]: $OUT"; fail=$((fail+1)); }
+  # ...not when already continuing because of a Stop hook
+  ACTIVE="$(jq -n '{hook_event_name:"Stop", session_id:"test", stop_hook_active:true}')"
+  OUT="$(esignal stop_active "$(with_transcript "$ACTIVE" "$TRANSCRIPT" e4)" "$WORK/s18b")"
+  [ -z "$OUT" ] && { echo "PASS [stop_hook_active_allowed]"; pass=$((pass+1)); } || { echo "FAIL [stop_hook_active_allowed]: $OUT"; fail=$((fail+1)); }
+  # ...nor once the run has reported
+  mkdir -p "$WORK/s18c"; KEYF="$(printf 'issue-build-loop hifi-phil umbraco-mcp-ops 412' | tr -c 'A-Za-z0-9_-' '_')"
+  : >"$WORK/s18c/reported-$KEYF"
+  OUT="$(esignal stop_reported "$(with_transcript "$(stop_event)" "$TRANSCRIPT" e5)" "$WORK/s18c")"
+  [ -z "$OUT" ] && { echo "PASS [stop_after_outcome_allowed]"; pass=$((pass+1)); } || { echo "FAIL [stop_after_outcome_allowed]: $OUT"; fail=$((fail+1)); }
+  # ...nor in a session the Worker didn't fire
+  OUT="$(esignal stop_no_route "$(with_transcript "$(stop_event)" "$NO_ROUTE" e6)" "$WORK/s18d")"
+  [ -z "$OUT" ] && { echo "PASS [stop_no_route_allowed]"; pass=$((pass+1)); } || { echo "FAIL [stop_no_route_allowed]: $OUT"; fail=$((fail+1)); }
   expect_requests stop_is_not_ended 0
 
   # 17b. With no endpoint the hooks still record the run, for post-outcome.sh
@@ -361,10 +386,11 @@ else
   echo "SKIP [signals]: python3 not available for the stub server"
 fi
 
-# hooks.json registers SessionEnd (not Stop, and synchronous) and the permission_prompt matcher
+# hooks.json registers SessionEnd and Stop (both synchronous) and the permission_prompt matcher
 HJ="$PLUGIN_ROOT/hooks/hooks.json"
-if jq -e '(.hooks.SessionEnd | length) == 1 and (.hooks | has("Stop") | not)
+if jq -e '(.hooks.SessionEnd | length) == 1 and (.hooks.Stop | length) == 1
     and (.hooks.SessionEnd[0].hooks[0].async // false) == false
+    and (.hooks.Stop[0].hooks[0].async // false) == false
     and .hooks.Notification[0].matcher == "permission_prompt"' "$HJ" >/dev/null 2>&1; then
   echo "PASS [hooks_json_registration]"; pass=$((pass+1))
 else

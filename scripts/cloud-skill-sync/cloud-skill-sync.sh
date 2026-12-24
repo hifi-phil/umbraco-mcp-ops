@@ -161,9 +161,10 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
     # The agent-outcomes hooks: report-completion.sh on PostToolUse (a heartbeat naming the
     # step, which pushes the Worker's watchdog back and is what an expiry quotes, so the
     # Worker can tell a run that never started from one that went quiet) and
-    # report-early-end.sh on Notification (a permission prompt: blocked) and on
-    # SessionEnd (ended, when no outcome was delivered for this run; not Stop, which fires each time
-    # the main thread waits on a background subagent). Outcomes themselves go
+    # report-early-end.sh on Notification (a permission prompt: blocked), on
+    # SessionEnd (ended, when no outcome was delivered for this run) and on Stop (with nothing in
+    # flight and no outcome delivered, blocks the stop once per run to ask for one: a routine's
+    # session mostly idles rather than ending, so SessionEnd rarely comes). Outcomes themselves go
     # through the skill's post-outcome.sh. They send only when the environment sets
     # AGENT_OUTCOMES_ENDPOINT and AGENT_OUTCOMES_TOKEN: without the endpoint they send
     # nothing; without the token the Worker refuses what they send.
@@ -195,6 +196,7 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
         register_ao_hook PostToolUse report-completion.sh ""
         register_ao_hook Notification report-early-end.sh "permission_prompt"
         register_ao_hook SessionEnd report-early-end.sh "" false
+        register_ao_hook Stop report-early-end.sh "" false
       else
         echo "WARN: jq missing — agent-outcomes hooks copied but NOT registered"
       fi
