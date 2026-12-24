@@ -216,9 +216,10 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     // LABELS.AI_STUCK that's only so when the PR was stuck in the review flow: a
     // findings round left review state, or its CI fixes returned to review. The graph
     // also reaches it from a rework cap or the watchdog elsewhere, and there the push
-    // just clears the label. Read before the fresh count below clears the review's state. From
-    // "none" the PR isn't in the review flow now. A CI fix still pending takes the
-    // CI-fix path on its push instead.
+    // just clears the label. Read before the fresh count below clears the review's state. A
+    // retry counts as from LABELS.AI_STUCK even once the label is off (retryFromStuck);
+    // otherwise from "none" the PR isn't in the review flow now. A CI fix still pending
+    // takes the CI-fix path on its push instead.
     const stuckInReview =
       retry &&
       ((await deps.getReviewLoop()) !== null || (await deps.getCiFix())?.returnTo === LABELS.AI_REVIEWING);
@@ -389,16 +390,20 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     if (!currentLabels.includes(LABELS.AUTO_MERGING)) return { outcome: "stale_label", event };
     // A human re-adding LABELS.AUTO_MERGING after LABELS.MERGE_BLOCKED, or
     // retrying from LABELS.AI_STUCK, starts a fresh count.
-    if (
-      currentLabels.includes(LABELS.MERGE_BLOCKED) ||
-      (await retryFromStuck(deps, deriveState(currentLabels.filter((l) => l !== LABELS.AUTO_MERGING))))
-    ) {
-      await deps.setCiFix(null);
-    }
+    const retry = await retryFromStuck(deps, deriveState(currentLabels.filter((l) => l !== LABELS.AUTO_MERGING)));
+    if (currentLabels.includes(LABELS.MERGE_BLOCKED) || retry) await deps.setCiFix(null);
+    // A retry that moves the PR on also ends a watchdog expiry's claim on the
+    // next push, as the other loop labels' retries do. One that leaves it
+    // LABELS.AI_STUCK (CI red with the label still on: no rule) keeps the claim.
+    const endExpiry = async (r: CoordinateResult) => {
+      if (retry && r.outcome === "applied") await deps.setReworkExpired(false);
+      return r;
+    };
     const facts = await settledGateFacts(deps, input);
     const reason = hardBlockReason(facts);
-    if (reason) return blockMerge(deps, input, currentLabels, reason);
-    if (deriveMergeGateOutcome(facts) === "soft") return handToRework(deps, input, currentLabels, facts);
+    if (reason) return endExpiry(await blockMerge(deps, input, currentLabels, reason));
+    if (deriveMergeGateOutcome(facts) === "soft") return endExpiry(await handToRework(deps, input, currentLabels, facts));
+    return endExpiry(await applyEvent(deps, input, event, currentLabels));
   }
 
   const result = await applyEvent(deps, input, event, currentLabels);

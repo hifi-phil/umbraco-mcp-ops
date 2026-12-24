@@ -184,6 +184,15 @@ export async function applyEvent(
       await deps.closeIssue(input.owner, input.repo, input.issueNumber);
     }
   }
+  // Which state the Worker left the PR in, for a retry whose events come in
+  // either order (#580): set as the labels move, so a failure later in this
+  // delivery (the fire, the log) can't leave LABELS.AI_STUCK on unrecorded. Every rule
+  // that moves the labels writes it, a removal too (a late push or
+  // rework_no_change leaving LABELS.AI_STUCK); a noop moves nothing and keeps it.
+  // Only in enforce, when the labels really move.
+  if (mode === "enforce" && rule.to.kind !== "noop") {
+    await allDeps.setLeftStuck(rule.to.kind === "label" && rule.to.value === LABELS.AI_STUCK);
+  }
 
   let fired: FireOutcome = "sent";
   if (rule.run) {
@@ -221,9 +230,6 @@ export async function applyEvent(
   // Only what really happened: a shadow event's labels never moved.
   // A deferred fire isn't running yet: the status says so until the alarm sends it.
   if (mode === "enforce") await allDeps.recordStatus(input, statusAfter(current, rule, fired));
-  // Which state the Worker left the PR in, for a retry whose events come in
-  // either order (#580). Like the status, only when the labels really moved.
-  if (mode === "enforce" && rule.to.kind === "label") await allDeps.setLeftStuck(rule.to.value === LABELS.AI_STUCK);
 
   return { outcome: "applied", from: current, event, rule };
 }
