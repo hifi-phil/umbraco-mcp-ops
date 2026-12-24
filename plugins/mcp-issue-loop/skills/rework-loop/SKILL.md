@@ -49,10 +49,11 @@ checks' logs (github-ops → *Get PR CI / check-run status*) and fix what failed
 may be no review at all. Read the logs once, don't poll. For this kind of rework, Step 5
 has no threads to reply to.
 
-**Conflicts with the base.** If the orchestrator's hand-off comment says "🔀 This PR
-conflicts with its base", the conflict is the feedback; CI never ran. Merge the PR's
-base in (`git fetch origin <base>`, then `git merge origin/<base>`), resolve the conflicts, run
-Step 2's gate and push. Step 5 has no threads to reply to.
+**Conflicts with the base, or a request to rebase.** If the orchestrator's hand-off comment
+says "🔀 This PR conflicts with its base" (CI never ran, so the conflict is the feedback), or
+a comment asks for a rebase or an update from the base, bring the PR up to date as
+`release-and-branching` → *Loop PRs* says, then run Step 2's gate and push. After the
+orchestrator's conflict hand-off, Step 5 has no threads to reply to.
 
 **The review's findings.** If the orchestrator added `auto-reworking`
 with a "🔍 Review round" comment, the feedback is `review-loop`'s latest PR review: its
