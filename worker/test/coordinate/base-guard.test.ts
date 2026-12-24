@@ -118,7 +118,7 @@ describe("coordinateWebhook — a PR trigger label on a PR into the default bran
     expect(d.addLabel).not.toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 65, LABELS.AI_STUCK);
   });
 
-  it("a closed PR on a wrong base is left alone", async () => {
+  it("a closed PR into the default branch is left alone", async () => {
     const d = deps([LABELS.AUTO_REWORKING], { ...pr("main"), open: false });
     const result = await coordinateWebhook(d, labelled(LABELS.AUTO_REWORKING));
     expect(result).not.toMatchObject({ event: EVENTS.WRONG_BASE });

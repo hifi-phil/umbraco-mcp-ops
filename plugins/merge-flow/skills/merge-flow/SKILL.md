@@ -71,8 +71,8 @@ at any other `auto-merging` PR. If it is no longer open or no longer carries
    - A `release/*` head into `main` or `vN/main` is a **release** merge. The Worker makes
      it after `release_approved`, not this loop: don't merge it, and stop without
      commenting a blocker.
-   - Any other PR must target the base the `release-and-branching` skill's *Loop PRs*
-     section gives. On any other base it's a hard block: never merge it. Report
+   - Any other PR must target `dev` or `vN/dev` (the `release-and-branching` skill's
+     *Loop PRs* section). On any other base it's a hard block: never merge it. Report
      `merge_blocked` with the base it has (Step 4), so a person sees it straight away
      instead of after the watchdog.
 
