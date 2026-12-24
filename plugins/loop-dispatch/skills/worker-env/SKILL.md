@@ -1,7 +1,7 @@
 ---
 name: worker-env
 description: >-
-  What THIS cloud worker environment provides for Umbraco MCP work — the .NET SDK, whether
+  What THIS cloud worker environment provides for Umbraco MCP work — the .NET SDKs, whether
   SQL Server is available, and how to bring a fresh Umbraco instance up per session — plus
   how to read it from the manifest the env-build writes. Consult this BEFORE any DB-backed
   work (running integration tests, chaining to a live CMS) so you use what's already
@@ -20,7 +20,9 @@ cat /root/env-manifest.md
 authoritative record of this worker. It lists:
 
 - **Provider** — `sqlite` (server-less, file-based) or `sqlserver` (CI-parity via Docker).
-- **.NET SDK** — version, on `PATH` via `/usr/local/bin`.
+- **.NET SDKs** — the installed major versions (side-by-side, e.g. 10.0 and 11.0), on `PATH`
+  via `/usr/local/bin`. `dotnet` picks whichever a repo's project/`global.json` needs, so no
+  per-repo selection is required here.
 - **SQL Server image** — whether the `mssql:2022` image is cached.
 - **Ops scripts** — `/root/.umbraco-ops/run-umbraco.sh`.
 
