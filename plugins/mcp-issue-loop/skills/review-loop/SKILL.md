@@ -34,9 +34,8 @@ The fire names the PR (`route=review-loop … number=<n>`). Fetch it (github-ops
 and confirm it is **open** and still carries `ai-reviewing`; if not, quiet no-op. Note its
 **head SHA**: the verdict is for that commit.
 
-Check its **base**: a loop PR targets `dev`, or `vN/dev` for a version line (github-ops →
-*Base branch*). Any other base (`main`, `vN/main`, …) → report `review_blocked` (Step 4) with
-the reason `PR targets <base>; loop PRs target dev or vN/dev`, and don't review it. Rework
+Check its **base** against the `release-and-branching` skill's *Loop PRs* section. A wrong one
+→ report `review_blocked` (Step 4) with the reason `PR targets <base>`, and don't review it. Rework
 can't fix a base, so this is never a finding. The Worker normally stops such a PR before
 review; this is the backstop.
 

@@ -76,7 +76,8 @@ export const EVENTS = {
   // attempt X by time T" is exactly what the DO knows first-hand.
   WATCHDOG_EXPIRED: "watchdog_expired",
   // A PR trigger label (AI_REVIEWING, AUTO_REWORKING, AUTO_MERGING), or the
-  // review hand-off (orchestrator.review_requested), on a PR into the wrong base (#578): loop PRs target `dev` or `vN/dev`. Not from
+  // review hand-off (orchestrator.review_requested), on a PR into the repo's
+  // default branch, which a loop PR never targets (#578). Not from
   // GitHub as such: coordinate/webhook.ts reads the PR's base and raises this
   // in place of the label's own rule, so nothing fires.
   WRONG_BASE: "wrong_base",

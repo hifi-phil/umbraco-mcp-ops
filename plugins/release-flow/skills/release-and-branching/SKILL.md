@@ -31,6 +31,25 @@ git ls-remote --heads origin | sed 's#.*refs/heads/##' | sort -u
 - Neither / mixed / genuinely unclear → **ask the user which model to follow** before doing
   anything. Never invent a `dev` branch.
 
+## Loop PRs (the orchestrator's agent loops)
+
+A PR an agent loop builds or works on (a build, a rework, a review or CI fix) uses these
+rules, which win over the detection above. This is the one place they are written down.
+
+- **Its base (`<base>`) is `dev`**, or **`vN/dev`** when the issue is for a version line: it
+  names `vN` in its title or body, or carries a `vN` label. Never the default branch, and
+  never `main` or `vN/main`: those take only `release/<version>` PRs.
+- **Start from `<base>`, before any work.** A routine session starts on a branch cut from the
+  default branch, not from `<base>`. Read that branch's name (`git branch --show-current`; if
+  it's empty, use `claude/issue-<number>`), then `git fetch origin <base>` and
+  `git checkout -B <that name> origin/<base>`. Nothing is committed yet, so this only moves the
+  branch. `git log -1 --oneline` should match `origin/<base>`.
+- **Open the PR with `<base>` given explicitly**, and read the PR's base back afterwards.
+- **A repo without `<base>` on the remote can't run the loop:** stop and report blocked,
+  naming the branch. Never fall back to `main`. That includes a main-only repo.
+- The orchestrator refuses a loop on a PR into the repo's default branch and moves it to
+  `ai-stuck`. That is a backstop, not the rule.
+
 ## Rules common to both models
 
 - **Never commit directly to a protected branch** (`main`, and `dev` where it exists). Always

@@ -124,8 +124,7 @@ Just build well and return; don't claim a review ran or that CI is green.
 Commit with a clear message (end it with the repo's required
 `Co-Authored-By` trailer if `CLAUDE.md` specifies one). Push the branch, then
 open a PR (github-ops → *Create a PR*) with the **base branch** given explicitly
-(`dev`, or `vN/dev` for a version line: the orchestrator passes it; never the default
-branch, `main`), linking the issue
+(`<base>`, which the orchestrator passes), linking the issue
 (`Closes #{NUMBER}`) so the merge closes it. Open it **ready for review** (not draft) — the human needs
 to be able to review and approve it; that review is the acceptance gate.
 

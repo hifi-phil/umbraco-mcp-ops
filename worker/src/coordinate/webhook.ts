@@ -16,7 +16,7 @@ import { exportWorkLog, handOffMerged, handOffRelease, handOffReview, prMerged, 
 import { releaseApproved, retryReleasePublish, trustedAuthor } from "./release";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { alreadyApplied, logDeduped, rememberApplied, reportedOutcome } from "./outcome-dedupe";
-import { safeRef, wrongBaseReason } from "./base-guard";
+import { safeRef, targetsDefaultBranch } from "./base-guard";
 
 /**
  * The literal implementation of translate() -> reduce() -> labelOps() +
@@ -122,7 +122,7 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   // itself just added), even though deriveState() below needs it filtered.
   let currentLabels = await deps.getLabels(input.owner, input.repo, input.issueNumber);
 
-  // A PR loop asked for on a PR into the wrong base runs nothing (#578). A
+  // A PR loop asked for on a PR into the default branch runs nothing (#578). A
   // build's hand-off to review is checked where it reads the PR, below.
   if (input.payload.action !== "orchestrator.review_requested") {
     const offBase = await wrongBaseGuard(deps, input, event, currentLabels);
@@ -428,11 +428,11 @@ const PR_TRIGGER_LABEL: Partial<Record<Event, string>> = {
 
 /**
  * #578: before a PR loop runs (a person's trigger label, or a build's PR
- * handed to review), check the PR's base. On a wrong one, WRONG_BASE moves
+ * handed to review), check the PR's base. On the repo's default branch, WRONG_BASE moves
  * the PR to {@link LABELS.AI_STUCK} in place of the label's own rule, the
  * trigger label comes off, and a comment says why. Null when the guard
  * doesn't apply (another event, a stale label, not an open PR) or the base
- * is right, so the event carries on as before.
+ * isn't the default branch, so the event carries on as before.
  */
 async function wrongBaseGuard(
   deps: Deps,
@@ -454,8 +454,7 @@ async function wrongBaseGuard(
       throw e;
     }));
   if (!pr?.open) return null;
-  const reason = wrongBaseReason(pr.baseRef, pr.headRef);
-  if (!reason) return null;
+  if (!targetsDefaultBranch(pr)) return null;
 
   const before = currentLabels.filter((l) => l !== trigger);
   const result = await applyEvent(deps, input, EVENTS.WRONG_BASE, before);
@@ -468,7 +467,8 @@ async function wrongBaseGuard(
     input.owner,
     input.repo,
     input.issueNumber,
-    `🛑 This PR targets \`${safeRef(pr.baseRef)}\`: ${reason}. Nothing was started, and it's moved to \`${LABELS.AI_STUCK}\`. ` +
+    `🛑 This PR targets \`${safeRef(pr.baseRef)}\`, the repo's default branch, which a loop PR never targets ` +
+      `(the \`release-and-branching\` skill says which branch it should). Nothing was started, and it's moved to \`${LABELS.AI_STUCK}\`. ` +
       `Change its base (and bring the branch up to date with the new base), then re-add \`${trigger}\`. (Automatic, from the orchestrator.)`,
   );
   if (currentLabels.includes(trigger)) await io.removeLabel(input.owner, input.repo, input.issueNumber, trigger);

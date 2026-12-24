@@ -25,7 +25,7 @@ How the session runs (checkout, local Umbraco) is in [`references/cloud-mode.md`
 |-------|----------------|---------|
 | Repo | identify the current repo (github-ops → *Get repo metadata*) | current repo |
 | AI label | fixed | `ai-ready` |
-| Base branch (`<base>`) | `dev`, or `vN/dev` when the issue is for a version line (it names `vN` in its title or body, or carries a `vN` label). Never the default branch or the branch the session started on: that branch is cut from the default branch, `main`, which only takes release PRs. The Worker refuses a loop PR into any other base (github-ops → *Base branch*) | `dev` |
+| Base branch (`<base>`) | the `release-and-branching` skill's *Loop PRs* section | `dev` |
 
 **Resolve the repo's shape first — don't go by what the repo is "for".** Check for a
 `CLAUDE.md` and worktree hooks in `.claude/settings.json`, and match against:
@@ -52,13 +52,8 @@ command.
 Read the issue the fire names (github-ops → *Get / read*): number, title, body. Confirm it
 is still open and still carries `ai-ready`; if not, quiet no-op.
 
-Then **start from the base**, before any work. The session's branch was cut from the default
-branch (`main`), not from `<base>`. Read its name (`git branch --show-current`; if that's
-empty, use `claude/issue-<number>`), then run
-`git fetch origin <base>` and `git checkout -B <that name> origin/<base>`. Nothing is
-committed yet, so this only moves the branch. Check `git log -1 --oneline` matches
-`origin/<base>`. If `<base>` doesn't exist on the remote, report `build_blocked` naming it;
-never fall back to `main`.
+Then **start from `<base>`**, before any work, as the `release-and-branching` skill's *Loop
+PRs* section says. If `<base>` doesn't exist on the remote, report `build_blocked` naming it.
 
 ## Step 2 — build
 

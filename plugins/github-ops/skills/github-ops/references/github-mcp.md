@@ -61,10 +61,7 @@ in `SKILL.md`. Use these tools only when there's no clone, or for small files:
 
 ## Base branch
 
-**A loop PR** (a build, or a rework or CI fix pushed to it) always targets `dev`, or `vN/dev` for a
-version line. Never the default branch: on these repos that's `main`, which only takes a
-`release/<version>` PR. When a loop trigger label (or the review hand-off) lands on a PR into any other base, the Worker refuses it and moves it to
-`ai-stuck`.
+A loop PR's base: the `release-and-branching` skill's *Loop PRs* section.
 
 For anything else, defer to `release-and-branching` for gitflow vs main-only. To inspect: `list_branches`
 (does a `dev` exist?), or read repo metadata via the server's repository/search tools.
