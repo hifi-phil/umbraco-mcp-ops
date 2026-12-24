@@ -51,6 +51,19 @@ export async function reviewGate(deps: Deps, input: IssueRef & Acting, currentLa
   return applyEvent(deps, input, EVENTS.REVIEW_CI_PASSED, currentLabels);
 }
 
+/** What the PR is handed to rework for: its hand-off comment's opening, and
+ * why it stops once the count is spent. */
+const REWORK_REASON = {
+  ci: {
+    handOff: (failed: string) => `🔧 CI failing: ${failed}. Handing this to rework-loop to fix`,
+    capped: (attempts: number, failed: string) => `CI is still failing after ${attempts} fix attempts (${failed})`,
+  },
+  conflict: {
+    handOff: () => "🔀 This PR conflicts with its base, so CI can't run. Handing it to rework-loop to merge the base in and resolve the conflicts",
+    capped: (attempts: number) => `the PR still conflicts with its base after ${attempts} fix attempts`,
+  },
+};
+
 /** CI red, or a conflict with the base, under {@link LABELS.AI_REVIEWING}: rework-loop
  * fixes it (its push comes back to {@link LABELS.AI_REVIEWING}), up to caps.ciFixAttempts,
  * then {@link LABELS.AI_STUCK}. A conflict takes the same rule (REVIEW_CI_FAILED) and the
@@ -60,24 +73,13 @@ async function handReviewToRework(
   input: IssueRef & Acting,
   currentLabels: string[],
   facts: MergeGateFacts,
-  why: "ci" | "conflict",
+  why: keyof typeof REWORK_REASON,
 ): Promise<CoordinateResult> {
   const failed = failedCheckNames(facts).join(", ");
   const attempts = (await deps.getCiFix())?.attempts ?? 0;
   if (attempts >= deps.caps.ciFixAttempts) {
-    return capReview(
-      deps,
-      input,
-      currentLabels,
-      why === "ci"
-        ? `CI is still failing after ${attempts} fix attempts (${failed})`
-        : `the PR still conflicts with its base after ${attempts} fix attempts`,
-    );
+    return capReview(deps, input, currentLabels, REWORK_REASON[why].capped(attempts, failed));
   }
-  const what =
-    why === "ci"
-      ? `🔧 CI failing: ${failed}. Handing this to rework-loop to fix`
-      : "🔀 This PR conflicts with its base, so CI can't run. Handing it to rework-loop to merge the base in and resolve the conflicts";
   const result = await applyEvent(deps, input, EVENTS.REVIEW_CI_FAILED, currentLabels);
   if (result.outcome === "applied") {
     await deps.setCiFix({ attempts: attempts + 1, pending: true, returnTo: LABELS.AI_REVIEWING });
@@ -86,7 +88,7 @@ async function handReviewToRework(
       input.owner,
       input.repo,
       input.issueNumber,
-      `${what} before the review (attempt ${attempts + 1} of ` +
+      `${REWORK_REASON[why].handOff(failed)} before the review (attempt ${attempts + 1} of ` +
         `${deps.caps.ciFixAttempts}); \`${LABELS.AI_REVIEWING}\` comes back when it pushes the fix. (Automatic, from the orchestrator.)`,
     );
   }
