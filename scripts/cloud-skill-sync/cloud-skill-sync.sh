@@ -32,7 +32,7 @@
 # session); the environment *build* log is not visible to the session.
 set -u
 
-VERSION="37"                                  # log marker only: busting the env cache is the stub's `rebuild:`
+VERSION="38"                                  # log marker only: busting the env cache is the stub's `rebuild:`
 REPO="https://github.com/hifi-phil/umbraco-mcp-ops"
 SKILLS_DEST="$HOME/.claude/skills"
 AGENTS_DEST="$HOME/.claude/agents"
@@ -106,7 +106,7 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
                 "Bash(git stash apply:*)", "Bash(git stash drop:*)",
                 "Bash(git branch:*)", "Bash(git restore:*)",
                 "Bash(git rm:*)", "Bash(git mv:*)", "Bash(git status:*)",
-                "Bash(git rev-parse:*)"]) | unique)
+                "Bash(git rev-parse:*)", "Bash(git merge-base:*)"]) | unique)
           ' "$SETTINGS" > "$tmp" 2>>"$LOG"; then
         mv "$tmp" "$SETTINGS"; echo "allowed: log-entry.sh, push-branch.sh, post-outcome.sh, local git (no git push)"
       else
