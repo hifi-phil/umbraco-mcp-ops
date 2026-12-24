@@ -185,6 +185,15 @@ export async function applyEvent(
     }
   }
 
+  // Whether the Worker left the PR in AI_STUCK, for a retry whose events come in
+  // either order (#580). Every rule that moves the PR writes it, an unlabel exit
+  // from AI_STUCK (REWORK_PUSHED, REWORK_NO_CHANGE) included, so it clears there.
+  // Written right after the label operations: logTransition below can throw, and
+  // a flag lost then would count a later swap against the spent cap.
+  if (mode === "enforce" && rule.to.kind !== "noop") {
+    await allDeps.setLeftStuck(rule.to.kind === "label" && rule.to.value === LABELS.AI_STUCK);
+  }
+
   let fired: FireOutcome = "sent";
   if (rule.run) {
     // Only arm the watchdog where the table says what an expiry means —
@@ -221,9 +230,6 @@ export async function applyEvent(
   // Only what really happened: a shadow event's labels never moved.
   // A deferred fire isn't running yet: the status says so until the alarm sends it.
   if (mode === "enforce") await allDeps.recordStatus(input, statusAfter(current, rule, fired));
-  // Which state the Worker left the PR in, for a retry whose events come in
-  // either order (#580). Like the status, only when the labels really moved.
-  if (mode === "enforce" && rule.to.kind === "label") await allDeps.setLeftStuck(rule.to.value === LABELS.AI_STUCK);
 
   return { outcome: "applied", from: current, event, rule };
 }

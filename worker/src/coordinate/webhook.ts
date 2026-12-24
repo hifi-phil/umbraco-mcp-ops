@@ -217,7 +217,8 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     // findings round left review state, or its CI fixes returned to review. The graph
     // also reaches it from a rework cap or the watchdog elsewhere, and there the push
     // just clears the label. Read before the fresh count below clears the review's state. From
-    // "none" the PR isn't in the review flow now. A CI fix still pending takes the
+    // "none" (a swap whose label event came first) the PR counts as stuck only by the
+    // Worker's leftStuck flag. A CI fix still pending takes the
     // CI-fix path on its push instead.
     const stuckInReview =
       retry &&
@@ -389,12 +390,14 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     if (!currentLabels.includes(LABELS.AUTO_MERGING)) return { outcome: "stale_label", event };
     // A human re-adding LABELS.AUTO_MERGING after LABELS.MERGE_BLOCKED, or
     // retrying from LABELS.AI_STUCK, starts a fresh count.
-    if (
-      currentLabels.includes(LABELS.MERGE_BLOCKED) ||
-      (await retryFromStuck(deps, deriveState(currentLabels.filter((l) => l !== LABELS.AUTO_MERGING))))
-    ) {
+    const retried = await retryFromStuck(deps, deriveState(currentLabels.filter((l) => l !== LABELS.AUTO_MERGING)));
+    if (currentLabels.includes(LABELS.MERGE_BLOCKED) || retried) {
       await deps.setCiFix(null);
     }
+    // As the other retries do, once AI_STUCK is off (a swap): a stale expiry claim
+    // would let a later push remove AI_STUCK as if it were a late rework. While
+    // AI_STUCK stays on, the claim is kept: a red gate leaves the PR there.
+    if (retried && !currentLabels.includes(LABELS.AI_STUCK)) await deps.setReworkExpired(false);
     const facts = await settledGateFacts(deps, input);
     const reason = hardBlockReason(facts);
     if (reason) return blockMerge(deps, input, currentLabels, reason);

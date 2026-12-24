@@ -58,15 +58,21 @@ describe.each(["removal first", "label first"] as const)(`swapping ${LABELS.AI_S
 
   it(`${LABELS.AUTO_REWORKING}: a fresh round count, and rework-loop fires`, async () => {
     const { d, labels } = await stuckPr();
+    await d.setReworkExpired(true);
     expect(await swap(d, labels, LABELS.AUTO_REWORKING, order)).toMatchObject({ event: EVENTS.LABELLED_AUTO_REWORKING });
     expect(await d.getReviewReworks()).toBe(1);
+    expect(await d.getReviewLoop()).toEqual({ botRounds: 0, fixPending: true });
+    expect(await d.getCiFix()).toBeNull();
+    expect(await d.getReworkExpired()).toBe(false);
     expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, PR, ROUTINES.REWORK_LOOP);
   });
 
   it(`${LABELS.AUTO_MERGING}: a fresh CI-fix count, and merge-flow fires`, async () => {
     const { d, labels } = await stuckPr();
+    await d.setReworkExpired(true);
     expect(await swap(d, labels, LABELS.AUTO_MERGING, order)).toMatchObject({ event: EVENTS.LABELLED_AUTO_MERGING });
     expect(await d.getCiFix()).toBeNull();
+    expect(await d.getReworkExpired()).toBe(false);
     expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, PR, ROUTINES.MERGE_FLOW);
   });
 });
@@ -87,6 +93,50 @@ describe(`which state the Worker left the PR in`, () => {
     labels.now = [LABELS.AUTO_REWORKING];
     await coordinateWebhook(d, change("labeled", LABELS.AUTO_REWORKING, "d-round-2"));
     expect(await d.getReviewReworks()).toBe(2);
+  });
+
+  it("a late push that takes the PR out of stuck clears it: the next rework label counts on", async () => {
+    const { d, labels } = await stuckPr();
+    await d.setReworkExpired(true);
+    await d.setReviewReworks(1);
+    labels.now = [LABELS.AI_STUCK];
+    await coordinateWebhook(d, input({ deliveryId: "d-late", payload: { action: "pull_request.synchronize", sender: person } }));
+    expect(d.removeLabel).toHaveBeenCalledWith(OWNER, REPO, PR, LABELS.AI_STUCK);
+    expect(await d.getLeftStuck()).toBe(false);
+    labels.now = [LABELS.AUTO_REWORKING];
+    await coordinateWebhook(d, change("labeled", LABELS.AUTO_REWORKING, "d-next"));
+    expect(await d.getReviewReworks()).toBe(2);
+  });
+
+  it("a late rework_no_change that takes the PR out of stuck clears it too", async () => {
+    const { d, labels } = await stuckPr();
+    await d.setReworkExpired(true);
+    await d.setReviewReworks(1);
+    labels.now = [LABELS.AI_STUCK];
+    const noChange = input({
+      deliveryId: "d-late-nochange",
+      payload: {
+        action: "issue_comment.created",
+        comment: {
+          author_association: "OWNER",
+          body: `Done.\n\n<!-- agent-outcome:${ROUTINES.REWORK_LOOP} -->\n\`\`\`json\n${JSON.stringify({ outcome: "rework_no_change", reason: "nothing to push" })}\n\`\`\`\n`,
+        },
+      },
+    });
+    expect(await coordinateWebhook(d, noChange)).toMatchObject({ event: EVENTS.REWORK_NO_CHANGE });
+    expect(await d.getLeftStuck()).toBe(false);
+    labels.now = [LABELS.AUTO_REWORKING];
+    await coordinateWebhook(d, change("labeled", LABELS.AUTO_REWORKING, "d-next"));
+    expect(await d.getReviewReworks()).toBe(2);
+  });
+
+  it("the flag is written before the transition is logged, so a failed log keeps it", async () => {
+    const labels = { now: [LABELS.AUTO_REWORKING] as string[] };
+    const d = fakeDeps({ getLabels: vi.fn(async () => labels.now) });
+    await d.setReviewReworks(MAX_REVIEW_REWORKS);
+    d.logTransition = vi.fn().mockRejectedValue(new Error("d1 down"));
+    await expect(coordinateWebhook(d, change("labeled", LABELS.AUTO_REWORKING, "d-cap"))).rejects.toThrow("d1 down");
+    expect(await d.getLeftStuck()).toBe(true);
   });
 
   it("a PR never stuck: a loop label from no state keeps its count", async () => {
