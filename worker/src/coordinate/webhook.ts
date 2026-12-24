@@ -16,7 +16,7 @@ import { exportWorkLog, handOffMerged, handOffRelease, handOffReview, prMerged, 
 import { releaseApproved, retryReleasePublish, trustedAuthor } from "./release";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { alreadyApplied, logDeduped, rememberApplied, reportedOutcome } from "./outcome-dedupe";
-import { wrongBaseReason } from "./base-guard";
+import { safeRef, wrongBaseReason } from "./base-guard";
 
 /**
  * The literal implementation of translate() -> reduce() -> labelOps() +
@@ -461,14 +461,17 @@ async function wrongBaseGuard(
   const result = await applyEvent(deps, input, EVENTS.WRONG_BASE, before);
   if (result.outcome !== "applied") return result;
   const { io } = depsFor(deps, EVENTS.WRONG_BASE);
-  if (currentLabels.includes(trigger)) await io.removeLabel(input.owner, input.repo, input.issueNumber, trigger);
+  // Comment first, trigger label last: if the comment throws, the redelivery
+  // still sees the trigger label and re-runs the guard (WRONG_BASE from
+  // AI_STUCK is a valid, repeatable transition).
   await io.commentOnIssue(
     input.owner,
     input.repo,
     input.issueNumber,
-    `🛑 This PR targets \`${pr.baseRef}\`: ${reason}. Nothing was started, and it's moved to \`${LABELS.AI_STUCK}\`. ` +
+    `🛑 This PR targets \`${safeRef(pr.baseRef)}\`: ${reason}. Nothing was started, and it's moved to \`${LABELS.AI_STUCK}\`. ` +
       `Change its base (and bring the branch up to date with the new base), then re-add \`${trigger}\`. (Automatic, from the orchestrator.)`,
   );
+  if (currentLabels.includes(trigger)) await io.removeLabel(input.owner, input.repo, input.issueNumber, trigger);
   return result;
 }
 

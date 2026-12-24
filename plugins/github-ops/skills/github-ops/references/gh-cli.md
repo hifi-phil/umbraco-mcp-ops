@@ -56,9 +56,9 @@ gh pr create --base <base> --head chore/<slug> --title "<t>" --body "<b>"
 
 ## Base branch
 
-**A loop PR** (a build, a rework, a review or CI fix) always targets `dev`, or `vN/dev` for a
+**A loop PR** (a build, or a rework or CI fix pushed to it) always targets `dev`, or `vN/dev` for a
 version line. Never the default branch: on these repos that's `main`, which only takes a
-`release/<version>` PR. The Worker refuses a loop PR into any other base and moves it to
+`release/<version>` PR. When a loop trigger label (or the review hand-off) lands on a PR into any other base, the Worker refuses it and moves it to
 `ai-stuck`.
 
 For anything else, defer to the `release-and-branching` skill to detect gitflow (`dev`+`main`) vs

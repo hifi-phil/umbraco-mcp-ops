@@ -109,7 +109,8 @@ flowchart TD
   labelled `auto-releasing`) posts the note and syncs `dev`; the Worker
   then closes the issue.
 - **`ai-stuck`:** reached when a fired run goes quiet past its timeout
-  (the watchdog), or a CI-fix / review-rework cycle hits its cap. Re-adding
+  (the watchdog), a CI-fix / review-rework cycle hits its cap, or a PR trigger
+  label lands on a PR into the wrong base (#578). Re-adding
   the relevant trigger label retries it with a fresh count.
 
 The diagram shows the main paths. Every label change the rules make, with the

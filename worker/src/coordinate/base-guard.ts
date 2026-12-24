@@ -12,13 +12,22 @@ const RELEASE_BASE = /^(v\d+\/)?main$/;
 const RELEASE_HEAD = /^(v\d+\/)?release\//;
 
 /**
+ * A branch name safe to put in a comment under the bot's identity. Git allows
+ * backticks and `@` in ref names, so anything outside the plain set is not
+ * echoed (it could close a code span or make a real mention).
+ */
+export function safeRef(ref: string): string {
+  return /^[\w./-]+$/.test(ref) ? ref : "an unusual ref name";
+}
+
+/**
  * Why this PR's base is wrong for the loop, or null when it's right. An
  * allowlist, not "anything but the default branch": a non-release PR must
  * target `dev`/`vN/dev`, a release PR `main`/`vN/main`.
  */
 export function wrongBaseReason(baseRef: string, headRef: string): string | null {
   if (RELEASE_HEAD.test(headRef)) {
-    return RELEASE_BASE.test(baseRef) ? null : `a release branch (\`${headRef}\`) only merges into \`main\` or \`vN/main\``;
+    return RELEASE_BASE.test(baseRef) ? null : `a release branch (\`${safeRef(headRef)}\`) only merges into \`main\` or \`vN/main\``;
   }
   return INTEGRATION_BASE.test(baseRef) ? null : "loop PRs target `dev`, or `vN/dev` for a version line";
 }

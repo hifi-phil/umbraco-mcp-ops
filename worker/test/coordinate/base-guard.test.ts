@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { coordinateWebhook, type Deps, type PullDetails } from "../../src/coordinate";
-import { wrongBaseReason } from "../../src/coordinate/base-guard";
+import { safeRef, wrongBaseReason } from "../../src/coordinate/base-guard";
 import { fakeDeps, input } from "./helpers";
 
 const pr = (baseRef: string, headRef = "claude/zealous-curie-gb0z4m"): PullDetails => ({
@@ -52,6 +52,7 @@ describe("coordinateWebhook — a PR trigger label on a PR into the wrong base (
     [LABELS.AUTO_REWORKING, []],
     [LABELS.AUTO_MERGING, [LABELS.AI_STUCK]],
     [LABELS.AUTO_MERGING, [LABELS.MERGE_BLOCKED]],
+    [LABELS.AI_REVIEWING, [LABELS.AI_BLOCKED]],
   ])(`%s (with %j) on a PR into main: nothing fires, the PR goes to ${LABELS.AI_STUCK} with a comment`, async (trigger, others) => {
     const d = deps([...others, trigger], pr("main"));
     const result = await coordinateWebhook(d, labelled(trigger));
@@ -63,6 +64,10 @@ describe("coordinateWebhook — a PR trigger label on a PR into the wrong base (
       if (other !== LABELS.AI_STUCK) expect(d.removeLabel).toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 65, other);
     }
     if (!others.includes(LABELS.AI_STUCK)) expect(d.addLabel).toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 65, LABELS.AI_STUCK);
+    else {
+      expect(d.addLabel).not.toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 65, LABELS.AI_STUCK);
+      expect(d.removeLabel).not.toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 65, LABELS.AI_STUCK);
+    }
     expect(d.commentOnIssue).toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 65, expect.stringContaining("targets `main`"));
   });
 
@@ -113,5 +118,46 @@ describe("coordinateWebhook — a PR trigger label on a PR into the wrong base (
     expect(d.addLabel).not.toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 65, LABELS.AI_REVIEWING);
     expect(d.fireRoutine).not.toHaveBeenCalled();
     expect(d.getPullDetails).toHaveBeenCalledTimes(1);
+  });
+
+  it("a 404 reading the PR (not a PR) is left to the event's own path, never WRONG_BASE", async () => {
+    const d = deps([LABELS.AUTO_REWORKING], pr("main"), {
+      getPullDetails: vi.fn(async () => {
+        throw new Error("GitHub API GET /repos/o/r/pulls/65 failed: 404 not found");
+      }),
+    });
+    const result = await coordinateWebhook(d, labelled(LABELS.AUTO_REWORKING));
+    expect(result).not.toMatchObject({ event: EVENTS.WRONG_BASE });
+    expect(d.addLabel).not.toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 65, LABELS.AI_STUCK);
+  });
+
+  it("a closed PR on a wrong base is left alone", async () => {
+    const d = deps([LABELS.AUTO_REWORKING], { ...pr("main"), open: false });
+    const result = await coordinateWebhook(d, labelled(LABELS.AUTO_REWORKING));
+    expect(result).not.toMatchObject({ event: EVENTS.WRONG_BASE });
+    expect(d.commentOnIssue).not.toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 65, expect.stringContaining("targets"));
+  });
+
+  it("a failed comment leaves the trigger label on, so the redelivery re-runs the guard", async () => {
+    const d = deps([LABELS.AUTO_REWORKING], pr("main"), {
+      commentOnIssue: vi.fn(async () => {
+        throw new Error("GitHub API failed: 503");
+      }),
+    });
+    await expect(coordinateWebhook(d, labelled(LABELS.AUTO_REWORKING))).rejects.toThrow(/503/);
+    expect(d.removeLabel).not.toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 65, LABELS.AUTO_REWORKING);
+  });
+
+  it("a ref name with a backtick or @ is not echoed into the comment", async () => {
+    const d = deps([LABELS.AUTO_REWORKING], pr("dev", "release/`@someone`x"));
+    await coordinateWebhook(d, labelled(LABELS.AUTO_REWORKING));
+    const body = String((d.commentOnIssue as ReturnType<typeof vi.fn>).mock.calls[0]?.[3]);
+    expect(body).not.toContain("@someone");
+    expect(body).toContain("an unusual ref name");
+  });
+
+  it("safeRef passes plain refs and masks the rest", () => {
+    expect(safeRef("v18/release/18.4.1")).toBe("v18/release/18.4.1");
+    expect(safeRef("a`b")).toBe("an unusual ref name");
   });
 });
