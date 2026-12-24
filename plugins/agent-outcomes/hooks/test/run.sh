@@ -50,8 +50,8 @@ SUCCEEDED_COMMENT='PR opened: https://github.com/x/y/pull/123
 
 # 1. An outcome artifact in a tool call is no longer sniffed: nothing is
 #    logged as detected, and nothing is sent (an outcome goes through post-outcome.sh).
-printf '%s' "$(mcp_event "$SUCCEEDED_COMMENT")" | env AGENT_OUTCOMES_LOG="$WORK/sniff.log" bash "$SCRIPT"
-if [ $? -eq 0 ] && ! grep -q 'agent-outcome\|detected outcome' "$WORK/sniff.log" 2>/dev/null; then
+if printf '%s' "$(mcp_event "$SUCCEEDED_COMMENT")" | env AGENT_OUTCOMES_LOG="$WORK/sniff.log" bash "$SCRIPT" \
+  && ! grep -q 'agent-outcome\|detected outcome' "$WORK/sniff.log" 2>/dev/null; then
   echo "PASS [no_marker_sniffing]"; pass=$((pass+1))
 else
   echo "FAIL [no_marker_sniffing]"; fail=$((fail+1))
@@ -257,9 +257,42 @@ s.serve_forever()
   esignal ended_twice "$(with_transcript "$(end_event)" "$TRANSCRIPT" e1)" "$WORK/s15"
   expect_requests ended_once 0
 
-  # 17. A Stop (the main thread waiting on a background subagent) -> nothing
+  # expect_empty <name> <hook output>: the hook printed nothing (the stop is allowed)
+  expect_empty() {
+    if [ -z "$2" ]; then echo "PASS [$1]"; pass=$((pass+1)); else echo "FAIL [$1]: $2"; fail=$((fail+1)); fi
+  }
+
+  # 17. A Stop while a background subagent runs -> nothing sent, the stop allowed
   : >"$SERVER_LOG"
-  esignal stopped "$(with_transcript "$(stop_event)" "$TRANSCRIPT" e2)" "$WORK/s17"
+  BUSY="$(jq -n '{hook_event_name:"Stop", session_id:"test", background_tasks:[{id:"a1", type:"agent", status:"running"}]}')"
+  OUT="$(esignal stopped "$(with_transcript "$BUSY" "$TRANSCRIPT" e2)" "$WORK/s17")"
+  expect_requests stop_busy_nothing_sent 0
+  expect_empty stop_busy_allowed "$OUT"
+
+  # 18. A Stop with nothing in flight and no outcome -> blocked once, asking for one (#579)
+  : >"$SERVER_LOG"
+  OUT="$(esignal stop_idle "$(with_transcript "$(stop_event)" "$TRANSCRIPT" e3)" "$WORK/s18")"
+  expect_requests stop_idle_nothing_sent 0
+  if printf '%s' "$OUT" | jq -e '.decision == "block" and (.reason | contains("agent-outcomes"))' >/dev/null 2>&1; then
+    echo "PASS [stop_idle_blocks]"; pass=$((pass+1))
+  else
+    echo "FAIL [stop_idle_blocks]: $OUT"; fail=$((fail+1))
+  fi
+  # ...once per run: the next Stop is allowed
+  OUT="$(esignal stop_idle2 "$(with_transcript "$(stop_event)" "$TRANSCRIPT" e3)" "$WORK/s18")"
+  expect_empty stop_nudges_once "$OUT"
+  # ...not when already continuing because of a Stop hook
+  ACTIVE="$(jq -n '{hook_event_name:"Stop", session_id:"test", stop_hook_active:true}')"
+  OUT="$(esignal stop_active "$(with_transcript "$ACTIVE" "$TRANSCRIPT" e4)" "$WORK/s18b")"
+  expect_empty stop_hook_active_allowed "$OUT"
+  # ...nor once the run has reported
+  mkdir -p "$WORK/s18c"; KEYF="$(printf 'issue-build-loop hifi-phil umbraco-mcp-ops 412' | tr -c 'A-Za-z0-9_-' '_')"
+  : >"$WORK/s18c/reported-$KEYF"
+  OUT="$(esignal stop_reported "$(with_transcript "$(stop_event)" "$TRANSCRIPT" e5)" "$WORK/s18c")"
+  expect_empty stop_after_outcome_allowed "$OUT"
+  # ...nor in a session the Worker didn't fire
+  OUT="$(esignal stop_no_route "$(with_transcript "$(stop_event)" "$NO_ROUTE" e6)" "$WORK/s18d")"
+  expect_empty stop_no_route_allowed "$OUT"
   expect_requests stop_is_not_ended 0
 
   # 17b. With no endpoint the hooks still record the run, for post-outcome.sh
@@ -344,6 +377,7 @@ s.serve_forever()
   TICKS='has ``` inside'
   BODY="$(post po_ticks "$WORK/s21c" build_blocked "$(jq -cn --arg r "$TICKS" '{outcome:"build_blocked", reason:$r}')")"
   FENCES="$(printf '%s\n' "$BODY" | grep -c '^```')"
+  # shellcheck disable=SC2016 # sed and jq programs: the backticks are literal
   PARSED="$(printf '%s\n' "$BODY" | sed -n '/^```json$/,/^```$/p' | sed '1d;$d' | jq -r '.reason' 2>/dev/null)"
   if [ "$FENCES" -eq 2 ] && [ "$PARSED" = "$TICKS" ]; then echo "PASS [backticks_escaped]"; pass=$((pass+1)); else echo "FAIL [backticks_escaped]: fences=$FENCES parsed=$PARSED"; fail=$((fail+1)); fi
   expect_last backticks_sent_raw '.body.signal.outcome.reason == "has ``` inside"'
@@ -361,10 +395,11 @@ else
   echo "SKIP [signals]: python3 not available for the stub server"
 fi
 
-# hooks.json registers SessionEnd (not Stop, and synchronous) and the permission_prompt matcher
+# hooks.json registers SessionEnd and Stop (both synchronous) and the permission_prompt matcher
 HJ="$PLUGIN_ROOT/hooks/hooks.json"
-if jq -e '(.hooks.SessionEnd | length) == 1 and (.hooks | has("Stop") | not)
+if jq -e '(.hooks.SessionEnd | length) == 1 and (.hooks.Stop | length) == 1
     and (.hooks.SessionEnd[0].hooks[0].async // false) == false
+    and (.hooks.Stop[0].hooks[0].async // false) == false
     and .hooks.Notification[0].matcher == "permission_prompt"' "$HJ" >/dev/null 2>&1; then
   echo "PASS [hooks_json_registration]"; pass=$((pass+1))
 else

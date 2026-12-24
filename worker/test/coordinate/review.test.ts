@@ -81,6 +81,56 @@ describe(`${LABELS.AI_REVIEWING} added: the label, then the CI gate`, () => {
     expect(d.commentOnIssue).toHaveBeenCalledWith(OWNER, REPO, PR, expect.stringMatching(/CI failing: test.*attempt 1 of 3/));
   });
 
+  it(`a conflict with the base (so no CI ever runs): rework-loop merges the base in, a counted fix that comes back to ${LABELS.AI_REVIEWING} (#579)`, async () => {
+    const d = deps([LABELS.AI_REVIEWING], gateFacts({ checkRuns: [], mergeable: false }));
+    expect(await coordinateWebhook(d, labelled(LABELS.AI_REVIEWING))).toMatchObject({ event: EVENTS.REVIEW_CI_FAILED });
+    expect(d.addLabel).toHaveBeenCalledWith(OWNER, REPO, PR, LABELS.AUTO_REWORKING);
+    expectFiredOnce(d, ROUTINES.REWORK_LOOP);
+    expect(await d.getCiFix()).toEqual({ attempts: 1, pending: true, returnTo: LABELS.AI_REVIEWING });
+    expect(d.commentOnIssue).toHaveBeenCalledWith(OWNER, REPO, PR, expect.stringMatching(/conflicts with its base.*attempt 1 of 3/));
+  });
+
+  it("no checks and mergeable not computed yet: re-read before deciding; a conflict found then still goes to rework", async () => {
+    vi.useFakeTimers();
+    try {
+      const getMergeGateFacts = vi
+        .fn()
+        .mockResolvedValueOnce(gateFacts({ checkRuns: [], mergeable: null }))
+        .mockResolvedValue(gateFacts({ checkRuns: [], mergeable: false }));
+      const d = deps([LABELS.AI_REVIEWING], green, { getMergeGateFacts });
+      const done = coordinateWebhook(d, labelled(LABELS.AI_REVIEWING));
+      await vi.runAllTimersAsync();
+      expect(await done).toMatchObject({ event: EVENTS.REVIEW_CI_FAILED });
+      expect(getMergeGateFacts.mock.calls.length).toBeGreaterThan(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("CI running with mergeable not computed yet: one read, no wait (only a PR with no checks waits on mergeable)", async () => {
+    const getMergeGateFacts = vi.fn(async () => gateFacts({ checkRuns: [{ status: "in_progress", conclusion: null, name: "test" }], mergeable: null }));
+    const d = deps([LABELS.AI_REVIEWING], green, { getMergeGateFacts });
+    expect(await coordinateWebhook(d, labelled(LABELS.AI_REVIEWING))).toMatchObject({ event: EVENTS.LABELLED_AI_REVIEWING });
+    expect(getMergeGateFacts).toHaveBeenCalledTimes(1);
+    expect(d.fireRoutine).not.toHaveBeenCalled();
+  });
+
+  it("no checks with mergeable known clean: one read, and it waits for CI", async () => {
+    const getMergeGateFacts = vi.fn(async () => gateFacts({ checkRuns: [], mergeable: true }));
+    const d = deps([LABELS.AI_REVIEWING], green, { getMergeGateFacts });
+    await coordinateWebhook(d, labelled(LABELS.AI_REVIEWING));
+    expect(getMergeGateFacts).toHaveBeenCalledTimes(1);
+    expect(d.fireRoutine).not.toHaveBeenCalled();
+  });
+
+  it("still conflicting after the cap: stuck, saying it's the conflict", async () => {
+    const d = deps([LABELS.AI_REVIEWING], gateFacts({ checkRuns: [], mergeable: false }));
+    await d.setCiFix({ attempts: MAX_CI_FIX_ATTEMPTS, pending: false, returnTo: LABELS.AI_REVIEWING });
+    expect(await coordinateWebhook(d, labelled(LABELS.AI_REVIEWING))).toMatchObject({ event: EVENTS.REWORK_CAP_REACHED });
+    expect(d.fireRoutine).not.toHaveBeenCalled();
+    expect(d.commentOnIssue).toHaveBeenCalledWith(OWNER, REPO, PR, expect.stringContaining("still conflicts with its base"));
+  });
+
   it(`re-run on a PR the review blocked: ${LABELS.AI_BLOCKED} comes off, then the gate`, async () => {
     const d = deps([LABELS.AI_BLOCKED, LABELS.AI_REVIEWING]);
     expect(await coordinateWebhook(d, labelled(LABELS.AI_REVIEWING))).toMatchObject({ event: EVENTS.REVIEW_CI_PASSED });
