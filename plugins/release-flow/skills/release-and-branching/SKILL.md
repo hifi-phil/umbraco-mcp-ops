@@ -34,13 +34,15 @@ git ls-remote --heads origin | sed 's#.*refs/heads/##' | sort -u
 ## Loop PRs (the orchestrator's agent loops)
 
 A PR an agent loop builds or works on (a build, a rework, a review or CI fix) uses these
-rules, which win over the detection above. This is the one place they are written down.
+rules, which win over the detection in Step 2. This is the one place they are written down.
 They exclude a release PR: `auto-release-loop`'s `release/<version>` PR goes into `main` (or
 `vN/main`) by design.
 
-- **Its base (`<base>`) is `dev`**, or **`vN/dev`** when the issue is for a version line: it
-  names `vN` in its title or body, or carries a `vN` label. Never the default branch, and
-  never `main` or `vN/main`: those take only `release/<version>` PRs.
+- **Its base (`<base>`) is the integration branch for the issue's line.** If the repo's
+  `CLAUDE.md` names its branches (Step 1), it's the integration branch given there for that
+  line. Otherwise it's **`dev`**, or **`vN/dev`** when the issue is for a version line: it names
+  `vN` in its title or body, or carries a `vN` label. Never the default branch or a release
+  branch (`main`, `vN/main`): those take only `release/<version>` PRs.
 - **A new build starts from `<base>`, before its first commit.** (A rework, review or CI-fix
   session stays on the PR's existing head and only checks that the PR's base is `<base>`;
   never `checkout -B` over a branch that already has commits.) A routine session starts on a branch cut from the
