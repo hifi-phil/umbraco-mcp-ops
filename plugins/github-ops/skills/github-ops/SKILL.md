@@ -76,7 +76,7 @@ instead).
 | List branches (name + protection) | branch-housekeeping |
 | Get repo metadata (default branch, `delete_branch_on_merge`, archived) | branch-housekeeping, release-and-branching |
 | **Delete a remote branch — local path only** | branch-housekeeping (opt-in reap); **no MCP equivalent exists** |
-| Detect base branch | all (defer to `release-and-branching`) |
+| Base branch (loop PRs: `dev` / `vN/dev`, never the default branch) | all |
 
 ## Rules that hold in both mechanisms
 
@@ -86,7 +86,9 @@ These are policy, not mechanism — they apply whichever reference you use:
   auto-merge that bypasses the gate). See `merge-flow`.
 - **Never force-push; never edit a protected branch directly.** `push-branch.sh` enforces
   both for the one push a loop makes.
-- Branch model / base branch is **detected via `release-and-branching`**, not assumed.
+- A loop PR's base is `dev`, or `vN/dev` for a version line, never the default branch (*Base
+  branch* in each reference). Anything else's branch model is **detected via
+  `release-and-branching`**, not assumed.
 
 ## File edits: check for a working tree first
 

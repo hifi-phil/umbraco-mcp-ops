@@ -54,14 +54,19 @@ in `SKILL.md`. Use these tools only when there's no clone, or for small files:
 | Create / update one file | `create_or_update_file` |
 | Push multiple files at once | `push_files` |
 | Get file contents | `get_file_contents` |
-| Then open the PR | `create_pull_request` (base = detected base) |
+| Then open the PR | `create_pull_request` (base given explicitly: see *Base branch*) |
 | **List branches (name + protection)** | `list_branches` (page until exhausted; each entry carries `protected` and the head commit) |
 | **Get repo metadata** (`default_branch`, `delete_branch_on_merge`, `archived`) | `search_repositories` with query `repo:OWNER/NAME` and **`minimal_output: false`** — the default minimal shape omits `delete_branch_on_merge` |
 | **Delete a remote branch** | **no tool exists** — see Notes |
 
 ## Base branch
 
-Defer to `release-and-branching` for gitflow vs main-only. To inspect: `list_branches`
+**A loop PR** (a build, a rework, a review or CI fix) always targets `dev`, or `vN/dev` for a
+version line. Never the default branch: on these repos that's `main`, which only takes a
+`release/<version>` PR. The Worker refuses a loop PR into any other base and moves it to
+`ai-stuck`.
+
+For anything else, defer to `release-and-branching` for gitflow vs main-only. To inspect: `list_branches`
 (does a `dev` exist?), or read repo metadata via the server's repository/search tools.
 
 ## Notes

@@ -325,6 +325,18 @@ describe(`reduce — the watchdog and ${LABELS.AI_STUCK}`, () => {
     }
   });
 
+  it(`a PR into the wrong base goes to ${LABELS.AI_STUCK} from every state a PR trigger label has a rule from, firing nothing (#578)`, () => {
+    const triggers = new Set<string>([EVENTS.LABELLED_AI_REVIEWING, EVENTS.LABELLED_AUTO_REWORKING, EVENTS.LABELLED_AUTO_MERGING]);
+    const triggerFroms = new Set(rules.filter((r) => triggers.has(r.on)).map((r) => r.from));
+    const wrongBaseFroms = new Set(rules.filter((r) => r.on === EVENTS.WRONG_BASE).map((r) => r.from));
+    expect(wrongBaseFroms).toEqual(triggerFroms);
+    for (const from of wrongBaseFroms) {
+      const rule = reduce(from, EVENTS.WRONG_BASE);
+      expect(rule?.to).toEqual(label(LABELS.AI_STUCK));
+      expect(rule?.run).toBeUndefined();
+    }
+  });
+
   it("no (state, event) pair has two rules — reduce()'s first-match can't hide one", () => {
     const keys = rules.map((r) => `${r.from}|${r.on}`);
     expect(new Set(keys).size).toBe(keys.length);

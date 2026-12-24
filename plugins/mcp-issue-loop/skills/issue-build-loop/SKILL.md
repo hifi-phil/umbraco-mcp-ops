@@ -23,9 +23,9 @@ How the session runs (checkout, local Umbraco) is in [`references/cloud-mode.md`
 
 | Thing | How to resolve | Default |
 |-------|----------------|---------|
-| Repo | identify the current repo (github-ops → *Detect base branch / repo*) | current repo |
+| Repo | identify the current repo (github-ops → *Get repo metadata*) | current repo |
 | AI label | fixed | `ai-ready` |
-| Base branch | the repo's `CLAUDE.md` if it names one, else the `release-and-branching` skill's detection **from the remote** (gitflow → `dev`). A shallow clone may not show `dev` locally: never take `main` because `dev` isn't in the clone | `dev` |
+| Base branch (`<base>`) | `dev`, or `vN/dev` when the issue is for a version line (it names `vN` in its title or body, or carries a `vN` label). Never the default branch or the branch the session started on: that branch is cut from the default branch, `main`, which only takes release PRs. The Worker refuses a loop PR into any other base (github-ops → *Base branch*) | `dev` |
 
 **Resolve the repo's shape first — don't go by what the repo is "for".** Check for a
 `CLAUDE.md` and worktree hooks in `.claude/settings.json`, and match against:
@@ -52,13 +52,21 @@ command.
 Read the issue the fire names (github-ops → *Get / read*): number, title, body. Confirm it
 is still open and still carries `ai-ready`; if not, quiet no-op.
 
+Then **start from the base**, before any work. The session's branch was cut from the default
+branch (`main`), not from `<base>`. Read its name (`git branch --show-current`; if that's
+empty, use `claude/issue-<number>`), then run
+`git fetch origin <base>` and `git checkout -B <that name> origin/<base>`. Nothing is
+committed yet, so this only moves the branch. Check `git log -1 --oneline` matches
+`origin/<base>`. If `<base>` doesn't exist on the remote, report `build_blocked` naming it;
+never fall back to `main`.
+
 ## Step 2 — build
 
 Spawn **one** build subagent (`agentType: general-purpose`, background) whose prompt is the
 **build playbook matching the repo's shape** —
 [`references/mcp-playbook.md`](references/mcp-playbook.md) for MCP repos,
 [`references/content-playbook.md`](references/content-playbook.md) for content
-repos — with the issue's number/title/body substituted in, working per
+repos — with the issue's number/title/body and `<base>` substituted in, working per
 [`references/cloud-mode.md`](references/cloud-mode.md).
 
 **You choose the model** — see [Model selection](#model-selection). Triage the issue's scope
@@ -90,7 +98,9 @@ They catch what most reviews send back for:
 3. **Failure paths.** Where a call can throw (a GitHub call, a write, a fire), state recorded
    before it must still be right if the call fails and is retried; an error that's caught
    logs a line naming the owner/repo and item.
-4. **Skill text** (when `plugins/` changed): every stop path reports its outcome through the
+4. **Right base.** Read the PR back (github-ops → *Get a PR*): its base is `<base>`. If it
+   isn't, report `build_blocked` with the base it has. The Worker won't review it anyway.
+5. **Skill text** (when `plugins/` changed): every stop path reports its outcome through the
    `agent-outcomes` script (or is a documented no-outcome stop), every operation it names is
    in `github-ops`, and no step points at one that's gone. Then give the skill files the PR
    adds or changes (each `SKILL.md` and its `references/`), whole, to **one fresh subagent**

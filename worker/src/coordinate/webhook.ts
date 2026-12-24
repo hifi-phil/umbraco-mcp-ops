@@ -8,7 +8,7 @@ import { translate } from "@orchestrator/graph/github/from-github";
 import { deriveMergeGateOutcome, failedCheckNames, hardBlockReason } from "@orchestrator/graph/github/merge-gate";
 import { EVENTS, type Event } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
-import { actorOf, depsFor, type CoordinateInput, type CoordinateResult, type Deps } from "./types";
+import { actorOf, depsFor, type CoordinateInput, type CoordinateResult, type Deps, type PullDetails } from "./types";
 import { applyEvent, deriveState } from "./apply";
 import { blockMerge, handToRework, settledGateFacts } from "./merge-gate";
 import { reviewFindings, reviewGate } from "./review-gate";
@@ -16,6 +16,7 @@ import { exportWorkLog, handOffMerged, handOffRelease, handOffReview, prMerged, 
 import { releaseApproved, retryReleasePublish, trustedAuthor } from "./release";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { alreadyApplied, logDeduped, rememberApplied, reportedOutcome } from "./outcome-dedupe";
+import { wrongBaseReason } from "./base-guard";
 
 /**
  * The literal implementation of translate() -> reduce() -> labelOps() +
@@ -120,6 +121,13 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   // set labelOps() below must see in full (including a label this event
   // itself just added), even though deriveState() below needs it filtered.
   let currentLabels = await deps.getLabels(input.owner, input.repo, input.issueNumber);
+
+  // A PR loop asked for on a PR into the wrong base runs nothing (#578). A
+  // build's hand-off to review is checked where it reads the PR, below.
+  if (input.payload.action !== "orchestrator.review_requested") {
+    const offBase = await wrongBaseGuard(deps, input, event, currentLabels);
+    if (offBase) return offBase;
+  }
 
   // A push by a rework this Worker started: for failing CI, back to
   // LABELS.AUTO_MERGING (or LABELS.AI_REVIEWING, if CI failed before the review); for the
@@ -277,6 +285,8 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
         };
         if (!target) return dropped("review hand-off names no such pull request", null);
         if (!target.open) return dropped("review hand-off names a pull request that is not open", null);
+        const offBase = await wrongBaseGuard(deps, input, event, currentLabels, target);
+        if (offBase) return offBase;
         // Only a PR with nothing else tracked is handed a review: the other states
         // that have a rule for the label serve a person re-running a review.
         const state = deriveState(currentLabels);
@@ -407,6 +417,59 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   // A contextual event the table ignores here (say LABELS.AUTO_MERGING removed from
   // a LABELS.MERGE_BLOCKED PR) is still a person's edit worth a row.
   return result.outcome === "ignored" && human ? logManualOverride(deps, input, human, currentLabels) : result;
+}
+
+/** The PR loops' trigger labels: each starts a loop on a PR's code. */
+const PR_TRIGGER_LABEL: Partial<Record<Event, string>> = {
+  [EVENTS.LABELLED_AI_REVIEWING]: LABELS.AI_REVIEWING,
+  [EVENTS.LABELLED_AUTO_REWORKING]: LABELS.AUTO_REWORKING,
+  [EVENTS.LABELLED_AUTO_MERGING]: LABELS.AUTO_MERGING,
+};
+
+/**
+ * #578: before a PR loop runs (a person's trigger label, or a build's PR
+ * handed to review), check the PR's base. On a wrong one, WRONG_BASE moves
+ * the PR to {@link LABELS.AI_STUCK} in place of the label's own rule, the
+ * trigger label comes off, and a comment says why. Null when the guard
+ * doesn't apply (another event, a stale label, not an open PR) or the base
+ * is right, so the event carries on as before.
+ */
+async function wrongBaseGuard(
+  deps: Deps,
+  input: CoordinateInput,
+  event: Event,
+  currentLabels: string[],
+  known?: PullDetails,
+): Promise<CoordinateResult | null> {
+  const trigger = PR_TRIGGER_LABEL[event];
+  if (!trigger) return null;
+  // A person's label already gone is stale: the event's own path says so.
+  if (!known && !currentLabels.includes(trigger)) return null;
+  // A 404 (not a PR) is left to the event's own path; any other read error
+  // throws, so the delivery is redelivered rather than skipping the check.
+  const pr =
+    known ??
+    (await deps.getPullDetails(input.owner, input.repo, input.issueNumber).catch((e) => {
+      if (e instanceof Error && / failed: 404 /.test(e.message)) return null;
+      throw e;
+    }));
+  if (!pr?.open) return null;
+  const reason = wrongBaseReason(pr.baseRef, pr.headRef);
+  if (!reason) return null;
+
+  const before = currentLabels.filter((l) => l !== trigger);
+  const result = await applyEvent(deps, input, EVENTS.WRONG_BASE, before);
+  if (result.outcome !== "applied") return result;
+  const { io } = depsFor(deps, EVENTS.WRONG_BASE);
+  if (currentLabels.includes(trigger)) await io.removeLabel(input.owner, input.repo, input.issueNumber, trigger);
+  await io.commentOnIssue(
+    input.owner,
+    input.repo,
+    input.issueNumber,
+    `🛑 This PR targets \`${pr.baseRef}\`: ${reason}. Nothing was started, and it's moved to \`${LABELS.AI_STUCK}\`. ` +
+      `Change its base (and bring the branch up to date with the new base), then re-add \`${trigger}\`. (Automatic, from the orchestrator.)`,
+  );
+  return result;
 }
 
 /** Review rework asked for past the cap: say so, and move the PR to
