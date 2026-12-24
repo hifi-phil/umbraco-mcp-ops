@@ -69,7 +69,7 @@ export async function releaseApproved(deps: Deps, input: CoordinateInput, curren
     where.repo,
     input.issueNumber,
     `✅ The pre-publish review passed: merged #${outcome.pr} (${outcome.merge_method}). release-publish takes it from here: ` +
-      `it waits for the repo's tag, posts the release note and merges back into \`dev\`. (Automatic, from the orchestrator.)`,
+      `it waits for the repo's tag, posts the release note if the repo has one, and merges the release back into its line's dev branch. (Automatic, from the orchestrator.)`,
   );
   return merged;
 }
