@@ -107,6 +107,22 @@ describe(`${LABELS.AI_REVIEWING} added: the label, then the CI gate`, () => {
     }
   });
 
+  it("CI running with mergeable not computed yet: one read, no wait (only a PR with no checks waits on mergeable)", async () => {
+    const getMergeGateFacts = vi.fn(async () => gateFacts({ checkRuns: [{ status: "in_progress", conclusion: null, name: "test" }], mergeable: null }));
+    const d = deps([LABELS.AI_REVIEWING], green, { getMergeGateFacts });
+    expect(await coordinateWebhook(d, labelled(LABELS.AI_REVIEWING))).toMatchObject({ event: EVENTS.LABELLED_AI_REVIEWING });
+    expect(getMergeGateFacts).toHaveBeenCalledTimes(1);
+    expect(d.fireRoutine).not.toHaveBeenCalled();
+  });
+
+  it("no checks with mergeable known clean: one read, and it waits for CI", async () => {
+    const getMergeGateFacts = vi.fn(async () => gateFacts({ checkRuns: [], mergeable: true }));
+    const d = deps([LABELS.AI_REVIEWING], green, { getMergeGateFacts });
+    await coordinateWebhook(d, labelled(LABELS.AI_REVIEWING));
+    expect(getMergeGateFacts).toHaveBeenCalledTimes(1);
+    expect(d.fireRoutine).not.toHaveBeenCalled();
+  });
+
   it("still conflicting after the cap: stuck, saying it's the conflict", async () => {
     const d = deps([LABELS.AI_REVIEWING], gateFacts({ checkRuns: [], mergeable: false }));
     await d.setCiFix({ attempts: MAX_CI_FIX_ATTEMPTS, pending: false, returnTo: LABELS.AI_REVIEWING });

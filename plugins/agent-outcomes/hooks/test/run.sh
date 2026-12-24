@@ -377,9 +377,9 @@ s.serve_forever()
   TICKS='has ``` inside'
   BODY="$(post po_ticks "$WORK/s21c" build_blocked "$(jq -cn --arg r "$TICKS" '{outcome:"build_blocked", reason:$r}')")"
   FENCES="$(printf '%s\n' "$BODY" | grep -c '^```')"
+  # shellcheck disable=SC2016 # sed and jq programs: the backticks are literal
   PARSED="$(printf '%s\n' "$BODY" | sed -n '/^```json$/,/^```$/p' | sed '1d;$d' | jq -r '.reason' 2>/dev/null)"
   if [ "$FENCES" -eq 2 ] && [ "$PARSED" = "$TICKS" ]; then echo "PASS [backticks_escaped]"; pass=$((pass+1)); else echo "FAIL [backticks_escaped]: fences=$FENCES parsed=$PARSED"; fail=$((fail+1)); fi
-  # shellcheck disable=SC2016 # a jq filter: the backticks are literal
   expect_last backticks_sent_raw '.body.signal.outcome.reason == "has ``` inside"'
 
   # 22. The Worker unreachable -> still prints the body, exit 0 (the comment carries the outcome)

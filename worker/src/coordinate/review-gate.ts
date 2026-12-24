@@ -69,15 +69,15 @@ async function handReviewToRework(
       deps,
       input,
       currentLabels,
-      why === "conflict"
-        ? `the PR still conflicts with its base after ${attempts} fix attempts`
-        : `CI is still failing after ${attempts} fix attempts (${failed})`,
+      why === "ci"
+        ? `CI is still failing after ${attempts} fix attempts (${failed})`
+        : `the PR still conflicts with its base after ${attempts} fix attempts`,
     );
   }
   const what =
-    why === "conflict"
-      ? "🔀 This PR conflicts with its base, so CI can't run. Handing it to rework-loop to merge the base in and resolve the conflicts"
-      : `🔧 CI failing: ${failed}. Handing this to rework-loop to fix`;
+    why === "ci"
+      ? `🔧 CI failing: ${failed}. Handing this to rework-loop to fix`
+      : "🔀 This PR conflicts with its base, so CI can't run. Handing it to rework-loop to merge the base in and resolve the conflicts";
   const result = await applyEvent(deps, input, EVENTS.REVIEW_CI_FAILED, currentLabels);
   if (result.outcome === "applied") {
     await deps.setCiFix({ attempts: attempts + 1, pending: true, returnTo: LABELS.AI_REVIEWING });

@@ -36,7 +36,7 @@ log() {
 command -v jq >/dev/null 2>&1 || { log "missing jq — skipping"; exit 0; }
 
 EVENT="$(cat)"
-# shellcheck source=signal-lib.sh
+# shellcheck disable=SC1091 # sourced at run time from this hook's own directory
 . "$(dirname "${BASH_SOURCE[0]}")/signal-lib.sh" || { log "signal-lib.sh missing — skipping"; exit 0; }
 
 # The run is looked up first, endpoint or not: post-outcome.sh reads the cache this writes.
