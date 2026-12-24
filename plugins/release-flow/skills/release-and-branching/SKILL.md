@@ -31,6 +31,19 @@ git ls-remote --heads origin | sed 's#.*refs/heads/##' | sort -u
 - Neither / mixed / genuinely unclear → **ask the user which model to follow** before doing
   anything. Never invent a `dev` branch.
 
+## Loop PRs
+
+A PR an agent loop builds or works on (not a release PR):
+
+- **Its base (`<base>`)** is the integration branch for the issue's line: the one the repo's
+  `CLAUDE.md` names (Step 1), else `dev`, or `vN/dev` when the issue names a version line
+  (`vN` in its title or body, or a `vN` label). Never the default branch or `main`/`vN/main`.
+  If `<base>` isn't on the remote, stop and report blocked; never fall back to `main`.
+- **A build starts from `<base>`.** Its session's branch was cut from the default branch, so
+  before the first commit: `git fetch origin <base>`, then
+  `git checkout -B <current branch> origin/<base>`. A rework or fix stays on the PR's head.
+- **Open the PR with `<base>` as its base**, and check the base after opening it.
+
 ## Rules common to both models
 
 - **Never commit directly to a protected branch** (`main`, and `dev` where it exists). Always

@@ -114,7 +114,10 @@ function fakeApiFetch(
       return new Response(JSON.stringify({ check_runs: checkRuns }), { status: 200 });
     }
     if (method === "GET" && url.includes("/pulls/")) {
-      return new Response(JSON.stringify({ head: { sha: headSha }, mergeable }), { status: 200 });
+      return new Response(
+        JSON.stringify({ head: { sha: headSha, ref: "feature/x" }, base: { ref: "dev", repo: { default_branch: "main" } }, state: "open", merged: false, mergeable }),
+        { status: 200 },
+      );
     }
     if (method === "PATCH") return new Response("{}", { status: 200 });
     throw new Error(`unhandled fake fetch: ${method} ${url}`);

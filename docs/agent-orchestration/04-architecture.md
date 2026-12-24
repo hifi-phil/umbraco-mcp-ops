@@ -109,7 +109,8 @@ flowchart TD
   labelled `auto-releasing`) posts the note and syncs `dev`; the Worker
   then closes the issue.
 - **`ai-stuck`:** reached when a fired run goes quiet past its timeout
-  (the watchdog), or a CI-fix / review-rework cycle hits its cap. Re-adding
+  (the watchdog), a CI-fix / review-rework cycle hits its cap, or a PR trigger
+  label lands on a PR into the repo's default branch, or a build's PR into it is handed to review (#578). Re-adding
   the relevant trigger label retries it with a fresh count.
 
 The diagram shows the main paths. Every label change the rules make, with the
@@ -119,6 +120,7 @@ events that cause it:
 | From | To | On |
 |---|---|---|
 | `ai-blocked` | `ai-reviewing` | `labelled_ai_reviewing` |
+| `ai-blocked` | `ai-stuck` | `wrong_base` |
 | `ai-discussing` | (none) | `discussion_capped` |
 | `ai-ready` | `ai-blocked` | `build_blocked` |
 | `ai-ready` | `ai-stuck` | `watchdog_expired` |
@@ -148,10 +150,12 @@ events that cause it:
 | `auto-reworking` | `ai-reviewing` | `review_fix_pushed` |
 | `auto-reworking` | `ai-stuck` | `rework_cap_reached`, `watchdog_expired` |
 | `auto-reworking` | `auto-merging` | `ci_fix_pushed` |
+| `merge-blocked` | `ai-stuck` | `wrong_base` |
 | `merge-blocked` | `auto-merging` | `labelled_auto_merging` |
 | (none) | `ai-discussing` | `labelled_ai_discussing` |
 | (none) | `ai-ready` | `labelled_ai_ready` |
 | (none) | `ai-reviewing` | `labelled_ai_reviewing` |
+| (none) | `ai-stuck` | `wrong_base` |
 | (none) | `auto-merging` | `labelled_auto_merging` |
 | (none) | `auto-releasing` | `labelled_auto_releasing` |
 | (none) | `auto-reworking` | `labelled_auto_reworking` |
@@ -160,6 +164,7 @@ events that cause it:
 | `ready-for-release` | (closed) | `released` |
 | `ready-for-review` | (closed) | `merged` |
 | `ready-for-review` | `ai-reviewing` | `labelled_ai_reviewing` |
+| `ready-for-review` | `ai-stuck` | `wrong_base` |
 | `ready-for-review` | `auto-merging` | `labelled_auto_merging` |
 | `ready-for-review` | `auto-reworking` | `labelled_auto_reworking` |
 <!-- transitions:end -->
