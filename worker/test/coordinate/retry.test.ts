@@ -96,6 +96,42 @@ describe(`which state the Worker left the PR in`, () => {
     expect(await d.getReviewReworks()).toBe(2);
   });
 
+  it(`a rule that moves no label (a trigger label removed while ${LABELS.AI_STUCK} stays on) keeps it`, async () => {
+    const { d, labels } = await stuckPr();
+    labels.now = [LABELS.AI_STUCK];
+    await coordinateWebhook(d, change("unlabeled", LABELS.AUTO_REWORKING, "d-trigger-off"));
+    expect(await d.getLeftStuck()).toBe(true);
+  });
+
+  it(`${LABELS.AUTO_MERGING} added with ${LABELS.AI_STUCK} still on is a retry too: a fresh CI-fix count`, async () => {
+    const d = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_STUCK, LABELS.AUTO_MERGING]) });
+    await d.setCiFix({ attempts: MAX_CI_FIX_ATTEMPTS, pending: false, returnTo: LABELS.AUTO_MERGING });
+    await coordinateWebhook(d, change("labeled", LABELS.AUTO_MERGING, "d-merge-retry"));
+    expect(await d.getCiFix()).toBeNull();
+  });
+
+  it(`${LABELS.AUTO_MERGING} on a PR never stuck keeps its CI-fix count`, async () => {
+    const d = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AUTO_MERGING]) });
+    const ciFix = { attempts: 1, pending: false, returnTo: LABELS.AUTO_MERGING };
+    await d.setCiFix(ciFix);
+    await coordinateWebhook(d, change("labeled", LABELS.AUTO_MERGING, "d-merge"));
+    expect(await d.getCiFix()).toEqual(ciFix);
+  });
+
+  it(`a person's rework on a PR in ${LABELS.READY_FOR_REVIEW} counts no round`, async () => {
+    const d = fakeDeps({ getLabels: vi.fn(async () => [LABELS.READY_FOR_REVIEW, LABELS.AUTO_REWORKING]) });
+    await d.setReviewReworks(1);
+    await coordinateWebhook(d, change("labeled", LABELS.AUTO_REWORKING, "d-ask"));
+    expect(await d.getReviewReworks()).toBe(1);
+  });
+
+  it(`a state a person set by hand after the Worker left it stuck: no retry, the counts stay`, async () => {
+    const { d, labels } = await stuckPr();
+    labels.now = [LABELS.READY_FOR_REVIEW, LABELS.AI_REVIEWING];
+    await coordinateWebhook(d, change("labeled", LABELS.AI_REVIEWING, "d-hand"));
+    expect(await d.getCiFix()).not.toBeNull();
+  });
+
   it("in shadow the labels never moved, so it isn't set", async () => {
     const { d } = await stuckPr({ enforced: false });
     expect(d.setLeftStuck).not.toHaveBeenCalled();
