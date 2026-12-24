@@ -30,6 +30,7 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
   let reviewReworks = 0;
   let reviewLoop: ReviewLoop | null = null;
   let reworkExpired = false;
+  let leftStuck = false;
   let mergeFiredFor: string | null = null;
   let shipped: Shipped | null = null;
   let releaseMerged: Shipped | null = null;
@@ -92,6 +93,10 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
     getReviewLoop: vi.fn(async () => reviewLoop),
     setReviewLoop: vi.fn(async (state: ReviewLoop | null) => {
       reviewLoop = state;
+    }),
+    getLeftStuck: vi.fn(async () => leftStuck),
+    setLeftStuck: vi.fn(async (stuck: boolean) => {
+      leftStuck = stuck;
     }),
     getReworkExpired: vi.fn(async () => reworkExpired),
     setReworkExpired: vi.fn(async (expired: boolean) => {

@@ -210,6 +210,7 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   let restartReview = false;
   if (event === EVENTS.LABELLED_AUTO_REWORKING) {
     const before = deriveState(currentLabels.filter((l) => l !== LABELS.AUTO_REWORKING));
+    const retry = await retryFromStuck(deps, before);
     // A person's rework on a PR from the review flow goes back to review after
     // its push, as a rework the review handed out does (REVIEW_FIX_PUSHED). From
     // LABELS.AI_STUCK that's only so when the PR was stuck in the review flow: a
@@ -219,15 +220,15 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     // "none" the PR isn't in the review flow now. A CI fix still pending takes the
     // CI-fix path on its push instead.
     const stuckInReview =
-      before === LABELS.AI_STUCK &&
+      retry &&
       ((await deps.getReviewLoop()) !== null || (await deps.getCiFix())?.returnTo === LABELS.AI_REVIEWING);
     const inReview = before === LABELS.READY_FOR_REVIEW || stuckInReview;
-    if (before === "none" || before === LABELS.AI_STUCK) {
-      const rounds = before === LABELS.AI_STUCK ? 1 : (await deps.getReviewReworks()) + 1;
+    if (before === "none" || retry) {
+      const rounds = retry ? 1 : (await deps.getReviewReworks()) + 1;
       if (rounds > deps.caps.reviewReworks) return capReviewRework(deps, input, currentLabels, rounds - 1);
       await deps.setReviewReworks(rounds);
       // From LABELS.AI_STUCK, the review's own count starts fresh too.
-      if (before === LABELS.AI_STUCK) {
+      if (retry) {
         await deps.setReviewLoop(null);
         await deps.setReworkExpired(false);
       }
@@ -303,7 +304,7 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     // would clear that pending fire and fire a second review (e2e #729,
     // 05-10-2026), so the label is already handled.
     if ((await deps.getPendingFire())?.run === ROUTINES.REVIEW_LOOP) return { outcome: "stale_label", event };
-    if (deriveState(currentLabels.filter((l) => l !== LABELS.AI_REVIEWING)) === LABELS.AI_STUCK) {
+    if (await retryFromStuck(deps, deriveState(currentLabels.filter((l) => l !== LABELS.AI_REVIEWING)))) {
       await deps.setReviewLoop(null);
       await deps.setCiFix(null);
       await deps.setReworkExpired(false);
@@ -386,8 +387,14 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     // Run after LABELS.AUTO_MERGING has already gone (swapped out by CI finishing red
     // a moment earlier, found by e2e on PR #246), there's no gate left to check.
     if (!currentLabels.includes(LABELS.AUTO_MERGING)) return { outcome: "stale_label", event };
-    // A human re-adding LABELS.AUTO_MERGING after LABELS.MERGE_BLOCKED starts a fresh count.
-    if (currentLabels.includes(LABELS.MERGE_BLOCKED)) await deps.setCiFix(null);
+    // A human re-adding LABELS.AUTO_MERGING after LABELS.MERGE_BLOCKED, or
+    // retrying from LABELS.AI_STUCK, starts a fresh count.
+    if (
+      currentLabels.includes(LABELS.MERGE_BLOCKED) ||
+      (await retryFromStuck(deps, deriveState(currentLabels.filter((l) => l !== LABELS.AUTO_MERGING))))
+    ) {
+      await deps.setCiFix(null);
+    }
     const facts = await settledGateFacts(deps, input);
     const reason = hardBlockReason(facts);
     if (reason) return blockMerge(deps, input, currentLabels, reason);
@@ -417,6 +424,14 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   // A contextual event the table ignores here (say LABELS.AUTO_MERGING removed from
   // a LABELS.MERGE_BLOCKED PR) is still a person's edit worth a row.
   return result.outcome === "ignored" && human ? logManualOverride(deps, input, human, currentLabels) : result;
+}
+
+/** A loop label on a PR is a person's retry from LABELS.AI_STUCK: the label is
+ * on, or the Worker left the PR there and nothing it applied since moved it
+ * on. A person swapping LABELS.AI_STUCK for a loop label in one edit sends
+ * two events, and the removal can be handled first (#580). */
+async function retryFromStuck(deps: Deps, before: State | "ambiguous"): Promise<boolean> {
+  return before === LABELS.AI_STUCK || (before === "none" && (await deps.getLeftStuck()));
 }
 
 /** The PR loops' trigger labels: each starts a loop on a PR's code. */

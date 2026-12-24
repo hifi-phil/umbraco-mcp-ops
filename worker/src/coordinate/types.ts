@@ -269,6 +269,12 @@ export type Deps = {
   // storage), so each green commit gets one re-fire, not one per check suite.
   getMergeFiredFor(): Promise<string | null>;
   setMergeFiredFor(sha: string): Promise<void>;
+  // Whether the last rule the Worker applied here put the PR in
+  // LABELS.AI_STUCK (DO storage). A loop label a person adds then is a retry
+  // even if LABELS.AI_STUCK is already off: one edit that swaps the labels
+  // sends two events, and they can be handled in either order (#580).
+  getLeftStuck(): Promise<boolean>;
+  setLeftStuck(stuck: boolean): Promise<void>;
   // review-loop's own rounds on this PR (DO storage).
   getReviewLoop(): Promise<ReviewLoop | null>;
   setReviewLoop(state: ReviewLoop | null): Promise<void>;
