@@ -64,7 +64,9 @@ export type WebhookPayload = {
   comment?: { body: string; author_association?: string; user_type?: "Bot" | "User" };
   issue?: { state?: "open" | "closed"; is_pr?: boolean };
   review?: { state: "approved" | "changes_requested" | "commented" };
-  pull_request?: { merged?: boolean; body?: string | null; merge_commit_sha?: string | null };
+  // head_sha: the PR's head as of this event. The Worker pins merges to the head
+  // a person approved with LABELS.AUTO_MERGING (#594).
+  pull_request?: { merged?: boolean; body?: string | null; merge_commit_sha?: string | null; head_sha?: string | null };
   // The Worker's own hand-offs between items (coordinate/), never a GitHub
   // payload: a merged PR's commit to each issue it closes, and a published
   // release's version to each issue waiting for one.

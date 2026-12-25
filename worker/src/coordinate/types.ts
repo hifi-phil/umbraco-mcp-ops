@@ -269,6 +269,20 @@ export type Deps = {
   // storage), so each green commit gets one re-fire, not one per check suite.
   getMergeFiredFor(): Promise<string | null>;
   setMergeFiredFor(sha: string): Promise<void>;
+  // The head a person approved by adding LABELS.AUTO_MERGING (DO storage), moved
+  // on only by the Worker's own CI fix and by a merge of the base into it.
+  // merge-flow is fired with it and merges only that commit (#594).
+  getApprovedHead(): Promise<string | null>;
+  setApprovedHead(sha: string | null): Promise<void>;
+  // A commit's parents in merge order (the branch merged into first); null when
+  // GitHub can't say.
+  getCommitParents(owner: string, repo: string, sha: string): Promise<string[] | null>;
+  // Whether `sha` is already in the base branch of PR `pr` (an ancestor of, or
+  // the tip of, the base); null when GitHub can't say.
+  isInPrBase(owner: string, repo: string, pr: number, sha: string): Promise<boolean | null>;
+  // Whether the merge commit `head` (first parent `approved`) changes only files
+  // that match `baseParent`'s version of them; null when GitHub can't say.
+  mergeAddsOnlyBase(owner: string, repo: string, approved: string, head: string, baseParent: string): Promise<boolean | null>;
   // Whether the last rule the Worker applied here put the PR in
   // LABELS.AI_STUCK (DO storage). A loop label a person adds then is a retry
   // even if LABELS.AI_STUCK is already off: one edit that swaps the labels

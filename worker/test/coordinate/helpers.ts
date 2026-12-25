@@ -32,6 +32,7 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
   let reworkExpired = false;
   let leftStuck = false;
   let mergeFiredFor: string | null = null;
+  let approvedHead: string | null = null;
   let shipped: Shipped | null = null;
   let releaseMerged: Shipped | null = null;
   let reconcileReported: string | null = null;
@@ -86,6 +87,13 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
     setReleaseMerged: vi.fn(async (m: Shipped | null) => {
       releaseMerged = m;
     }),
+    getApprovedHead: vi.fn(async () => approvedHead),
+    setApprovedHead: vi.fn(async (sha: string | null) => {
+      approvedHead = sha;
+    }),
+    getCommitParents: vi.fn(async () => null),
+    isInPrBase: vi.fn(async () => false),
+    mergeAddsOnlyBase: vi.fn(async () => false),
     getMergeFiredFor: vi.fn(async () => mergeFiredFor),
     setMergeFiredFor: vi.fn(async (sha: string) => {
       mergeFiredFor = sha;

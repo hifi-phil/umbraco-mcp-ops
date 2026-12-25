@@ -99,9 +99,13 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
             --arg c "Bash(bash ~/.claude/skills/github-ops/scripts/push-branch.sh:*)" \
             --arg d "Bash(bash $SKILLS_DEST/github-ops/scripts/push-branch.sh:*)" \
             --arg e "Bash(bash ~/.claude/skills/agent-outcomes/scripts/post-outcome.sh:*)" \
-            --arg f "Bash(bash $SKILLS_DEST/agent-outcomes/scripts/post-outcome.sh:*)" '
+            --arg f "Bash(bash $SKILLS_DEST/agent-outcomes/scripts/post-outcome.sh:*)" \
+            --arg g "Bash(bash ~/.claude/skills/review-loop/scripts/earlier-rounds.sh:*)" \
+            --arg h "Bash(bash $SKILLS_DEST/review-loop/scripts/earlier-rounds.sh:*)" \
+            --arg i "Bash(node ~/.claude/skills/review-loop/scripts/earlier-rounds.mjs:*)" \
+            --arg j "Bash(node $SKILLS_DEST/review-loop/scripts/earlier-rounds.mjs:*)" '
             .permissions = (.permissions // {})
-            | .permissions.allow = (((.permissions.allow // []) - ["Bash(git push:*)"] + [$a, $b, $c, $d, $e, $f,
+            | .permissions.allow = (((.permissions.allow // []) - ["Bash(git push:*)"] + [$a, $b, $c, $d, $e, $f, $g, $h, $i, $j,
                 "Bash(git add:*)", "Bash(git commit:*)", "Bash(git fetch:*)",
                 "Bash(git ls-remote:*)", "Bash(git switch:*)", "Bash(git checkout:*)",
                 "Bash(git reset:*)", "Bash(git merge:*)",
@@ -111,12 +115,12 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
                 "Bash(git rm:*)", "Bash(git mv:*)", "Bash(git status:*)",
                 "Bash(git rev-parse:*)", "Bash(git merge-base:*)"]) | unique)
           ' "$SETTINGS" > "$tmp" 2>>"$LOG"; then
-        mv "$tmp" "$SETTINGS"; echo "allowed: log-entry.sh, push-branch.sh, post-outcome.sh, local git (no git push)"
+        mv "$tmp" "$SETTINGS"; echo "allowed: log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh, local git (no git push)"
       else
-        rm -f "$tmp"; echo "WARN: could not allow log-entry.sh, push-branch.sh, post-outcome.sh or local git (jq merge failed)"
+        rm -f "$tmp"; echo "WARN: could not allow log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh or local git (jq merge failed)"
       fi
     else
-      echo "WARN: jq missing — log-entry.sh, push-branch.sh, post-outcome.sh and local git NOT allowed; work-log writes, outcome reports and those git commands will be refused"
+      echo "WARN: jq missing — log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh and local git NOT allowed; work-log writes, outcome reports, the review round script and those git commands will be refused"
     fi
     # Agents: copy every plugin agent definition (e.g. release-reviewer) into the agents dir.
     find "$OPS_DIR/plugins" -type f -path "*/agents/*.md" 2>/dev/null | while read -r a; do

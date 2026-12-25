@@ -92,12 +92,17 @@ describe("toWebhookPayload", () => {
       "pull_request",
     );
     expect(payload.action).toBe("pull_request.closed");
-    expect(payload.pull_request).toEqual({ merged: true, body: "Closes #12", merge_commit_sha: "abc123" });
+    expect(payload.pull_request).toEqual({ merged: true, body: "Closes #12", merge_commit_sha: "abc123", head_sha: null });
   });
 
   it("a PR with no description or merge commit -> null for each", () => {
     const payload = toWebhookPayload({ action: "closed", pull_request: { merged: false } }, "pull_request");
-    expect(payload.pull_request).toEqual({ merged: false, body: null, merge_commit_sha: null });
+    expect(payload.pull_request).toEqual({ merged: false, body: null, merge_commit_sha: null, head_sha: null });
+  });
+
+  it("a push: the PR's new head (#594)", () => {
+    const payload = toWebhookPayload({ action: "synchronize", pull_request: { head: { sha: "new2" } } }, "pull_request");
+    expect(payload.pull_request?.head_sha).toBe("new2");
   });
 
   it("maps a comment webhook body, including an empty-string body", () => {

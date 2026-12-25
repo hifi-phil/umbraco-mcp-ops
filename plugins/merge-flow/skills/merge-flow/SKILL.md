@@ -45,6 +45,10 @@ Scheduled-routine wiring is set up separately (see
 at any other `auto-merging` PR. If it is no longer open or no longer carries
 `auto-merging`, stop quietly, with no comment on the PR.
 
+**The approved head.** A fire from the orchestrator carries `sha=<commit>`: the head as it
+was when the person approved the PR. This run merges only that commit (Step 3). With no
+`sha=`, the approved head is the head you just fetched.
+
 ## Step 2 — verify EVERY gate (this is the whole point)
 
 **Check gate 4 (right base) first**: a `release/*` PR into `main` stops quietly there, before any other gate comments, waits or pushes. Then all of these must hold for the PR — if any fails, **do not merge** (go to Step 4):
@@ -74,10 +78,17 @@ at any other `auto-merging` PR. If it is no longer open or no longer carries
 
 ## Step 3 — merge
 
+**Right before merging, get the PR again.** Merge only if it is still open, still carries
+`auto-merging`, and its head is the approved head, or the branch update you made in Step 2
+(gate 3) on top of it. Otherwise stop. If the PR is closed or the label is gone, stop quietly. If the head is
+not the approved one, comment once saying so (the approved and current heads, short), since the
+orchestrator may not have blocked the push (a PR labelled before deploy, a failed write, a stale `sha=`).
+
 **Merge the PR** (github-ops → *Merge a PR*) using the repo's convention (see Config).
 **Never force a merge past a failing gate.** Post one short summary comment on the PR: what
 was merged, the merge commit, and which gates were checked. **No `agent-outcome` marker**: the `agent-outcomes` skill's
 catalog has no merge outcome, because the Worker sees the merge as a native GitHub event.
+Once that comment is posted, run `bash ~/.claude/skills/agent-outcomes/scripts/post-outcome.sh --done` (`agent-outcomes` → *Finished with no outcome*), so the Stop hook doesn't nudge the finished run.
 If the merge
 itself fails, report it — never retry with a force.
 

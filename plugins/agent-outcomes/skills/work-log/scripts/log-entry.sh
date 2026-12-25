@@ -5,13 +5,15 @@
 # the decision list derived from it, and the build entries. The work-log
 # skill says when and what to write.
 #
-#   log-entry.sh --token <log_token> add journal <category>                  < body
-#   log-entry.sh --token <log_token> add decision <category> [--refs 7,9]    < one line
-#   log-entry.sh --token <log_token> add build                               < body
-#   log-entry.sh --token <log_token> read <item>
+#   log-entry.sh [--token <log_token>] add journal <category>                  < body
+#   log-entry.sh [--token <log_token>] add decision <category> [--refs 7,9]    < one line
+#   log-entry.sh [--token <log_token>] add build                               < body
+#   log-entry.sh [--token <log_token>] read <item>
 #
-# The token comes from the Worker's fire text (log_token=…). It names the
-# repo, the issue or PR, and the routine, so an add goes to that item only;
+# The token comes from the Worker's fire text (log_token=…); the script reads
+# it from the session's first prompt itself, so nobody retypes it (a retyped
+# 200-character token comes back 401). --token / WORK_LOG_TOKEN override. The token
+# names the repo, the issue or PR, and the routine, so an add goes to that item only;
 # a read may name any item in the same repo.
 #
 # Best effort, always: every path exits 0. A failed add prints
@@ -20,6 +22,11 @@
 #
 # Env knobs:
 #   WORK_LOG_TOKEN           the token, instead of --token.
+#   WORK_LOG_TRANSCRIPT      the transcript to read log_token= from (else
+#                            AGENT_OUTCOMES_TRANSCRIPT, else, best effort, the newest
+#                            transcript modified in the last 360 minutes, which is
+#                            assumed to be this session's: set this variable when
+#                            other sessions share ~/.claude).
 #   WORK_LOG_ENDPOINT        the Worker's .../log URL. Unset -> derived from
 #                            AGENT_OUTCOMES_ENDPOINT (…/routine-signal -> …/log).
 set -uo pipefail
@@ -32,10 +39,10 @@ usage() {
 log-entry.sh: add to, or read, the agent-orchestration work log.
 
 Usage:
-  log-entry.sh --token <log_token> add journal <category>                 < body
-  log-entry.sh --token <log_token> add decision <category> [--refs 7,9]   < one line
-  log-entry.sh --token <log_token> add build                              < body
-  log-entry.sh --token <log_token> read <item>
+  log-entry.sh [--token <log_token>] add journal <category>               < body
+  log-entry.sh [--token <log_token>] add decision <category> [--refs 7,9] < one line
+  log-entry.sh [--token <log_token>] add build                            < body
+  log-entry.sh [--token <log_token>] read <item>
   log-entry.sh --help | -h
 
 Kinds (add):
@@ -48,8 +55,9 @@ Categories (journal and decision): assumption, deviation, workaround, judgment-c
 --refs 7,9   decision only: the journal entry ids behind it.
 read <item>  an issue or PR number; prints its entries.
 
-Token:    --token <log_token>, else WORK_LOG_TOKEN. The log_token comes from the
-          Worker's fire text.
+Token:    --token <log_token>, else WORK_LOG_TOKEN, else the log_token= in the
+          session's first prompt (the Worker's fire text), found by the script.
+          Omit --token normally: never retype the token.
 Endpoint: WORK_LOG_ENDPOINT (the Worker's .../log URL), else derived from
           AGENT_OUTCOMES_ENDPOINT (.../routine-signal -> .../log).
 
@@ -72,7 +80,38 @@ fail() {
 
 command -v curl >/dev/null 2>&1 || fail "curl not available"
 command -v jq >/dev/null 2>&1 || fail "jq not available"
-[ -n "$TOKEN" ] || fail "no log_token (pass --token, from the fire text)"
+
+# first_prompt_token <transcript>: the log_token= in the session's first user
+# entry only (a later tool result that quotes one isn't this run's), as
+# post-outcome.sh finds the route line.
+first_prompt_token() {
+  jq -c 'select(.type == "user")' "$1" 2>/dev/null | head -n1 \
+    | grep -o -m1 -E 'log_token=[A-Za-z0-9_.-]+' | head -n1 | sed 's/^log_token=//'
+}
+if [ -z "$TOKEN" ]; then
+  T="${WORK_LOG_TRANSCRIPT:-${AGENT_OUTCOMES_TRANSCRIPT:-}}"
+  if [ -n "$T" ] && [ ! -f "$T" ]; then
+    fail "no log_token (the named transcript $T was not found)"
+  elif [ -n "$T" ]; then
+    TOKEN="$(first_prompt_token "$T")"
+    [ -n "$TOKEN" ] || fail "no log_token (none in the first prompt of $T, and no --token)"
+  else
+    # No transcript named: best effort. Assume the newest transcript (modified
+    # in the last 360 minutes) is this session's; never fall back to an older
+    # file. With two live sessions in one config dir it can be the other one's,
+    # so set WORK_LOG_TRANSCRIPT then.
+    # shellcheck disable=SC2012
+    T="$(ls -t "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/*.jsonl 2>/dev/null | head -n1)"
+    if [ -n "$T" ] && [ -n "$(find "$T" -mmin -360 2>/dev/null)" ]; then
+      TOKEN="$(first_prompt_token "$T")"
+      [ -n "$TOKEN" ] || fail "no log_token (none in the first prompt of the newest transcript, $T, and no --token)"
+      echo "note: log_token taken from the newest transcript ($T), assumed to be this session's" >&2
+    else
+      fail "no log_token (no transcript modified in the last 360 minutes, and no --token)"
+    fi
+  fi
+fi
+[ -n "$TOKEN" ] || fail "no log_token (no --token, WORK_LOG_TOKEN or transcript)"
 
 ENDPOINT="${WORK_LOG_ENDPOINT:-}"
 if [ -z "$ENDPOINT" ] && [ -n "${AGENT_OUTCOMES_ENDPOINT:-}" ]; then
@@ -139,7 +178,7 @@ case "$CMD" in
     ;;
   *)
     CMD=add
-    fail "usage: log-entry.sh --token <log_token> add journal <category> | add decision <category> [--refs 7,9] | add build | read <item>"
+    fail "usage: log-entry.sh [--token <log_token>] add journal <category> | add decision <category> [--refs 7,9] | add build | read <item>"
     ;;
 esac
 exit 0

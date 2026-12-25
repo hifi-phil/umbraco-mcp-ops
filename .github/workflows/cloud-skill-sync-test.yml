@@ -31,3 +31,6 @@ jobs:
 
       - name: shellcheck (warnings, informational)
         run: shellcheck --severity=warning scripts/cloud-skill-sync/*.sh || true
+
+      - name: run-umbraco.sh layout guard
+        run: bash scripts/cloud-skill-sync/test/run.sh

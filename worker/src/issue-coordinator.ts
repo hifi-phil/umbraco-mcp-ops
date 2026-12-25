@@ -49,9 +49,10 @@ import * as issueStatus from "./db/issue-status";
 import * as transitions from "./db/transitions";
 import { appBotLogin, appConfigured } from "./github-app";
 import { fireRoutine } from "./routines-client";
+import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import type { GitHubEnv } from "./github-client";
 import type { RoutinesEnv } from "./routines-client";
-import { mintLogToken } from "./work-log";
+import { mintLogToken, routineGetsLogToken } from "./work-log";
 import * as logEntries from "./db/log-entries";
 import type { MergeGateFacts } from "@orchestrator/graph/github/merge-gate";
 import type { LABELS } from "@orchestrator/graph/constants/labels"; // for the {@link LABELS.…} references in its doc comments
@@ -104,6 +105,7 @@ const REVIEW_REWORKS_KEY = "reviewReworks"; // review rework rounds on this PR (
 const SHIPPED_KEY = "shipped"; // the merged PR and commit that moved this issue to LABELS.READY_FOR_RELEASE
 const RELEASE_MERGED_KEY = "releaseMerged"; // the release PR and commit the Worker merged (the release split)
 const MERGE_FIRED_FOR_KEY = "mergeFiredFor"; // the head commit merge-flow was re-fired for on green CI
+const APPROVED_HEAD_KEY = "approvedHead"; // the head a person approved with LABELS.AUTO_MERGING (#594)
 const LEFT_STUCK_KEY = "leftStuck"; // the Worker's last rule here left the PR stuck (#580)
 const REWORK_EXPIRED_KEY = "reworkExpired"; // the watchdog gave up on a rework-loop run on this PR
 const REVIEW_LOOP_KEY = "reviewLoop"; // review-loop's own rounds on this PR (MAX_BOT_REVIEW_REWORKS)
@@ -227,12 +229,14 @@ export class IssueCoordinator {
       commentsSince: (owner: string, repo: string, issueNumber: number, sinceIso: string) =>
         githubClient.commentsSince(this.env, owner, repo, issueNumber, sinceIso),
       fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string) => {
-        // The run's log_token (work-log.ts), good for twice its watchdog.
+        // The run's log_token (work-log.ts), good for twice its watchdog. merge-flow gets none (routineGetsLogToken).
         const secret = this.env.ROUTINE_SIGNAL_SECRET;
-        const token = secret
+        const token = secret && routineGetsLogToken(routine)
           ? await mintLogToken(secret, { owner, repo, item: issueNumber, routine }, 2 * watchdogMinutes(routine))
           : undefined;
-        await fireRoutine(this.env, owner, repo, issueNumber, routine, token);
+        // merge-flow merges only the head a person approved (#594).
+        const sha = routine === ROUTINES.MERGE_FLOW ? ((await this.ctx.storage.get<string>(APPROVED_HEAD_KEY)) ?? undefined) : undefined;
+        await fireRoutine(this.env, owner, repo, issueNumber, routine, token, sha);
       },
       workLogFor: (owner: string, repo: string, items: number[]) => logEntries.forItems(this.env.DB, owner, repo, items),
       builtByLoop: (owner: string, repo: string, issues: number[]) => transitions.builtByLoop(this.env.DB, owner, repo, issues),
@@ -301,6 +305,15 @@ export class IssueCoordinator {
       setMergeFiredFor: async (sha: string) => {
         await this.ctx.storage.put(MERGE_FIRED_FOR_KEY, sha);
       },
+      getApprovedHead: async () => (await this.ctx.storage.get<string>(APPROVED_HEAD_KEY)) ?? null,
+      setApprovedHead: async (sha: string | null) => {
+        if (sha) await this.ctx.storage.put(APPROVED_HEAD_KEY, sha);
+        else await this.ctx.storage.delete(APPROVED_HEAD_KEY);
+      },
+      getCommitParents: (owner: string, repo: string, sha: string) => githubClient.getCommitParents(this.env, owner, repo, sha),
+      isInPrBase: (owner: string, repo: string, pr: number, sha: string) => githubClient.isInPrBase(this.env, owner, repo, pr, sha),
+      mergeAddsOnlyBase: (owner: string, repo: string, approved: string, head: string, baseParent: string) =>
+        githubClient.mergeAddsOnlyBase(this.env, owner, repo, approved, head, baseParent),
       getReviewLoop: async () => (await this.ctx.storage.get<ReviewLoop>(REVIEW_LOOP_KEY)) ?? null,
       setReviewLoop: async (state: ReviewLoop | null) => {
         if (state) await this.ctx.storage.put(REVIEW_LOOP_KEY, state);

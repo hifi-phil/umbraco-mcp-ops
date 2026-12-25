@@ -60,6 +60,13 @@ record the run); without `AGENT_OUTCOMES_TOKEN` the Worker refuses what they sen
 - `SessionEnd` (`report-early-end.sh`): **ended**, unless it delivered an outcome
   for this run (`post-outcome.sh`). The Worker then treats the run as the watchdog would on expiry.
 
+## Finished with no outcome
+
+A loop whose finished path reports no outcome (merge-flow after a merge, rework-loop after a
+push) records that with `bash ~/.claude/skills/agent-outcomes/scripts/post-outcome.sh --done`.
+It sends and prints nothing; it marks the run reported, so the Stop hook doesn't nudge a
+finished run. Never use it where the skill names an outcome.
+
 ## The rule
 
 **Append to a comment you're already posting.** The body the script printed gets appended to
@@ -92,12 +99,14 @@ never skip your loop's real action because you reported an outcome.
 | `auto-release-loop` | `release_blocked` | `{"outcome":"release_blocked","reason":"<one line>"}` | Step 2.5 on a BLOCK verdict from `release-reviewer`, or Step 1 when a re-run stops (`<dev>` commits missing, unreviewed commits on the branch, only one of branch/PR exists, or the PR doesn't qualify) |
 | `release-publish` | `release_published` | `{"outcome":"release_published","version":"<version>","tag":"<the tag the repo made>"}` | Its last step, once the tag exists, the note is posted and `main` is merged back into `dev`; `tag` exactly as the repo named it |
 | `auto-release-loop` | `release_approved` | `{"outcome":"release_approved","pr":<PR number>,"sha":"<reviewed head SHA>","version":"<version>","merge_method":"merge" \| "squash" \| "rebase"}` | End of Step 2.5 on a pass: the orchestrator merges (that way, pinned to `sha`) and fires `release-publish` |
-| `review-loop` | `review_passed` | `{"outcome":"review_passed"}` | Its verdict comment on the PR (Step 4), when nothing survives the review |
-| `review-loop` | `review_findings` | `{"outcome":"review_findings","findings":<count>}` | Its verdict comment on the PR (Step 4), after the PR review with one inline comment per finding; `findings` is how many |
+| `review-loop` | `review_passed` | `{"outcome":"review_passed","rounds":{"head":"<head SHA reviewed>","base":<sha or null>,"settled":{"<thread id>":"<status>"}}}` | Its verdict comment on the PR (Step 4), when nothing survives the review |
+| `review-loop` | `review_findings` | `{"outcome":"review_findings","findings":<count>,"rounds":{"head":"<head SHA reviewed>","base":<sha or null>,"settled":{"<thread id>":"<status>"}}}` | Its verdict comment on the PR (Step 4), after the PR review with one inline comment per finding; `findings` is how many |
 | `review-loop` | `review_blocked` | `{"outcome":"review_blocked","reason":"<one line>"}` | Its verdict comment on the PR (Step 4), after a PR review saying why the approach is wrong, or that the reviewers couldn't be spawned |
 | `rework-loop` | `rework_no_change` | `{"outcome":"rework_no_change","reason":"<one line>"}` | Its closing comment on the PR when there is nothing to push; the orchestrator takes `auto-reworking` off |
 | `merge-flow` | `merge_blocked` | `{"outcome":"merge_blocked","reason":"<one line>"}` | Its comment on the PR on a hard block the orchestrator's gate missed; the orchestrator swaps `auto-merging` for `merge-blocked` and comments the reason |
 | `issue-discuss-loop` | `discussion_capped` | `{"outcome":"discussion_capped"}` | Its comment on the issue at the round cap; the orchestrator takes `ai-discussing` off |
+
+`<status>` is one of `fixed`, `answered`, `answered (note)`, `answered (settled)`, `still open` (refused on a `review_passed`). `rounds` must match the rounds file `review-loop`'s `earlier-rounds` script wrote: its head, its base, and one status per thread in it.
 
 That's the full catalog. Two events in the reducer's vocabulary are
 **deliberately not here**, on purpose rather than by omission:

@@ -203,6 +203,12 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     return { outcome: "dropped_no_rule", from: LABELS.AI_STUCK, event };
   }
 
+  // A push to a PR in LABELS.AUTO_MERGING: commits nobody approved, unless it is a
+  // merge of the base into the approved head (merge-flow updating the branch).
+  if (event === EVENTS.REWORK_PUSHED && deriveState(currentLabels) === LABELS.AUTO_MERGING) {
+    return pushUnderAutoMerging(deps, input, currentLabels);
+  }
+
   // A review rework round (LABELS.AUTO_REWORKING added by a reviewer: the Worker's own
   // label changes never arrive as events). Counted per PR; past
   // caps.reviewReworks it goes to a person instead of looping. A person
@@ -405,7 +411,10 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
       return r;
     };
     const facts = await settledGateFacts(deps, input);
-    const reason = hardBlockReason(facts);
+    // What the person approved is the head as this label event saw it (#594).
+    const approved = input.payload.pull_request?.head_sha ?? facts.headSha ?? null;
+    await deps.setApprovedHead(approved);
+    const reason = hardBlockReason(facts) ?? unapprovedHeadReason(approved, facts.headSha);
     if (reason) return endExpiry(await blockMerge(deps, input, currentLabels, reason));
     if (deriveMergeGateOutcome(facts) === "soft") return endExpiry(await handToRework(deps, input, currentLabels, facts));
     return endExpiry(await applyEvent(deps, input, event, currentLabels));
@@ -413,6 +422,10 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
 
   const result = await applyEvent(deps, input, event, currentLabels);
   if (clearAfterApply && result.outcome === "applied") await clearAfterApply();
+  // The Worker's own CI fix moves the approved head on: the person approved
+  // merging once CI is green, and that push is what makes it green.
+  const pushed = input.payload.pull_request?.head_sha;
+  if (event === EVENTS.CI_FIX_PUSHED && result.outcome === "applied" && pushed) await deps.setApprovedHead(pushed);
   // Any other way out of AI_STUCK (a late rework outcome, a verdict) ends the
   // expiry's claim on the next push too. A no-op rule (a trigger label removed
   // while the PR stays stuck) leaves it, so it keeps the claim.
@@ -567,6 +580,52 @@ async function logManualOverride(
   return { outcome: "manual_override", change: summary, by };
 }
 
+/** Why the head isn't the one approved with LABELS.AUTO_MERGING, or null when it
+ * is, or when either is unknown (a PR labelled before the Worker kept it). */
+export function unapprovedHeadReason(approved: string | null, head: string | null | undefined): string | null {
+  if (!approved || !head || approved === head) return null;
+  return (
+    `commits were pushed after \`${LABELS.AUTO_MERGING}\` was added (approved \`${approved.slice(0, 7)}\`, ` +
+    `head now \`${head.slice(0, 7)}\`), and nobody has approved them`
+  );
+}
+
+/**
+ * A push while LABELS.AUTO_MERGING is on (#594). A merge of the base into the
+ * approved head (merge-flow's own branch update: first parent the approved head,
+ * second parent already in the base, and only the base's file changes in it) moves the approved head on;
+ * any other new head is blocked, since a merge would ship it unseen.
+ */
+async function pushUnderAutoMerging(deps: Deps, input: CoordinateInput, currentLabels: string[]): Promise<CoordinateResult> {
+  const approved = await deps.getApprovedHead();
+  const head = input.payload.pull_request?.head_sha ?? null;
+  if (!approved || !head || approved === head) return { outcome: "no_event" };
+  const parents = await deps.getCommitParents(input.owner, input.repo, head);
+  if (!parents) {
+    return blockMerge(deps, input, currentLabels, `couldn't verify that the push after \`${LABELS.AUTO_MERGING}\` was added is a merge of the base (GitHub didn't answer); nobody has approved it`);
+  }
+  if (parents.length === 2 && parents[0] === approved) {
+    // The second parent must already be in the base: a merge of anything else
+    // would carry unreviewed commits in under the approved first parent.
+    const inBase = await deps.isInPrBase(input.owner, input.repo, input.issueNumber, parents[1] as string);
+    if (inBase) {
+      // And the merge must hold only what that base commit has: a hand-built tree
+      // under those parents would otherwise carry unseen content in.
+      const onlyBase = await deps.mergeAddsOnlyBase(input.owner, input.repo, approved, head, parents[1] as string);
+      if (onlyBase) {
+        await deps.setApprovedHead(head);
+        return { outcome: "no_event" };
+      }
+      if (onlyBase === null) {
+        return blockMerge(deps, input, currentLabels, `couldn't verify that the push after \`${LABELS.AUTO_MERGING}\` was added holds only the base's changes (GitHub didn't answer); nobody has approved it`);
+      }
+    } else if (inBase === null) {
+      return blockMerge(deps, input, currentLabels, `couldn't verify that the push after \`${LABELS.AUTO_MERGING}\` was added only merges in the base (GitHub didn't answer); nobody has approved it`);
+    }
+  }
+  return blockMerge(deps, input, currentLabels, unapprovedHeadReason(approved, head) as string);
+}
+
 /**
  * check_suite.completed's own real aggregation path: only matters for a
  * PR currently in {@link LABELS.AI_REVIEWING} (the review's CI gate) or {@link LABELS.AUTO_MERGING}
@@ -588,7 +647,7 @@ async function handleCheckSuiteCompleted(deps: Deps, input: CoordinateInput): Pr
   const facts = await settledGateFacts(deps, input);
   if (facts.checkRuns.some((c) => c.status !== "completed")) return { outcome: "no_event" };
 
-  const reason = hardBlockReason(facts);
+  const reason = hardBlockReason(facts) ?? unapprovedHeadReason(await deps.getApprovedHead(), facts.headSha);
   if (reason) return blockMerge(deps, input, currentLabels, reason);
   if (failedCheckNames(facts).length > 0) return handToRework(deps, input, currentLabels, facts);
 
