@@ -7,7 +7,7 @@ import { LABELS } from "@orchestrator/graph/constants/labels";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { MAX_BOT_REVIEW_REWORKS, MAX_CI_FIX_ATTEMPTS, MAX_REVIEW_REWORKS, coordinateWebhook } from "../../src/coordinate";
-import { fakeDeps, input } from "./helpers";
+import { fakeDeps, gateFacts, input } from "./helpers";
 
 const OWNER = "hifi-phil";
 const REPO = "umbraco-mcp-ops";
@@ -27,6 +27,7 @@ async function stuckPr(opts: { enforced?: boolean } = {}) {
   expect(await coordinateWebhook(d, change("labeled", LABELS.AUTO_REWORKING, "d-cap"))).toMatchObject({ event: EVENTS.REWORK_CAP_REACHED });
   await d.setReviewLoop({ botRounds: MAX_BOT_REVIEW_REWORKS, fixPending: false });
   await d.setCiFix({ attempts: MAX_CI_FIX_ATTEMPTS, pending: false, returnTo: LABELS.AI_REVIEWING });
+  await d.setReworkExpired(true);
   vi.mocked(d.fireRoutine).mockClear();
   vi.mocked(d.addLabel).mockClear();
   return { d, labels };
@@ -52,6 +53,7 @@ describe.each(["removal first", "label first"] as const)(`swapping ${LABELS.AI_S
     expect(await swap(d, labels, LABELS.AI_REVIEWING, order)).toMatchObject({ event: EVENTS.REVIEW_CI_PASSED });
     expect(await d.getReviewLoop()).toBeNull();
     expect(await d.getCiFix()).toBeNull();
+    expect(await d.getReworkExpired()).toBe(false);
     expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, PR, ROUTINES.REVIEW_LOOP);
     expect(d.addLabel).not.toHaveBeenCalledWith(OWNER, REPO, PR, LABELS.AI_STUCK);
   });
@@ -60,6 +62,10 @@ describe.each(["removal first", "label first"] as const)(`swapping ${LABELS.AI_S
     const { d, labels } = await stuckPr();
     expect(await swap(d, labels, LABELS.AUTO_REWORKING, order)).toMatchObject({ event: EVENTS.LABELLED_AUTO_REWORKING });
     expect(await d.getReviewReworks()).toBe(1);
+    // Stuck in the review flow: back to review after its push, with fresh counts.
+    expect(await d.getReviewLoop()).toEqual({ botRounds: 0, fixPending: true });
+    expect(await d.getCiFix()).toBeNull();
+    expect(await d.getReworkExpired()).toBe(false);
     expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, PR, ROUTINES.REWORK_LOOP);
   });
 
@@ -67,6 +73,7 @@ describe.each(["removal first", "label first"] as const)(`swapping ${LABELS.AI_S
     const { d, labels } = await stuckPr();
     expect(await swap(d, labels, LABELS.AUTO_MERGING, order)).toMatchObject({ event: EVENTS.LABELLED_AUTO_MERGING });
     expect(await d.getCiFix()).toBeNull();
+    expect(await d.getReworkExpired()).toBe(false);
     expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, PR, ROUTINES.MERGE_FLOW);
   });
 });
@@ -96,6 +103,25 @@ describe(`which state the Worker left the PR in`, () => {
     expect(await d.getReviewReworks()).toBe(2);
   });
 
+  it(`a late push that takes ${LABELS.AI_STUCK} off clears it: the next loop label counts on`, async () => {
+    const { d, labels } = await stuckPr();
+    labels.now = [LABELS.AI_STUCK];
+    await coordinateWebhook(d, input({ deliveryId: "d-late-push", payload: { action: "pull_request.synchronize", sender: person } }));
+    expect(d.removeLabel).toHaveBeenCalledWith(OWNER, REPO, PR, LABELS.AI_STUCK);
+    expect(await d.getLeftStuck()).toBe(false);
+    labels.now = [LABELS.AUTO_REWORKING];
+    expect(await coordinateWebhook(d, change("labeled", LABELS.AUTO_REWORKING, "d-next"))).toMatchObject({ event: EVENTS.REWORK_CAP_REACHED });
+  });
+
+  it("set as the labels move, so a failing log write after them still leaves it set", async () => {
+    const labels = [LABELS.AUTO_REWORKING];
+    const d = fakeDeps({ getLabels: vi.fn(async () => labels), logTransition: vi.fn(async () => { throw new Error("D1 down"); }) });
+    await d.setReviewReworks(MAX_REVIEW_REWORKS);
+    await expect(coordinateWebhook(d, change("labeled", LABELS.AUTO_REWORKING, "d-cap-fails"))).rejects.toThrow("D1 down");
+    expect(d.addLabel).toHaveBeenCalledWith(OWNER, REPO, PR, LABELS.AI_STUCK);
+    expect(await d.getLeftStuck()).toBe(true);
+  });
+
   it(`a rule that moves no label (a trigger label removed while ${LABELS.AI_STUCK} stays on) keeps it`, async () => {
     const { d, labels } = await stuckPr();
     labels.now = [LABELS.AI_STUCK];
@@ -108,6 +134,23 @@ describe(`which state the Worker left the PR in`, () => {
     await d.setCiFix({ attempts: MAX_CI_FIX_ATTEMPTS, pending: false, returnTo: LABELS.AUTO_MERGING });
     await coordinateWebhook(d, change("labeled", LABELS.AUTO_MERGING, "d-merge-retry"));
     expect(await d.getCiFix()).toBeNull();
+  });
+
+  it(`${LABELS.AUTO_MERGING} swapped in with CI red: handed to rework, and the expiry's claim ends`, async () => {
+    const { d, labels } = await stuckPr();
+    d.getMergeGateFacts = vi.fn(async () => gateFacts({ checkRuns: [{ status: "completed", conclusion: "failure", name: "test" }] }));
+    labels.now = [LABELS.AUTO_MERGING];
+    await coordinateWebhook(d, change("unlabeled", LABELS.AI_STUCK, "d-unstuck"));
+    expect(await coordinateWebhook(d, change("labeled", LABELS.AUTO_MERGING, "d-red"))).toMatchObject({ event: EVENTS.MERGE_GATE_FAILED_SOFT });
+    expect(await d.getReworkExpired()).toBe(false);
+  });
+
+  it(`${LABELS.AUTO_MERGING} added with ${LABELS.AI_STUCK} still on and CI red leaves it stuck: the expiry's claim stays`, async () => {
+    const { d, labels } = await stuckPr();
+    d.getMergeGateFacts = vi.fn(async () => gateFacts({ checkRuns: [{ status: "completed", conclusion: "failure", name: "test" }] }));
+    labels.now = [LABELS.AI_STUCK, LABELS.AUTO_MERGING];
+    await coordinateWebhook(d, change("labeled", LABELS.AUTO_MERGING, "d-red-stuck"));
+    expect(await d.getReworkExpired()).toBe(true);
   });
 
   it(`${LABELS.AUTO_MERGING} on a PR never stuck keeps its CI-fix count`, async () => {

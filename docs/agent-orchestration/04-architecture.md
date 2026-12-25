@@ -112,7 +112,7 @@ flowchart TD
   (the watchdog), a CI-fix / review-rework cycle hits its cap, or a PR trigger
   label lands on a PR into the repo's default branch, or a build's PR into it is handed to review (#578). Re-adding
   the relevant trigger label retries it with a fresh count, whether `ai-stuck`
-  stays on or comes off in the same edit (#580).
+  is still on or a person has taken it off first (#580).
 
 The diagram shows the main paths. Every label change the rules make, with the
 events that cause it:
