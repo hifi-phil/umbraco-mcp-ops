@@ -328,6 +328,43 @@ s.serve_forever()
   else
     echo "PASS [stop_recent_filter_did_not_error]"; pass=$((pass+1))
   fi
+  # Background forks (#599): the call gets a "launched" result at once; the fork runs until a terminal
+  # <task-notification> for its agent id arrives. Shapes follow a real transcript: a user tool_result
+  # "Async agent launched successfully. agentId: ...", later a user entry holding <task-notification>.
+  launch() { # <tool_use_id> <agent id> <timestamp>
+    jq -cn --arg u "$1" --arg ts "$3" '{type:"assistant", timestamp:$ts, message:{content:[{type:"tool_use", id:$u, name:"Agent", input:{run_in_background:true}}]}}'
+    jq -cn --arg u "$1" --arg a "$2" --arg ts "$3" '{type:"user", timestamp:$ts, message:{content:[{type:"tool_result", tool_use_id:$u, content:[{type:"text", text:("Async agent launched successfully.\nagentId: " + $a + " (internal ID)")}]}]}}'
+  }
+  notify() { # <agent id> <status> <timestamp>
+    jq -cn --arg a "$1" --arg s "$2" --arg ts "$3" '{type:"user", timestamp:$ts, message:{role:"user", content:("<task-notification>\n<task-id>" + $a + "</task-id>\n<status>" + $s + "</status>\n<summary>Agent done</summary>\n</task-notification>")}}'
+  }
+  NOW="$(date -u +%FT%T.000Z)"
+  expect_nudge() { # <name> <output>
+    if printf '%s' "$2" | jq -e '.decision == "block"' >/dev/null 2>&1; then echo "PASS [$1]"; pass=$((pass+1)); else echo "FAIL [$1]: $2"; fail=$((fail+1)); fi
+  }
+  # launched, no notification: quiet
+  { cat "$TRANSCRIPT"; launch toolu_bg1 aaa111 "$NOW"; } >"$WORK/bg1.jsonl"
+  OUT="$(esignal stop_bg1 "$(with_transcript "$(stop_event)" "$WORK/bg1.jsonl" e10)" "$WORK/s18i")"
+  expect_empty stop_background_running_allowed "$OUT"
+  # launched, then completed: nudges
+  { cat "$WORK/bg1.jsonl"; notify aaa111 completed "$NOW"; } >"$WORK/bg2.jsonl"
+  OUT="$(esignal stop_bg2 "$(with_transcript "$(stop_event)" "$WORK/bg2.jsonl" e11)" "$WORK/s18j")"
+  expect_nudge stop_background_completed_nudges "$OUT"
+  # two forks, only one completed: quiet
+  { cat "$TRANSCRIPT"; launch toolu_bg1 aaa111 "$NOW"; launch toolu_bg2 bbb222 "$NOW"; notify aaa111 completed "$NOW"; } >"$WORK/bg3.jsonl"
+  OUT="$(esignal stop_bg3 "$(with_transcript "$(stop_event)" "$WORK/bg3.jsonl" e12)" "$WORK/s18k")"
+  expect_empty stop_two_forks_one_done_allowed "$OUT"
+  # a non-terminal notification does not end it
+  { cat "$WORK/bg1.jsonl"; notify aaa111 running "$NOW"; } >"$WORK/bg4.jsonl"
+  OUT="$(esignal stop_bg4 "$(with_transcript "$(stop_event)" "$WORK/bg4.jsonl" e13)" "$WORK/s18l")"
+  expect_empty stop_nonterminal_notification_allowed "$OUT"
+  # a launched result older than the bound: nudges
+  { cat "$TRANSCRIPT"; launch toolu_bg5 ccc333 "2020-01-01T00:00:00.000Z"; } >"$WORK/bg5.jsonl"
+  OUT="$(esignal stop_bg5 "$(with_transcript "$(stop_event)" "$WORK/bg5.jsonl" e14)" "$WORK/s18m")"
+  expect_nudge stop_background_stale_nudges "$OUT"
+  for n in stop_bg1 stop_bg2 stop_bg3 stop_bg4 stop_bg5; do
+    if grep -q 'pending-call check failed' "$WORK/$n.log" 2>/dev/null; then echo "FAIL [${n}_filter_did_not_error]: $(cat "$WORK/$n.log")"; fail=$((fail+1)); else echo "PASS [${n}_filter_did_not_error]"; pass=$((pass+1)); fi
+  done
   # ...nor in a session the Worker didn't fire
   OUT="$(esignal stop_no_route "$(with_transcript "$(stop_event)" "$NO_ROUTE" e6)" "$WORK/s18d")"
   expect_empty stop_no_route_allowed "$OUT"
