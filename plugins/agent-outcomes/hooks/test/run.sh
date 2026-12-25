@@ -433,7 +433,7 @@ s.serve_forever()
   OUT="$(env REVIEW_ROUNDS_FILE="$WORK/rounds99.json" AGENT_OUTCOMES_LOG="$WORK/po_r23c.log" AGENT_OUTCOMES_STATE="$WORK/s23c" \
     HOME="$WORK/home23c" AGENT_OUTCOMES_ENDPOINT="http://127.0.0.1:${PORT}/routine-signal" AGENT_OUTCOMES_TOKEN="tok" \
     bash "$POST_OUTCOME" review_passed '{"outcome":"review_passed","rounds":{"head":"c3d4e5f","base":null,"settled":{}}}' 2>"$R23ERR")"; RC=$?
-  if [ "$RC" -eq 0 ] && [ -n "$OUT" ] && grep -q 'WARN: the rounds file is for PR #99' "$R23ERR"; then echo "PASS [review_rounds_fallback_warns]"; pass=$((pass+1)); else echo "FAIL [review_rounds_fallback_warns]: rc=$RC $(cat "$R23ERR")"; fi
+  if [ "$RC" -eq 0 ] && [ -n "$OUT" ] && grep -q 'WARN: the rounds file is for PR #99' "$R23ERR"; then echo "PASS [review_rounds_fallback_warns]"; pass=$((pass+1)); else echo "FAIL [review_rounds_fallback_warns]: rc=$RC $(cat "$R23ERR")"; fail=$((fail+1)); fi
   # ...and the mismatched PR's rounds are dropped from the printed body
   if printf '%s' "$OUT" | sed -n '/^```json$/,/^```$/p' | sed '1d;$d' | jq -e 'has("rounds")|not' >/dev/null 2>&1; then echo "PASS [review_rounds_fallback_drops_rounds]"; pass=$((pass+1)); else echo "FAIL [review_rounds_fallback_drops_rounds]: $OUT"; fail=$((fail+1)); fi
   # 23d. The live path (#598): no AGENT_OUTCOMES_TRANSCRIPT, the run is the one the hooks recorded
