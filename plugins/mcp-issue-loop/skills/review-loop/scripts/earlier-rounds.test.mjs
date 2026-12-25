@@ -146,7 +146,16 @@ test("CLI: needs --bot; writes the file; a base the clone lacks falls back to a 
   const file = JSON.parse(readFileSync(out, "utf8"));
   assert.deepEqual([file.pr, file.head, file.round, file.base, file.threads.map((t) => t.id)], [7, head, "later", base, ["10"]]);
   assert.equal(run(real, f("reviews.json", [rv]), head).status, 2, "no --bot");
-  const gone = run(real, f("r2.json", [[{ ...rv[0], body: `review-loop @ ${A}` }]]), head, "--bot", "bot");
+  const goneReviews = f("r2.json", [[{ ...rv[0], body: `review-loop @ ${A}` }]]);
+  // a fetch that fails (no usable origin) is no answer: it throws instead of reading as a force-push
+  const broken = run(real, goneReviews, head, "--bot", "bot");
+  assert.notEqual(broken.status, 0);
+  assert.match(broken.stderr, /can't fetch/);
+  // a fetch that succeeds and still lacks the commit (as after a force-push): not an ancestor
+  const origin = mkdtempSync(join(tmpdir(), "origin-"));
+  spawnSync("git", ["init", "-q", "--bare", origin]);
+  git("remote", "add", "origin", origin);
+  const gone = run(real, goneReviews, head, "--bot", "bot");
   assert.equal(gone.status, 0, gone.stderr);
   assert.match(gone.stdout, /^round: first; .*threads: 0/);
   const noHead = run(real, f("reviews.json", [rv]), A, "--bot", "bot");
@@ -155,4 +164,11 @@ test("CLI: needs --bot; writes the file; a base the clone lacks falls back to a 
   const bad = run(real, f("r3.json", { message: "Not Found" }), head, "--bot", "bot");
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr, /reviews: expected an array/);
+});
+
+test("a submitted review-loop review without a usable submitted_at throws", () => {
+  const bad = [{ id: 11, user: { login: "bot" }, state: "COMMENTED", body: `review-loop @ ${A}`, submitted_at: "nonsense" }];
+  assert.throws(() => earlierRounds(bad, "bot"), /submitted_at/);
+  const none = [{ id: 12, user: { login: "bot" }, state: "COMMENTED", body: `review-loop @ ${A}` }];
+  assert.throws(() => earlierRounds(none, "bot"), /submitted_at/);
 });

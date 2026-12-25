@@ -14,12 +14,13 @@
 //          --bot <login> [--out <file>]
 // --bot (required): count only `review-loop @` reviews from this account (anyone can write that
 // marker on a public repo). A base that isn't an ancestor of --head (checked with git in the
-// current directory; a commit the clone lacks is fetched once, then counts as not an ancestor,
-// as after a force-push) is skipped, falling back to an earlier round or the first; only those
-// rounds' threads count. Pending reviews (no submitted_at) are skipped.
+// current directory; a commit the clone lacks is fetched once, then counts as not an ancestor (as after
+// a force-push) if the fetch succeeded, and throws on any other fetch failure) is skipped, falling back to an earlier round or the first; only those
+// rounds' threads count. Pending reviews (state PENDING, or no state and no submitted_at) are
+// skipped; a submitted one without a usable submitted_at throws. A fetch that fails for another reason throws too.
 // Prints one line (round, base, thread count, file); writes the rounds object (pr, head, round,
 // base, reviews, threads) to --out (default /tmp/review-rounds.json); read it only once the
-// round's own findings are formed. Malformed input throws instead of reading as a first round.
+// round's own findings are formed. Other malformed input throws instead of reading as a first round.
 import { readFileSync, writeFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -54,16 +55,21 @@ const when = (r) => r?.submitted_at ?? r?.submittedAt ?? r?.created_at ?? r?.cre
 
 /**
  * The earlier review-loop reviews, oldest first. With `bot`, only that account's. A pending
- * review (state PENDING, or no submitted_at: one a run left unsubmitted) was never a round.
+ * review (state PENDING, or neither a state nor a submitted_at: one a run left unsubmitted) was
+ * never a round; any other review of that account without a usable submitted_at throws.
  * @param {unknown} reviews @param {string} [bot] @returns {Round[]}
  */
 export function earlierRounds(reviews, bot) {
   return flat(reviews, "reviews")
-    .filter((r) => r?.state !== "PENDING")
+    .filter((r) => r?.state !== "PENDING" && (r?.state || r?.submitted_at || r?.submittedAt))
     .map((r) => ({ r, m: MARKER.exec(String(r?.body ?? "").trimStart()) }))
     .filter(({ m }) => m)
     .map(({ r, m }) => ({ id: r.id, sha: /** @type {RegExpExecArray} */ (m)[1], login: login(r), submittedAt: String(r?.submitted_at ?? r?.submittedAt ?? "") }))
-    .filter((r) => (!bot || r.login === bot) && Date.parse(r.submittedAt))
+    .filter((r) => !bot || r.login === bot)
+    .map((r) => {
+      if (!Date.parse(r.submittedAt)) throw new Error(`review ${r.id}: a submitted review-loop review has no usable submitted_at (${JSON.stringify(r.submittedAt)})`);
+      return r;
+    })
     .sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt));
 }
 
@@ -164,15 +170,19 @@ const hasCommit = (sha) => git("cat-file", "-e", `${sha}^{commit}`).status === 0
 /**
  * `git merge-base --is-ancestor <sha> <head>` in the current directory. The head must be there
  * (otherwise it throws: no answer may pass for "first round"). A base the clone lacks is fetched
- * once; still missing (a force-push dropped it, or a short SHA can't be fetched), it isn't an
- * ancestor.
+ * once; the remote not having it (a force-push dropped it) means it isn't an
+ * ancestor, but any other fetch failure (network, auth) throws: it's no answer.
  * @param {string} head @returns {(sha: string) => boolean}
  */
 export const gitIsAncestor = (head) => {
   if (!hasCommit(head)) throw new Error(`the head ${head} isn't in this checkout: run this in the PR's checkout, at its head`);
   return (sha) => {
     if (!hasCommit(sha)) {
-      git("fetch", "-q", "origin", sha);
+      const f = git("fetch", "-q", "origin", sha);
+      // The remote saying it doesn't have the commit (a force-push dropped it) is an answer; any
+      // other failure (network, auth, proxy) isn't.
+      const gone = /not our ref|couldn't find remote ref|unadvertised object|no such remote ref/i.test(f.stderr ?? "");
+      if (f.status !== 0 && !gone) throw new Error(`can't fetch ${sha} to check it against ${head}: ${(f.stderr || f.error?.message || `exit ${f.status}`).trim()}`);
       if (!hasCommit(sha)) return false;
     }
     const r = git("merge-base", "--is-ancestor", sha, head);

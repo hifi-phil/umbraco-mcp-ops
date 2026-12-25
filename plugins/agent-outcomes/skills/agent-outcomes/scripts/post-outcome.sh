@@ -145,7 +145,8 @@ case "$OUTCOME" in
     file_pr="$(jq -r '.pr' "$ROUNDS_FILE")"
     if [ "$file_pr" != "$ISSUE" ]; then
       [ "$SOURCE" = "transcript" ] && die "the rounds file $ROUNDS_FILE is for PR #$file_pr, this run is #$ISSUE — nothing sent"
-      echo "post-outcome.sh: WARN: the rounds file is for PR #$file_pr, but the run context (from ${SOURCE}) says #$ISSUE" >&2
+      echo "post-outcome.sh: WARN: the rounds file is for PR #$file_pr, but the run context (from ${SOURCE}) says #$ISSUE; dropping rounds from the body" >&2
+      JSON="$(printf '%s' "$JSON" | jq -c 'del(.rounds)')"
     fi
     ;;
 esac

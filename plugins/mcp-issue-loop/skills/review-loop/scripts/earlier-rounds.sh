@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # earlier-rounds.sh <owner>/<repo> <pr> <head sha> [--out <file>]
 # review-loop's round decision with `gh`: fetches the PR's reviews and review comments (every
-# page) and runs earlier-rounds.mjs on them. Prints the round, the base and the thread count;
+# page) and runs earlier-rounds.mjs on them. Prints the round, the base, the thread count and the file;
 # writes the rounds file (default /tmp/review-rounds.json). Only reviews from the routine's own
 # account count (`gh api user`; if that can't be read it stops).
 # Run it in the PR's checkout: a base that isn't an ancestor of the head is ignored.
