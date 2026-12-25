@@ -112,7 +112,7 @@ Immediately after pushing (no waiting for CI): **reply briefly on each addressed
 on the PR** (what was fixed, the commit, what was checked), **with no `agent-outcome`
 marker**: per the `agent-outcomes` skill's catalog, the push is a native GitHub event the
 Worker already sees, so `rework_pushed` is deliberately not reported. After that comment, run
-`post-outcome.sh --done` (`agent-outcomes` → *Finished with no outcome*), so the Stop hook doesn't nudge the finished run.
+`bash ~/.claude/skills/agent-outcomes/scripts/post-outcome.sh --done` (`agent-outcomes` → *Finished with no outcome*), so the Stop hook doesn't nudge the finished run.
 If you pushed nothing because there was no actionable feedback, Step 1 already posted
 `rework_no_change`. A round that pushed nothing because every item was answered on its thread
 (or a failing check needed no change) also posts `rework_no_change` with a one-line reason; the

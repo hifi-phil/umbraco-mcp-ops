@@ -15,7 +15,8 @@
 #   file when its POST went out), and once per run.
 # - Stop, the main thread ending a turn: a routine's session mostly idles instead
 #   of ending, so SessionEnd rarely comes (#579). With nothing in flight
-#   (`background_tasks` empty, no Agent call in the transcript without a result) and no outcome delivered, it blocks the stop once
+#   (`background_tasks` empty, no recent Agent call in the
+#   transcript without a result) and no outcome delivered, it blocks the stop once
 #   per run, asking the agent to report one. Sends nothing; prints the decision.
 #
 # Which run this is comes from the session's own first prompt (signal-lib.sh,
@@ -96,10 +97,15 @@ case "$(printf '%s' "$EVENT" | jq -r '.hook_event_name // empty' 2>/dev/null)" i
     # transcript has an Agent/Task call with no result yet.
     TP="$(printf '%s' "$EVENT" | jq -r '.transcript_path // empty' 2>/dev/null)"
     if [ -n "$TP" ] && [ -f "$TP" ]; then
-      PENDING="$(jq -rs '[.[] | (.message.content? // []) | arrays | .[]] as $b
-        | ([$b[] | select(.type == "tool_use" and (.name == "Agent" or .name == "Task")) | .id]) as $calls
+      # A call older than PENDING_MAX_AGE seconds (default 30 min) no longer counts as running: it was
+      # interrupted or its result went elsewhere, and exempting it forever would hide a stalled run.
+      PENDING="$(jq -rs --argjson max "${AGENT_OUTCOMES_PENDING_MAX_AGE:-1800}" '
+        [.[] | (.timestamp // null) as $ts | (.message.content? // []) | arrays | .[] | . + {ts: $ts}] as $b
         | ([$b[] | select(.type == "tool_result") | .tool_use_id]) as $done
-        | [$calls[] | select(. as $i | $done | index($i) | not)] | length' "$TP" 2>/dev/null)"
+        | [$b[] | select(.type == "tool_use" and (.name == "Agent" or .name == "Task"))
+            | select(.id as $i | $done | index($i) | not)
+            | select(.ts == null or ((now - (.ts | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)) < $max))] | length' "$TP" 2>&1)"
+      case "$PENDING" in ''|*[!0-9]*) log "pending-call check failed for $CTX: $(printf '%s' "$PENDING" | head -c 200)"; PENDING=0 ;; esac
       if [ -n "$PENDING" ] && [ "$PENDING" != "0" ]; then
         log "stop allowed: $PENDING agent call(s) without a result for $CTX"
         exit 0

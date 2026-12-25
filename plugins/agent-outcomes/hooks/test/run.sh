@@ -303,6 +303,15 @@ s.serve_forever()
   else
     echo "FAIL [stop_resolved_agent_nudges]: $OUT"; fail=$((fail+1))
   fi
+  # ...but not forever: a call older than the age bound is ignored and the run is nudged
+  STALE_T="$WORK/stale.jsonl"
+  { cat "$TRANSCRIPT"; jq -cn '{type:"assistant", timestamp:"2020-01-01T00:00:00.000Z", message:{content:[{type:"tool_use", id:"toolu_old", name:"Task", input:{}}]}}'; } >"$STALE_T"
+  OUT="$(esignal stop_stale "$(with_transcript "$(stop_event)" "$STALE_T" e8)" "$WORK/s18g")"
+  if printf '%s' "$OUT" | jq -e '.decision == "block"' >/dev/null 2>&1; then
+    echo "PASS [stop_stale_agent_nudges]"; pass=$((pass+1))
+  else
+    echo "FAIL [stop_stale_agent_nudges]: $OUT"; fail=$((fail+1))
+  fi
   # ...nor in a session the Worker didn't fire
   OUT="$(esignal stop_no_route "$(with_transcript "$(stop_event)" "$NO_ROUTE" e6)" "$WORK/s18d")"
   expect_empty stop_no_route_allowed "$OUT"
