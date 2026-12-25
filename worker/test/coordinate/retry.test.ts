@@ -145,6 +145,14 @@ describe(`which state the Worker left the PR in`, () => {
     expect(await d.getReworkExpired()).toBe(false);
   });
 
+  it(`${LABELS.AUTO_MERGING} added with ${LABELS.AI_STUCK} still on and CI red leaves it stuck: the expiry's claim stays`, async () => {
+    const { d, labels } = await stuckPr();
+    d.getMergeGateFacts = vi.fn(async () => gateFacts({ checkRuns: [{ status: "completed", conclusion: "failure", name: "test" }] }));
+    labels.now = [LABELS.AI_STUCK, LABELS.AUTO_MERGING];
+    await coordinateWebhook(d, change("labeled", LABELS.AUTO_MERGING, "d-red-stuck"));
+    expect(await d.getReworkExpired()).toBe(true);
+  });
+
   it(`${LABELS.AUTO_MERGING} on a PR never stuck keeps its CI-fix count`, async () => {
     const d = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AUTO_MERGING]) });
     const ciFix = { attempts: 1, pending: false, returnTo: LABELS.AUTO_MERGING };

@@ -395,6 +395,11 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     // A retry that moves the PR on also ends a watchdog expiry's claim on the
     // next push, as the other loop labels' retries do. One that leaves it
     // LABELS.AI_STUCK (CI red with the label still on: no rule) keeps the claim.
+    // The write runs after the labels moved, so a failed write is not repaired on
+    // redelivery (the label is already off: stale_label). Accepted: whether the
+    // retry moves the PR on is only known once the rule has applied, and clearing
+    // early would drop the claim for a retry that stays stuck. The cost is a later
+    // push read as the expired run's late outcome, until the next label move.
     const endExpiry = async (r: CoordinateResult) => {
       if (retry && r.outcome === "applied") await deps.setReworkExpired(false);
       return r;
