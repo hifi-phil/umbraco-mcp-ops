@@ -236,11 +236,21 @@ export async function isInPrBase(env: GitHubEnv, owner: string, repo: string, pr
 
 type CompareFile = { filename: string; status?: string; sha?: string };
 
+const COMPARE_PAGE_SIZE = 100;
+
+/** The files one compare lists, or null (logged) when the list can't be trusted:
+ * only page 1 is read, so a full page may be cut short. */
 async function compareFiles(env: GitHubEnv, owner: string, repo: string, from: string, to: string): Promise<CompareFile[] | null> {
-  const res = await gh(env, "GET", `/repos/${owner}/${repo}/compare/${from}...${to}?per_page=100`);
-  const body = (await res.json()) as { files?: CompareFile[]; total_commits?: number };
-  // The compare API lists at most 300 files; a full page means the list may be cut short.
-  if (!Array.isArray(body.files) || body.files.length >= 300) return null;
+  const res = await gh(env, "GET", `/repos/${owner}/${repo}/compare/${from}...${to}?per_page=${COMPARE_PAGE_SIZE}`);
+  const body = (await res.json()) as { files?: CompareFile[] };
+  if (!Array.isArray(body.files)) {
+    console.error(`compareFiles ${owner}/${repo} ${from}...${to}: no file list in the answer`);
+    return null;
+  }
+  if (body.files.length >= COMPARE_PAGE_SIZE) {
+    console.error(`compareFiles ${owner}/${repo} ${from}...${to}: a full page of ${COMPARE_PAGE_SIZE} files, the list may be cut short`);
+    return null;
+  }
   return body.files;
 }
 

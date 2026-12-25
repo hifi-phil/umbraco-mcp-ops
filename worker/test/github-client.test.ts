@@ -283,9 +283,42 @@ describe("mergeAddsOnlyBase", () => {
     expect(await call()).toBe(false);
   });
 
-  it("a list cut short at 300 files -> null", async () => {
-    stub(Array.from({ length: 300 }, (_, i) => file(`f${i}`, "s")), []);
+  it("a full 100-file page (may be cut short) -> null, logged", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    stub(Array.from({ length: 100 }, (_, i) => file(`f${i}`, "s")), []);
     expect(await call()).toBeNull();
+    expect(err).toHaveBeenCalledWith(expect.stringContaining("cut short"));
+    err.mockRestore();
+  });
+
+  it("the base side is a full page too -> null", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    stub([], Array.from({ length: 100 }, (_, i) => file(`f${i}`, "s")));
+    expect(await call()).toBeNull();
+    err.mockRestore();
+  });
+
+  it("99 files is a complete list -> true", async () => {
+    const files = Array.from({ length: 99 }, (_, i) => file(`f${i}`, "s"));
+    stub(files, files);
+    expect(await call()).toBe(true);
+  });
+
+  it("same blob but a different status -> false", async () => {
+    stub([file("a.ts", "s1", "added")], [file("a.ts", "s1", "modified")]);
+    expect(await call()).toBe(false);
+  });
+
+  it("a merged file with no sha -> false", async () => {
+    stub([{ filename: "a.ts", status: "modified" }], [{ filename: "a.ts", status: "modified" }]);
+    expect(await call()).toBe(false);
+  });
+
+  it("no file list in the answer -> null, logged", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    stub(undefined, []);
+    expect(await call()).toBeNull();
+    err.mockRestore();
   });
 
   it("GitHub errors -> null, logged", async () => {
