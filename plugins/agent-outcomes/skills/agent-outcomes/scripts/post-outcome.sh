@@ -53,7 +53,7 @@ die() { echo "post-outcome.sh: $*" >&2; exit 1; }
 DONE=0
 if [ $# -eq 1 ] && [ "$1" = "--done" ]; then
   DONE=1
-  OUTCOME=done
+  OUTCOME="done"
   JSON='{"outcome":"done"}'
 else
   [ $# -eq 2 ] || die "usage: post-outcome.sh <outcome> '<json>' | --done"
