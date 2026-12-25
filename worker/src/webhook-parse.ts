@@ -98,7 +98,6 @@ export function toWebhookPayload(body: Record<string, unknown>, eventType: strin
           head_sha: pullRequest.head?.sha ?? null,
         }
       : undefined,
-    before: typeof body.before === "string" ? body.before : undefined,
     check_suite: checkSuite
       ? { conclusion: checkSuite.conclusion ?? null, status: checkSuite.status ?? "completed" }
       : undefined,

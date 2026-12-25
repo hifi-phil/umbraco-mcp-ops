@@ -592,7 +592,8 @@ export function unapprovedHeadReason(approved: string | null, head: string | nul
 
 /**
  * A push while LABELS.AUTO_MERGING is on (#594). A merge of the base into the
- * approved head (merge-flow's own branch update) moves the approved head on;
+ * approved head (merge-flow's own branch update: first parent the approved head,
+ * second parent already in the base) moves the approved head on;
  * any other new head is blocked, since a merge would ship it unseen.
  */
 async function pushUnderAutoMerging(deps: Deps, input: CoordinateInput, currentLabels: string[]): Promise<CoordinateResult> {
@@ -600,9 +601,20 @@ async function pushUnderAutoMerging(deps: Deps, input: CoordinateInput, currentL
   const head = input.payload.pull_request?.head_sha ?? null;
   if (!approved || !head || approved === head) return { outcome: "no_event" };
   const parents = await deps.getCommitParents(input.owner, input.repo, head);
-  if (parents?.length === 2 && parents[0] === approved) {
-    await deps.setApprovedHead(head);
-    return { outcome: "no_event" };
+  if (!parents) {
+    return blockMerge(deps, input, currentLabels, `couldn't verify that the push after \`${LABELS.AUTO_MERGING}\` was added is a merge of the base (GitHub didn't answer); nobody has approved it`);
+  }
+  if (parents.length === 2 && parents[0] === approved) {
+    // The second parent must already be in the base: a merge of anything else
+    // would carry unreviewed commits in under the approved first parent.
+    const inBase = await deps.isInPrBase(input.owner, input.repo, input.issueNumber, parents[1] as string);
+    if (inBase) {
+      await deps.setApprovedHead(head);
+      return { outcome: "no_event" };
+    }
+    if (inBase === null) {
+      return blockMerge(deps, input, currentLabels, `couldn't verify that the push after \`${LABELS.AUTO_MERGING}\` was added only merges in the base (GitHub didn't answer); nobody has approved it`);
+    }
   }
   return blockMerge(deps, input, currentLabels, unapprovedHeadReason(approved, head) as string);
 }

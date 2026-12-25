@@ -311,6 +311,7 @@ export class IssueCoordinator {
         else await this.ctx.storage.delete(APPROVED_HEAD_KEY);
       },
       getCommitParents: (owner: string, repo: string, sha: string) => githubClient.getCommitParents(this.env, owner, repo, sha),
+      isInPrBase: (owner: string, repo: string, pr: number, sha: string) => githubClient.isInPrBase(this.env, owner, repo, pr, sha),
       getReviewLoop: async () => (await this.ctx.storage.get<ReviewLoop>(REVIEW_LOOP_KEY)) ?? null,
       setReviewLoop: async (state: ReviewLoop | null) => {
         if (state) await this.ctx.storage.put(REVIEW_LOOP_KEY, state);

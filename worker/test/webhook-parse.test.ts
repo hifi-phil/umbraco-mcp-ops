@@ -100,10 +100,9 @@ describe("toWebhookPayload", () => {
     expect(payload.pull_request).toEqual({ merged: false, body: null, merge_commit_sha: null, head_sha: null });
   });
 
-  it("a push: the PR's new head and the one before it (#594)", () => {
-    const payload = toWebhookPayload({ action: "synchronize", before: "old1", pull_request: { head: { sha: "new2" } } }, "pull_request");
+  it("a push: the PR's new head (#594)", () => {
+    const payload = toWebhookPayload({ action: "synchronize", pull_request: { head: { sha: "new2" } } }, "pull_request");
     expect(payload.pull_request?.head_sha).toBe("new2");
-    expect(payload.before).toBe("old1");
   });
 
   it("maps a comment webhook body, including an empty-string body", () => {

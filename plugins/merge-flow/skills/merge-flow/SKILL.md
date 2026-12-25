@@ -80,8 +80,9 @@ was when the person approved the PR. This run merges only that commit (Step 3). 
 
 **Right before merging, get the PR again.** Merge only if it is still open, still carries
 `auto-merging`, and its head is the approved head, or the branch update you made in Step 2
-(gate 3) on top of it. Otherwise stop quietly: a person took the label off, or someone
-pushed, and the orchestrator blocks that push itself.
+(gate 3) on top of it. Otherwise stop. If the PR is closed or the label is gone, stop quietly. If the head is
+not the approved one, comment once saying so (the approved and current heads, short), since the
+orchestrator may not have blocked the push (a PR labelled before deploy, a failed write, a stale `sha=`).
 
 **Merge the PR** (github-ops → *Merge a PR*) using the repo's convention (see Config).
 **Never force a merge past a failing gate.** Post one short summary comment on the PR: what

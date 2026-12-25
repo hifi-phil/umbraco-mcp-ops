@@ -201,13 +201,32 @@ export async function getPull(
   return { headSha: pr.head.sha, mergeable: pr.mergeable };
 }
 
-/** A commit's parent SHAs, or null when the commit can't be read. */
+/** A commit's parent SHAs in merge order (first parent first), or null when the
+ * commit can't be read. A failed lookup is logged, so "GitHub couldn't say"
+ * doesn't look like "not a merge". */
 export async function getCommitParents(env: GitHubEnv, owner: string, repo: string, sha: string): Promise<string[] | null> {
   try {
     const res = await gh(env, "GET", `/repos/${owner}/${repo}/commits/${sha}`);
     const commit = (await res.json()) as { parents?: { sha?: string }[] };
     return Array.isArray(commit.parents) ? commit.parents.flatMap((p) => (p.sha ? [p.sha] : [])) : null;
-  } catch {
+  } catch (err) {
+    console.error(`getCommitParents ${owner}/${repo}@${sha} failed: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
+/** Whether `sha` is already in the base branch of PR `pr`: the compare from the
+ * base to the commit is "behind" or "identical". Null when GitHub can't say (logged). */
+export async function isInPrBase(env: GitHubEnv, owner: string, repo: string, pr: number, sha: string): Promise<boolean | null> {
+  try {
+    const prRes = await gh(env, "GET", `/repos/${owner}/${repo}/pulls/${pr}`);
+    const base = ((await prRes.json()) as { base?: { ref?: string } }).base?.ref;
+    if (!base) return null;
+    const res = await gh(env, "GET", `/repos/${owner}/${repo}/compare/${encodeURIComponent(base)}...${sha}`);
+    const { status } = (await res.json()) as { status?: string };
+    return status === "behind" || status === "identical";
+  } catch (err) {
+    console.error(`isInPrBase ${owner}/${repo}#${pr}@${sha} failed: ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
 }

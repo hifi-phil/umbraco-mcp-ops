@@ -6,6 +6,8 @@ import {
   commentsSince,
   commitInTag,
   getCheckRuns,
+  getCommitParents,
+  isInPrBase,
   getLabels,
   getLatestReviewState,
   getPull,
@@ -188,6 +190,51 @@ describe("getPull", () => {
       vi.fn(async () => new Response(JSON.stringify({ head: { sha: "abc123" }, mergeable: null }), { status: 200 })),
     );
     expect((await getPull(env, "hifi-phil", "umbraco-mcp-ops", 412)).mergeable).toBeNull();
+  });
+});
+
+describe("getCommitParents", () => {
+  const call = () => getCommitParents(env, "hifi-phil", "umbraco-mcp-ops", "abc");
+  it("returns the parents in the order GitHub gives them", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ parents: [{ sha: "p1" }, { sha: "p2" }] }), { status: 200 })));
+    expect(await call()).toEqual(["p1", "p2"]);
+  });
+
+  it("no `parents` in the answer -> null", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    expect(await call()).toBeNull();
+  });
+
+  it("a failed lookup -> null, and it is logged", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 404 })));
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await call()).toBeNull();
+    expect(err).toHaveBeenCalledWith(expect.stringContaining("hifi-phil/umbraco-mcp-ops@abc"));
+    err.mockRestore();
+  });
+});
+
+describe("isInPrBase", () => {
+  const stub = (status: string) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.includes("/compare/")
+          ? new Response(JSON.stringify({ status }), { status: 200 })
+          : new Response(JSON.stringify({ base: { ref: "dev" } }), { status: 200 }),
+      ),
+    );
+  it.each([["behind", true], ["identical", true], ["ahead", false], ["diverged", false]] as const)("compare says %s -> %s", async (status, expected) => {
+    stub(status);
+    expect(await isInPrBase(env, "hifi-phil", "umbraco-mcp-ops", 412, "abc")).toBe(expected);
+  });
+
+  it("GitHub errors -> null, logged", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("boom", { status: 500 })));
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await isInPrBase(env, "hifi-phil", "umbraco-mcp-ops", 412, "abc")).toBeNull();
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
   });
 });
 
