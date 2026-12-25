@@ -1,10 +1,10 @@
 # The build's work log
 
-Only when the dispatch passed a `log_token`. Load the `work-log` skill: it has the
+Only when the fire text has a `log_token=` (each run's token is its own; never retype it, `log-entry.sh` finds it). Load the `work-log` skill: it has the
 templates, the categories and the `log-entry.sh` calls. A failed write never stops the run.
 
 1. **The build subagent's journal.** Add this to its prompt, after the playbook (the one
-   place it's said, for both playbooks): "Load the `work-log` skill. `log_token=<the token>`.
+   place it's said, for both playbooks): "Load the `work-log` skill. Don't type any token: `log-entry.sh` finds it in the fire text.
    For each design decision in the change (where it assumes something the issue doesn't say,
    departs from the issue or a convention, works around a problem, or picks between real
    alternatives), add a **journal** entry when you make it: what the change does, the

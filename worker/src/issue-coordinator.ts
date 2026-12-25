@@ -52,7 +52,7 @@ import { fireRoutine } from "./routines-client";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import type { GitHubEnv } from "./github-client";
 import type { RoutinesEnv } from "./routines-client";
-import { mintLogToken } from "./work-log";
+import { mintLogToken, routineGetsLogToken } from "./work-log";
 import * as logEntries from "./db/log-entries";
 import type { MergeGateFacts } from "@orchestrator/graph/github/merge-gate";
 import type { LABELS } from "@orchestrator/graph/constants/labels"; // for the {@link LABELS.…} references in its doc comments
@@ -231,7 +231,7 @@ export class IssueCoordinator {
       fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string) => {
         // The run's log_token (work-log.ts), good for twice its watchdog.
         const secret = this.env.ROUTINE_SIGNAL_SECRET;
-        const token = secret
+        const token = secret && routineGetsLogToken(routine)
           ? await mintLogToken(secret, { owner, repo, item: issueNumber, routine }, 2 * watchdogMinutes(routine))
           : undefined;
         // merge-flow merges only the head a person approved (#594).

@@ -163,9 +163,12 @@ An entry is capped at 4 KB; a decision is one line. Aim for under 10 lines per j
 
 ## How
 
-The fire text carries `log_token=<token>`. It names the issue or PR this run works and the
-routine, and lets you add entries there and read any item in the repo. Pass it to any
-subagent that writes entries; never put it in a comment, a commit, or an entry.
+The fire text carries `log_token=<token>`; that is the only gate for the work log, in every
+loop. Each run's token is its own: an earlier run's failure says nothing about this one. It
+names the issue or PR this run works and the routine, and lets you add entries there and read
+any item in the repo. **Never type the token**: `log-entry.sh` finds it itself in the session's
+first prompt (a retyped 200-character token comes back 401). Subagents call it the same way.
+Never put the token in a comment, a commit, or an entry.
 
 Call the script **by its full path, exactly as below**: a routine runs unattended, and only
 this spelling is allowed to run without asking (`cloud-skill-sync` allows it). Don't put
@@ -173,7 +176,7 @@ the path in a variable or chain it after a `cd`: a refused call writes nothing.
 
 ```bash
 # a journal entry, when you decide (the body on stdin); prints its id: "logged: journal … #7"
-bash ~/.claude/skills/work-log/scripts/log-entry.sh --token "$TOKEN" add journal judgment-call <<'EOF'
+bash ~/.claude/skills/work-log/scripts/log-entry.sh add journal judgment-call <<'EOF'
 Decision: …
 Options: …
 Rationale: …
@@ -181,10 +184,10 @@ Rejected: …
 EOF
 
 # at the end: the decision list, each pointing at its journal entries
-bash ~/.claude/skills/work-log/scripts/log-entry.sh --token "$TOKEN" add decision judgment-call --refs 7,9 <<< "Cursor pagination, not offset — callers paging by offset elsewhere need changing"
+bash ~/.claude/skills/work-log/scripts/log-entry.sh add decision judgment-call --refs 7,9 <<< "Cursor pagination, not offset — callers paging by offset elsewhere need changing"
 
 # then the build entry
-bash ~/.claude/skills/work-log/scripts/log-entry.sh --token "$TOKEN" add build <<'EOF'
+bash ~/.claude/skills/work-log/scripts/log-entry.sh add build <<'EOF'
 Commit: …
 Tests: …
 Review: …
@@ -192,11 +195,11 @@ Not verified: …
 EOF
 
 # read an item's entries (the issue a PR closes, say)
-bash ~/.claude/skills/work-log/scripts/log-entry.sh --token "$TOKEN" read 412
+bash ~/.claude/skills/work-log/scripts/log-entry.sh read 412
 ```
 
 The script needs `curl` and `jq`, and finds the Worker from `WORK_LOG_ENDPOINT`, else from
 `AGENT_OUTCOMES_ENDPOINT`. It always exits 0: on a failure it prints `not logged: <why>`
 and you carry on. A run never stops, retries in a loop, or reports a different outcome
-because of the log. No `log_token` in the fire text: skip this
-skill.
+because of the log. No `log_token=` in the fire text: skip this
+skill. `--token` and `WORK_LOG_TOKEN` exist only as overrides.

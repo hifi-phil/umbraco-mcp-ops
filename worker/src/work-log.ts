@@ -10,11 +10,16 @@
 // same repo, so a review on a PR can read the issue's decisions. A routine
 // that read hostile text can at worst add short entries to its own item.
 
+import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import * as logEntries from "./db/log-entries";
 import { LOG_CATEGORIES, LOG_KINDS, type LogCategory, type LogEntry, type LogEntryKind } from "./db/log-entries";
 
 export const MAX_BODY_BYTES = 4096;
 export const MAX_ENTRIES_PER_TOKEN = 50;
+
+/** merge-flow has no work-log step, so its fire carries no token (and no
+ * instruction to use one). */
+export const routineGetsLogToken = (routine: string): boolean => routine !== ROUTINES.MERGE_FLOW;
 
 export type LogClaims = { owner: string; repo: string; item: number; routine: string; exp: number; jti: string };
 

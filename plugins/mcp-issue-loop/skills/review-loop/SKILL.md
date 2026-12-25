@@ -116,7 +116,7 @@ asked, and is the approach sound? Something that can't be fixed by changing line
 the approach itself is wrong (the wrong place, the wrong mechanism, a requirement missed
 entirely), is a **block**, not a finding.
 
-**Then, and only then, read the work log** (when the dispatch passed a `log_token`), and
+**Then, and only then, read the work log** (when the fire text has a `log_token=`; each run's token is its own), and
 check your findings against its journal: challenges, findings it answers, choices the
 decision list leaves out. [`references/work-log.md`](references/work-log.md) says how.
 Your findings must be formed first, so the log can't talk you out of seeing something.

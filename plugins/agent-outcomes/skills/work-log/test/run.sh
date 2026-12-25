@@ -47,7 +47,7 @@ trap 'kill "$SERVER_PID" 2>/dev/null; wait "$SERVER_PID" 2>/dev/null; rm -rf "$W
 for _ in $(seq 1 30); do curl -s -m 1 "http://127.0.0.1:$PORT/" >/dev/null 2>&1 && break; sleep 0.1; done
 
 ENDPOINT="http://127.0.0.1:$PORT/log"
-run() { env -u WORK_LOG_ENDPOINT -u AGENT_OUTCOMES_ENDPOINT -u WORK_LOG_TOKEN "$@"; }
+run() { env -u WORK_LOG_ENDPOINT -u AGENT_OUTCOMES_ENDPOINT -u WORK_LOG_TOKEN -u WORK_LOG_TRANSCRIPT -u AGENT_OUTCOMES_TRANSCRIPT CLAUDE_CONFIG_DIR="$WORK/empty-config" "$@"; }
 
 # check <name> <actual> <expected-substring>
 check() {
@@ -100,6 +100,7 @@ refuse() { # refuse <name> <expected> <stdin> <args…>
   [ "$code" -eq 0 ] && { echo "PASS [${name}_exit0]"; pass=$((pass+1)); } || { echo "FAIL [${name}_exit0]: exit $code"; fail=$((fail+1)); }
 }
 refuse no_token "not logged: no log_token" "x" add build
+
 refuse no_category "not logged: a journal entry needs a category" "x" --token tok add journal
 refuse no_decision_category "not logged: a decision entry needs a category" "x" --token tok add decision
 refuse bad_category "not logged: unknown category 'guess'" "x" --token tok add journal guess
@@ -112,6 +113,19 @@ refuse too_long "not logged: body over 4096 bytes" "$(head -c 5000 /dev/zero | t
 refuse bad_item "(log unavailable: read needs an issue or PR number" "" --token tok read abc
 after="$(requests)"
 [ "$before" = "$after" ] && { echo "PASS [refusals_send_nothing]"; pass=$((pass+1)); } || { echo "FAIL [refusals_send_nothing]: $((after-before)) sent"; fail=$((fail+1)); }
+
+# 5b. The token is found in the session's first prompt; nobody retypes it.
+TR="$WORK/transcript.jsonl"
+{ echo '{"type":"user","message":{"content":"fire text. log_token=aaa.bbb_ccc-ddd (never post it)"}}'
+  echo '{"type":"user","message":{"content":"later: log_token=other.tok"}}'; } >"$TR"
+out="$(echo 'Commit: abc' | run WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$TR" bash "$SCRIPT" add build)"
+check token_from_prompt "$out" "logged: build"
+last token_from_prompt_auth '.auth == "Bearer aaa.bbb_ccc-ddd"'
+out="$(echo 'Commit: abc' | run WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$TR" bash "$SCRIPT" --token tok add build)"
+last token_flag_wins '.auth == "Bearer tok"'
+echo '{"type":"user","message":{"content":"no token here"}}' >"$TR"
+out="$(echo 'x' | run WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$TR" bash "$SCRIPT" add build)"
+check no_token_in_prompt "$out" "not logged: no log_token"
 
 # 6. No endpoint configured: why, exit 0.
 out="$(echo x | run bash "$SCRIPT" --token tok add build)"; code=$?
