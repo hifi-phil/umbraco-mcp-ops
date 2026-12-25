@@ -77,7 +77,8 @@ triggering label / is still open. If not, **quiet no-op**.
 ## Step 2 — dispatch the route
 
 If the fire text carries a `log_token=…`, pass it to the loop too ("record the work log with the work-log
-skill, log_token=…"); never echo it anywhere else.
+skill, log_token=…"); never echo it anywhere else. A `sha=…` on a merge-flow route goes to merge-flow
+too: the head it may merge.
 
 Invoke the matched skill exactly as its own dedicated routine would, scoped to the
 specific issue/PR, and **follow that skill's instructions verbatim**:

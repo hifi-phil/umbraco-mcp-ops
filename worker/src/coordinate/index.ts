@@ -17,7 +17,7 @@
 
 export * from "./types";
 export { deriveState } from "./apply";
-export { coordinateWebhook } from "./webhook";
+export { coordinateWebhook, unapprovedHeadReason } from "./webhook";
 export { MERGEABLE_RETRIES, MERGEABLE_RETRY_MS } from "./merge-gate";
 export * from "./routine-signal";
 export * from "./watchdog";

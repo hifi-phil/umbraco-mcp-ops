@@ -68,7 +68,7 @@ export function toWebhookPayload(body: Record<string, unknown>, eventType: strin
   const issue = body.issue as { state?: "open" | "closed"; pull_request?: unknown; labels?: { name?: string }[] } | undefined;
   const review = body.review as { state?: "approved" | "changes_requested" | "commented" } | undefined;
   const pullRequest = body.pull_request as
-    | { merged?: boolean; body?: string | null; merge_commit_sha?: string | null; labels?: { name?: string }[] }
+    | { merged?: boolean; body?: string | null; merge_commit_sha?: string | null; labels?: { name?: string }[]; head?: { sha?: string } }
     | undefined;
   const snapshot = (issue ?? pullRequest)?.labels;
   const checkSuite = body.check_suite as
@@ -91,8 +91,14 @@ export function toWebhookPayload(body: Record<string, unknown>, eventType: strin
     // The description and merge commit too: a merged PR hands its commit to
     // each issue its description closes (coordinate/stages.ts).
     pull_request: pullRequest
-      ? { merged: pullRequest.merged, body: pullRequest.body ?? null, merge_commit_sha: pullRequest.merge_commit_sha ?? null }
+      ? {
+          merged: pullRequest.merged,
+          body: pullRequest.body ?? null,
+          merge_commit_sha: pullRequest.merge_commit_sha ?? null,
+          head_sha: pullRequest.head?.sha ?? null,
+        }
       : undefined,
+    before: typeof body.before === "string" ? body.before : undefined,
     check_suite: checkSuite
       ? { conclusion: checkSuite.conclusion ?? null, status: checkSuite.status ?? "completed" }
       : undefined,

@@ -201,6 +201,17 @@ export async function getPull(
   return { headSha: pr.head.sha, mergeable: pr.mergeable };
 }
 
+/** A commit's parent SHAs, or null when the commit can't be read. */
+export async function getCommitParents(env: GitHubEnv, owner: string, repo: string, sha: string): Promise<string[] | null> {
+  try {
+    const res = await gh(env, "GET", `/repos/${owner}/${repo}/commits/${sha}`);
+    const commit = (await res.json()) as { parents?: { sha?: string }[] };
+    return Array.isArray(commit.parents) ? commit.parents.flatMap((p) => (p.sha ? [p.sha] : [])) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getCheckRuns(
   env: GitHubEnv,
   owner: string,
