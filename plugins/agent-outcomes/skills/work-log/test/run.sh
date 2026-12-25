@@ -127,6 +127,17 @@ echo '{"type":"user","message":{"content":"no token here"}}' >"$TR"
 out="$(echo 'x' | run WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$TR" bash "$SCRIPT" add build)"
 check no_token_in_prompt "$out" "not logged: no log_token"
 
+# 5c. No transcript named: only the newest session file is read, never an older one.
+CFG="$WORK/cfg"; mkdir -p "$CFG/projects/x"
+echo '{"type":"user","message":{"content":"log_token=fallback.tok"}}' >"$CFG/projects/x/s.jsonl"
+out="$(echo 'x' | env -u WORK_LOG_TRANSCRIPT -u AGENT_OUTCOMES_TRANSCRIPT -u WORK_LOG_TOKEN WORK_LOG_ENDPOINT="$ENDPOINT" CLAUDE_CONFIG_DIR="$CFG" bash "$SCRIPT" add build)"
+check newest_transcript_fallback "$out" "logged: build"
+last newest_transcript_fallback_auth '.auth == "Bearer fallback.tok"'
+touch -d '1 minute ago' "$CFG/projects/x/s.jsonl"
+echo '{"type":"user","message":{"content":"no token here"}}' >"$CFG/projects/x/new.jsonl"
+out="$(echo 'x' | env -u WORK_LOG_TRANSCRIPT -u AGENT_OUTCOMES_TRANSCRIPT -u WORK_LOG_TOKEN WORK_LOG_ENDPOINT="$ENDPOINT" CLAUDE_CONFIG_DIR="$CFG" bash "$SCRIPT" add build)"
+check older_transcript_not_used "$out" "not logged: no log_token"
+
 # 6. No endpoint configured: why, exit 0.
 out="$(echo x | run bash "$SCRIPT" --token tok add build)"; code=$?
 check no_endpoint "$out" "not logged: no endpoint"

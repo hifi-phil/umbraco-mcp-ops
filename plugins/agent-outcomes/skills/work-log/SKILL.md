@@ -167,7 +167,7 @@ The fire text carries `log_token=<token>`; that is the only gate for the work lo
 loop. Each run's token is its own: an earlier run's failure says nothing about this one. It
 names the issue or PR this run works and the routine, and lets you add entries there and read
 any item in the repo. **Never type the token**: `log-entry.sh` finds it itself in the session's
-first prompt (a retyped 200-character token comes back 401). Subagents call it the same way.
+first prompt (a retyped 200-character token comes back 401). Subagents call it the same way; their own first prompt carries no token, so it finds the session's through the newest-transcript fallback.
 Never put the token in a comment, a commit, or an entry.
 
 Call the script **by its full path, exactly as below**: a routine runs unattended, and only

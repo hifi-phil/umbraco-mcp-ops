@@ -146,8 +146,8 @@ the session is the path the outcome hook already uses, and anything that can
 make an HTTP call can write, whatever the agent harness.
 
 - **The script**, `log-entry.sh`, ships with the `work-log` skill: `add` an
-  entry, `read` an item's entries. The routine passes the token from its
-  fire text.
+  entry, `read` an item's entries. `log-entry.sh` reads the token from the
+  session's first prompt (the fire text) itself.
 - **Scoped tokens.** Each fire carries a short-lived token, issued by the
   Worker, for that one issue or PR and that one routine.
 - **Add-only.** A token can add entries but not edit or delete them.

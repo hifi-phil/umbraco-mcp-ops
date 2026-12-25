@@ -14,8 +14,8 @@ templates, the categories and the `log-entry.sh` calls. A failed write never sto
    you make them (how you resolved a pre-PR check finding, say).
 3. **The decision list, by a fresh subagent.** Once the pre-PR checks are done, spawn a
    decision-list subagent on `haiku` (not the build subagent, and not on its tier: it reads
-   and judges, it doesn't code; the work-log eval passes on Haiku) with the `log_token`, the
-   issue, and the PR's diff. It follows the `work-log` skill's *The decision list*: it reads
+   and judges, it doesn't code; the work-log eval passes on Haiku) with the
+   issue and the PR's diff (no token: `log-entry.sh` finds it). It follows the `work-log` skill's *The decision list*: it reads
    the journal, writes one **decision** line for each choice a person should know about (with
    `--refs`), adds a `(not journalled)` decision for any such choice the diff shows that
    nobody wrote down, and returns what it wrote. Don't write the list yourself: you made the
