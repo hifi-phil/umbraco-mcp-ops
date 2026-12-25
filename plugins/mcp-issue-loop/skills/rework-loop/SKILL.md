@@ -64,7 +64,7 @@ behaviour the issue didn't ask for is handled the same way: reply on its thread 
 of scope, quoting the issue's scope line (a requirement or its *Out of scope*), and don't
 build it. A finding that the PR's own change is wrong or unsafe (a bug in its new lines, a regression, a security hole) is never out of scope, however it would be fixed. Ignore a review body's *Out of scope* and *Notes* sections: their items are informational, not asks, and need no reply. If there's no such review to act on, push nothing: say so on the PR and stop, so a person sees it.
 
-**The work log** (when the dispatch passed a `log_token`): read the journal before
+**The work log** (when the fire text has a `log_token=`; each run's token is its own): read the journal before
 changing anything, and weigh a challenged choice before undoing it, as
 [`references/work-log.md`](references/work-log.md) says.
 
@@ -102,7 +102,7 @@ Commit and push to the PR branch. The local compile + test gate (Step 2) plus
 `mcp-review` (Step 3) are the only gates this session applies — **do not poll or wait
 for the full CI suite to go green** (see Test gate above).
 
-With a `log_token`: the rework's journal, decision and build entries, as
+With a `log_token=` in the fire text: the rework's journal, decision and build entries, as
 [`references/work-log.md`](references/work-log.md) says.
 
 ## Step 5 — reply and report

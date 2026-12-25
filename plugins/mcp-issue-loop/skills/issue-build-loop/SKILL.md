@@ -103,7 +103,7 @@ Fix what they find, re-run the local tests, push, then report. A check you can't
 (say, no test harness for the code) doesn't block the build: say which and why in the issue
 comment.
 
-**The work log** (only when the dispatch passed a `log_token`): the subagent's journal,
+**The work log** (only when the fire text has a `log_token=`; each run's token is its own): the subagent's journal,
 yours, the decision list by a fresh subagent, and the build entry, as
 [`references/work-log.md`](references/work-log.md) says.
 

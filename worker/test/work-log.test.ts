@@ -1,7 +1,7 @@
 // The log_token and the export text (work-log.ts). The endpoints run
 // against real SQLite in test/db/work-log.test.ts.
 import { describe, expect, it } from "vitest";
-import { exportComment, mintLogToken, verifyLogToken } from "../src/work-log";
+import { exportComment, mintLogToken, routineGetsLogToken, verifyLogToken } from "../src/work-log";
 import type { LogEntry } from "../src/db/log-entries";
 
 const SECRET = "s3cret";
@@ -81,5 +81,12 @@ describe("the export a merged PR gets", () => {
     expect(text).toContain("**#1 judgment-call** · issue-build-loop · #412 · 2026-10-07 10:00:00 UTC\n\n> Decided: cursors.\n> Why: thousands of rows.");
     expect(text.indexOf("Decisions")).toBeLessThan(text.indexOf("Build log"));
     expect(text.indexOf("Build log")).toBeLessThan(text.indexOf("Journal"));
+  });
+});
+
+describe("which fires carry a log_token", () => {
+  it("every loop that writes the log does; merge-flow, which has no work-log step, does not", () => {
+    for (const r of ["issue-build-loop", "rework-loop", "review-loop"]) expect(routineGetsLogToken(r)).toBe(true);
+    expect(routineGetsLogToken("merge-flow")).toBe(false);
   });
 });
