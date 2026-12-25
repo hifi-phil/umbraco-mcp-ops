@@ -290,7 +290,10 @@ npm test        # "unit" project only — fast, free, deterministic, CI-blocking
 npm run test:evals  # "evals" project — real Agent SDK calls, ~$2.50-3/run, ~70s
 ```
 
-The same project also holds `test/evals/work-log.eval.test.mjs` and
+The same project also holds `test/evals/work-log.eval.test.mjs`,
+`test/evals/review-rounds.eval.test.mjs` (`mock-github/review-rounds-runner.mjs`:
+review-loop runs its earlier-rounds script first, reviews from the base it
+prints and settles every earlier thread in its outcome; about $1 a run) and
 `test/evals/branching.eval.test.mjs` (`mock-github/branch-runner.mjs`):
 the latter gives the agent a scripted `git` and a PR tool and checks
 release-and-branching's *Loop PRs* rules: a build targets `dev` or

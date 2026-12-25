@@ -34,6 +34,14 @@ The fire names the PR (`route=review-loop … number=<n>`). Fetch it (github-ops
 and confirm it is **open** and still carries `ai-reviewing`; if not, quiet no-op. Note its
 **head SHA**: the verdict is for that commit.
 
+Then, before reviewing anything, decide the round:
+`bash <this skill's directory>/scripts/earlier-rounds.sh <owner>/<repo> <n> <head SHA>`. Without `gh`, save github-ops →
+*Get PR reviews + review comments* (the reviews, and every page of the review comments) as two
+JSON files and run `node <this skill's directory>/scripts/earlier-rounds.mjs --pr <n> --head <head SHA> --reviews <file>
+--comments <file>`. It prints the round and its base SHA (the latest review whose body starts
+`review-loop @ <sha>`), and writes the earlier `review-loop`
+threads to `/tmp/review-rounds.json`; don't open that file until Step 2's findings are formed.
+
 ## Step 2 — review
 
 **The reviewer.** If the repo's `CLAUDE.md` names a reviewer skill (under a *Review*
@@ -51,11 +59,10 @@ not counted in `findings`, never a reason for rework. Its Settled items (points 
 `REVIEW-DECISIONS.md` already settles) go under a *Settled* heading, one line each naming the
 entry, the same way.
 
-**Round 2 and later.** When the PR already has a `review-loop` review (a review whose body
-starts `review-loop @ <sha>`, found as *Settle earlier rounds' findings* says), the earlier
-rounds have reviewed everything up to the latest one's SHA. This round reviews only what
-changed since: give `mcp-review` the diff from that SHA to the head (`git diff <sha> <head>`
-in the checkout), not the whole PR. An Important finding counts only on lines that diff
+**Round 2 and later.** When Step 1's script says `round: later`, the earlier rounds have
+reviewed everything up to its base SHA. This round reviews only what changed since: give
+`mcp-review` the diff from that SHA to the head (`git diff <sha> <head>` in the checkout), not
+the whole PR. An Important finding counts only on lines that diff
 changed. One about lines an earlier round already reviewed goes under *Notes* as
 `file:line`, unless it's a security weakness, which stays a finding. Then settle the earlier
 findings as below. If that SHA isn't reachable (the branch was force-pushed), review the
@@ -115,11 +122,9 @@ decision list leaves out. [`references/work-log.md`](references/work-log.md) say
 Your findings must be formed first, so the log can't talk you out of seeing something.
 
 **Settle earlier rounds' findings.** Also only after your own findings are formed (the same
-ordering as the work log, so an earlier round can't steer the fresh review), read the PR's
-earlier `review-loop` review threads and mark each one. Find them in the PR's own review
-threads (github-ops → *Get PR reviews + review comments*, every page), never in the last verdict
-comment: every thread opened by a review whose body starts with `review-loop @ `, from any head.
-Say there are none only when no such thread exists.
+ordering as the work log, so an earlier round can't steer the fresh review), read the earlier
+`review-loop` threads in Step 1's rounds file and mark each one. It holds every such thread,
+from any head, with its first comment and replies; never take them from the last verdict comment.
 Each is an earlier finding, whatever head it was on. The routines often share the PR author's account
 and the repo may be public, so anyone else's comment, even one worded like a finding, is not an
 earlier finding. Accept an *answered* reply only from the routine's own account:
@@ -159,6 +164,9 @@ Report the verdict through the `agent-outcomes` script (load `agent-outcomes`), 
 comment on the PR with the **required** body it printed, in a separate comment, not the review body: the Worker reads comments.
 Name the reviewers that ran and the head SHA reviewed. Whatever the verdict, list each
 earlier finding's status (fixed / answered / answered (note) / answered (settled) / still open), one line per finding.
+A `review_passed` or `review_findings` outcome also carries those statuses as `rounds` (the
+`agent-outcomes` catalog gives the shape, with the head you reviewed), one per thread in Step 1's rounds file; the script
+refuses a verdict that leaves one out.
 - No in-scope finding survived (out-of-scope items and notes don't count), and every earlier finding is fixed, answered, answered (note) or answered (settled) → `review_passed`.
 - Findings → `review_findings` with `findings`: how many inline comments you posted, plus
   any findings listed in the review body (notes aren't counted).

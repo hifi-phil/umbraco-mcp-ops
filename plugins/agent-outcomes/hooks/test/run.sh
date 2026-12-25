@@ -391,6 +391,41 @@ s.serve_forever()
   : >"$SERVER_LOG"
   esignal ended_after_failed_post "$(with_transcript "$(end_event)" "$TRANSCRIPT" f1)" "$WORK/s22"
   expect_last ended_after_failed_post_sends '.body.signal.kind == "ended" and .body.signal.issue == 412'
+
+  # 23. A review verdict must settle every thread in review-loop's rounds file (#591)
+  R23="$WORK/rounds.json"
+  printf '%s' '{"pr":412,"head":"c3d4e5f","round":"later","base":"a1b2c3d","threads":[{"id":"10"},{"id":"13"}]}' >"$R23"
+  R23ERR="$WORK/r23.err"
+  rpost() { REVIEW_ROUNDS_FILE="$1" post "$2" "$WORK/s23" "$3" "$4" 2>"$R23ERR"; }
+  printf '%s' '{"pr":412,"base":"a1b2c3d","threads":[]}' >"$WORK/rounds-nohead.json"
+  printf '%s' '{"head":"c3d4e5f","base":"a1b2c3d","threads":[]}' >"$WORK/rounds-nopr.json"
+  printf '%s' '{"pr":412,"head":"0ld0ld0","base":"a1b2c3d","threads":[{"id":"10"},{"id":"13"}]}' >"$WORK/rounds-stale.json"
+  printf '%s' '{"pr":99,"head":"c3d4e5f","base":null,"threads":[]}' >"$WORK/rounds99.json"
+  : >"$SERVER_LOG"
+  refused=0
+  # file|outcome|stderr must contain|json: each refusal for its own reason
+  for case_ in \
+    "$WORK/no-rounds.json|review_passed|is missing|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":null,\"settled\":{}}}" \
+    "$R23|review_findings|no \"rounds\" object|{\"outcome\":\"review_findings\",\"findings\":1}" \
+    "$R23|review_passed|rounds.base is|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":null,\"settled\":{}}}" \
+    "$R23|review_passed|rounds.head is|{\"outcome\":\"review_passed\",\"rounds\":{\"base\":\"a1b2c3d\",\"settled\":{\"10\":\"fixed\",\"13\":\"fixed\"}}}" \
+    "$R23|review_passed|exactly the rounds file|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{\"10\":\"fixed\"}}}" \
+    "$R23|review_passed|exactly the rounds file|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{\"10\":\"fixed\",\"13\":\"fixed\",\"14\":\"fixed\"}}}" \
+    "$R23|review_findings|not one of|{\"outcome\":\"review_findings\",\"findings\":1,\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{\"10\":\"done\",\"13\":\"fixed\"}}}" \
+    "$R23|review_passed|still open|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{\"10\":\"fixed\",\"13\":\"still open\"}}}" \
+    "$WORK/rounds-nohead.json|review_passed|no pr or head|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{}}}" \
+    "$WORK/rounds-nopr.json|review_passed|no pr or head|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{}}}" \
+    "$WORK/rounds-stale.json|review_passed|rounds.head is|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{\"10\":\"fixed\",\"13\":\"fixed\"}}}" \
+    "$WORK/rounds99.json|review_passed|is for PR #99|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":null,\"settled\":{}}}"; do
+    IFS='|' read -r f o msg j <<<"${case_//HEAD/\"head\":\"c3d4e5f\"}"
+    if OUT="$(rpost "$f" po_r23 "$o" "$j")"; then refused=$((refused+100)); elif [ -z "$OUT" ] && grep -qF -- "$msg" "$R23ERR"; then refused=$((refused+1)); else echo "  unexpected refusal for [$msg]: $(cat "$R23ERR")"; fi
+  done
+  if [ "$refused" -eq 12 ]; then echo "PASS [review_rounds_refused]"; pass=$((pass+1)); else echo "FAIL [review_rounds_refused]: $refused"; fail=$((fail+1)); fi
+  expect_requests review_rounds_refused_nothing_sent 0
+  # 23b. ...and one that settles them all is sent, still open allowed on review_findings
+  OUT="$(rpost "$R23" po_r23ok review_findings '{"outcome":"review_findings","findings":1,"rounds":{"head":"c3d4e5f","base":"a1b2c3d","settled":{"10":"fixed","13":"still open"}}}')"; RC=$?
+  if [ "$RC" -eq 0 ] && [ -n "$OUT" ]; then echo "PASS [review_rounds_settled_sent]"; pass=$((pass+1)); else echo "FAIL [review_rounds_settled_sent]: rc=$RC"; fail=$((fail+1)); fi
+  expect_last review_rounds_settled_body '.body.signal.outcome.rounds.settled["13"] == "still open"'
 else
   echo "SKIP [signals]: python3 not available for the stub server"
 fi
