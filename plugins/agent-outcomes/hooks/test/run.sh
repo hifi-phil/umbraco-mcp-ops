@@ -312,6 +312,22 @@ s.serve_forever()
   else
     echo "FAIL [stop_stale_agent_nudges]: $OUT"; fail=$((fail+1))
   fi
+  # the stale case must nudge because the call is old, not because the age filter errored
+  if grep -q 'pending-call check failed' "$WORK/stop_stale.log" 2>/dev/null; then
+    echo "FAIL [stop_stale_filter_did_not_error]: $(cat "$WORK/stop_stale.log")"; fail=$((fail+1))
+  else
+    echo "PASS [stop_stale_filter_did_not_error]"; pass=$((pass+1))
+  fi
+  # ...while a recent call (timestamp now) still keeps the Stop quiet, and the age filter runs without error
+  RECENT_T="$WORK/recent.jsonl"
+  { cat "$TRANSCRIPT"; jq -cn --arg ts "$(date -u +%FT%T.000Z)" '{type:"assistant", timestamp:$ts, message:{content:[{type:"tool_use", id:"toolu_new", name:"Agent", input:{}}]}}'; } >"$RECENT_T"
+  OUT="$(esignal stop_recent "$(with_transcript "$(stop_event)" "$RECENT_T" e9)" "$WORK/s18h")"
+  expect_empty stop_recent_agent_allowed "$OUT"
+  if grep -q 'pending-call check failed' "$WORK/stop_recent.log" 2>/dev/null; then
+    echo "FAIL [stop_recent_filter_did_not_error]: $(cat "$WORK/stop_recent.log")"; fail=$((fail+1))
+  else
+    echo "PASS [stop_recent_filter_did_not_error]"; pass=$((pass+1))
+  fi
   # ...nor in a session the Worker didn't fire
   OUT="$(esignal stop_no_route "$(with_transcript "$(stop_event)" "$NO_ROUTE" e6)" "$WORK/s18d")"
   expect_empty stop_no_route_allowed "$OUT"
