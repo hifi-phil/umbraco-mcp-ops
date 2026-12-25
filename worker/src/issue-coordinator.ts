@@ -229,7 +229,7 @@ export class IssueCoordinator {
       commentsSince: (owner: string, repo: string, issueNumber: number, sinceIso: string) =>
         githubClient.commentsSince(this.env, owner, repo, issueNumber, sinceIso),
       fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string) => {
-        // The run's log_token (work-log.ts), good for twice its watchdog.
+        // The run's log_token (work-log.ts), good for twice its watchdog. merge-flow gets none (routineGetsLogToken).
         const secret = this.env.ROUTINE_SIGNAL_SECRET;
         const token = secret && routineGetsLogToken(routine)
           ? await mintLogToken(secret, { owner, repo, item: issueNumber, routine }, 2 * watchdogMinutes(routine))

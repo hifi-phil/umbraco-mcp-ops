@@ -12,8 +12,8 @@
 #
 # The token comes from the Worker's fire text (log_token=…); the script reads
 # it from the session's first prompt itself, so nobody retypes it (a retyped
-# 200-character token comes back 401). --token / WORK_LOG_TOKEN override. It names the
-# repo, the issue or PR, and the routine, so an add goes to that item only;
+# 200-character token comes back 401). --token / WORK_LOG_TOKEN override. The token
+# names the repo, the issue or PR, and the routine, so an add goes to that item only;
 # a read may name any item in the same repo.
 #
 # Best effort, always: every path exits 0. A failed add prints
@@ -90,8 +90,11 @@ first_prompt_token() {
 }
 if [ -z "$TOKEN" ]; then
   T="${WORK_LOG_TRANSCRIPT:-${AGENT_OUTCOMES_TRANSCRIPT:-}}"
-  if [ -n "$T" ] && [ -f "$T" ]; then
+  if [ -n "$T" ] && [ ! -f "$T" ]; then
+    fail "no log_token (the named transcript $T was not found)"
+  elif [ -n "$T" ]; then
     TOKEN="$(first_prompt_token "$T")"
+    [ -n "$TOKEN" ] || fail "no log_token (none in the first prompt of $T, and no --token)"
   else
     # No transcript named: best effort. Assume the newest transcript (modified
     # in the last 360 minutes) is this session's; never fall back to an older
@@ -101,10 +104,14 @@ if [ -z "$TOKEN" ]; then
     T="$(ls -t "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/*.jsonl 2>/dev/null | head -n1)"
     if [ -n "$T" ] && [ -n "$(find "$T" -mmin -360 2>/dev/null)" ]; then
       TOKEN="$(first_prompt_token "$T")"
+      [ -n "$TOKEN" ] || fail "no log_token (none in the first prompt of the newest transcript, $T, and no --token)"
+      echo "note: log_token taken from the newest transcript ($T), assumed to be this session's" >&2
+    else
+      fail "no log_token (no transcript modified in the last 360 minutes, and no --token)"
     fi
   fi
 fi
-[ -n "$TOKEN" ] || fail "no log_token (none in the fire text or the session transcript, and no --token)"
+[ -n "$TOKEN" ] || fail "no log_token (no --token, WORK_LOG_TOKEN or transcript)"
 
 ENDPOINT="${WORK_LOG_ENDPOINT:-}"
 if [ -z "$ENDPOINT" ] && [ -n "${AGENT_OUTCOMES_ENDPOINT:-}" ]; then

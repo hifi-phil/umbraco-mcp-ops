@@ -640,6 +640,21 @@ describe("IssueCoordinator — MODE=enforce with the watchdog shadowed (Phase 4)
     expect(JSON.parse((fires(otherFetch)[0]![1] as RequestInit).body as string).text).not.toContain("sha=");
   });
 
+  it("a merge-flow fire carries no log_token; another routine's fire does", async () => {
+    const env = () => fakeEnv({ MODE: "enforce", WATCHDOG: undefined, ROUTINE_SIGNAL_SECRET: "test-secret" });
+    const mergeFetch = fakeApiFetch({ labels: [LABELS.AUTO_MERGING] });
+    vi.stubGlobal("fetch", mergeFetch);
+    await new IssueCoordinator(fakeCtx().ctx, env()).fetch(fetchRequest(mergeLabeledInput()));
+    expect(fires(mergeFetch)).toHaveLength(1);
+    expect(JSON.parse((fires(mergeFetch)[0]![1] as RequestInit).body as string).text).not.toContain("log_token=");
+
+    const buildFetch = fakeApiFetch({ labels: [LABELS.AI_READY] });
+    vi.stubGlobal("fetch", buildFetch);
+    await new IssueCoordinator(fakeCtx().ctx, env()).fetch(fetchRequest(labeledInput()));
+    expect(fires(buildFetch)).toHaveLength(1);
+    expect(JSON.parse((fires(buildFetch)[0]![1] as RequestInit).body as string).text).toContain("log_token=");
+  });
+
   it("the watchdog stays shadow: an expiry comments nothing, swaps nothing, and logs shadow", async () => {
     const apiFetch = fakeApiFetch({ labels: [LABELS.AI_READY] });
     vi.stubGlobal("fetch", apiFetch);

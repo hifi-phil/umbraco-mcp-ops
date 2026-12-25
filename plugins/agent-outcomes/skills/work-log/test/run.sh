@@ -145,6 +145,10 @@ touch -d "7 hours ago" "$CFG"/projects/x/*.jsonl
 out="$(echo 'x' | env -u WORK_LOG_TRANSCRIPT -u AGENT_OUTCOMES_TRANSCRIPT -u WORK_LOG_TOKEN WORK_LOG_ENDPOINT="$ENDPOINT" CLAUDE_CONFIG_DIR="$CFG" bash "$SCRIPT" add build)"
 check stale_transcript_not_used "$out" "not logged: no log_token"
 
+# 5e. A named transcript that doesn't exist fails; it never falls back to a guess.
+out="$(echo 'x' | env -u WORK_LOG_TOKEN WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/missing.jsonl" CLAUDE_CONFIG_DIR="$CFG" bash "$SCRIPT" add build)"
+check named_transcript_missing "$out" "not found"
+
 # 6. No endpoint configured: why, exit 0.
 out="$(echo x | run bash "$SCRIPT" --token tok add build)"; code=$?
 check no_endpoint "$out" "not logged: no endpoint"

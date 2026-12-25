@@ -225,7 +225,7 @@ challenge step only works if journal entries are specific.
   decision is one line), `created_at`. Indexed on (`owner`, `repo`,
   `item`, `created_at`).
   One table keeps an item's timeline a single query.
-- **The token:** when the Worker fires a routine it adds `log_token=…` to
+- **The token:** when the Worker fires a routine (merge-flow excepted: it logs nothing) it adds `log_token=…` to
   the fire text: an HMAC over owner, repo, item, routine and an expiry
   (twice the routine's watchdog), signed with `ROUTINE_SIGNAL_SECRET`, so
   no new secret.
