@@ -52,6 +52,13 @@ describe("dispatchText", () => {
     expect(text).toMatch(/quiet no-op if not\.$/);
   });
 
+  it("a merge-flow fire names the approved head after the number (#594); none, nothing added", () => {
+    expect(dispatchText("merge-flow", "hifi-phil", "umbraco-mcp-ops", 126, undefined, "abc123")).toContain(
+      "route=merge-flow repo=hifi-phil/umbraco-mcp-ops number=126 sha=abc123.",
+    );
+    expect(dispatchText("merge-flow", "hifi-phil", "umbraco-mcp-ops", 126)).not.toContain("sha=");
+  });
+
   it("carries the run's log_token when there is one, and says nothing of it otherwise", () => {
     expect(dispatchText("issue-build-loop", "hifi-phil", "umbraco-mcp-ops", 7, "tok.sig")).toContain(
       "with the work-log skill: log_token=tok.sig (never post it anywhere).",

@@ -621,6 +621,25 @@ describe("IssueCoordinator — MODE=enforce with the watchdog shadowed (Phase 4)
     expect(inserted[0]).toEqual(expect.arrayContaining(["labelled_auto_merging", "merge-flow", "enforce"]));
   });
 
+  it("a merge-flow fire carries the stored approved head as sha=; another routine's fire carries none (#594)", async () => {
+    const apiFetch = fakeApiFetch({ labels: [LABELS.AUTO_MERGING] });
+    vi.stubGlobal("fetch", apiFetch);
+    const { ctx, storage } = fakeCtx();
+    const coordinator = new IssueCoordinator(ctx, fakeEnv({ MODE: "enforce", WATCHDOG: undefined }));
+    const input = mergeLabeledInput();
+    await coordinator.fetch(fetchRequest({ ...input, payload: { ...input.payload, pull_request: { head_sha: "abc123" } } }));
+    expect(await storage.get("approvedHead")).toBe("abc123");
+    expect(JSON.parse((fires(apiFetch)[0]![1] as RequestInit).body as string).text).toContain("number=126 sha=abc123.");
+
+    const otherFetch = fakeApiFetch({ labels: [LABELS.AI_READY] });
+    vi.stubGlobal("fetch", otherFetch);
+    const other = fakeCtx();
+    await other.storage.put("approvedHead", "abc123");
+    await new IssueCoordinator(other.ctx, fakeEnv({ MODE: "enforce", WATCHDOG: undefined })).fetch(fetchRequest(labeledInput()));
+    expect(fires(otherFetch)).toHaveLength(1);
+    expect(JSON.parse((fires(otherFetch)[0]![1] as RequestInit).body as string).text).not.toContain("sha=");
+  });
+
   it("the watchdog stays shadow: an expiry comments nothing, swaps nothing, and logs shadow", async () => {
     const apiFetch = fakeApiFetch({ labels: [LABELS.AI_READY] });
     vi.stubGlobal("fetch", apiFetch);
