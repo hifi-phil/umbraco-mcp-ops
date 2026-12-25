@@ -140,8 +140,14 @@ REPO="$(printf '%s' "$CTX" | awk '{print $3}')"
 ISSUE="$(printf '%s' "$CTX" | awk '{print $4}')"
 case "$OUTCOME" in
   review_passed|review_findings)
+    # Only this session's own context is sure enough to refuse on; a fallback one (another
+    # run's) only warns, so the body still prints for the session to post.
     file_pr="$(jq -r '.pr' "$ROUNDS_FILE")"
-    [ "$file_pr" = "$ISSUE" ] || die "the rounds file $ROUNDS_FILE is for PR #$file_pr, this run is #$ISSUE — nothing sent"
+    if [ "$file_pr" != "$ISSUE" ]; then
+      [ "$SOURCE" = "transcript" ] && die "the rounds file $ROUNDS_FILE is for PR #$file_pr, this run is #$ISSUE — nothing sent"
+      echo "post-outcome.sh: WARN: the rounds file is for PR #$file_pr, but the run context (from ${SOURCE}) says #$ISSUE; dropping rounds from the body" >&2
+      JSON="$(printf '%s' "$JSON" | jq -c 'del(.rounds)')"
+    fi
     ;;
 esac
 echo "post-outcome.sh: reporting for $ROUTINE $OWNER/$REPO#$ISSUE (from ${SOURCE})" >&2

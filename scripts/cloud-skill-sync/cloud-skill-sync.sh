@@ -101,9 +101,11 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
             --arg e "Bash(bash ~/.claude/skills/agent-outcomes/scripts/post-outcome.sh:*)" \
             --arg f "Bash(bash $SKILLS_DEST/agent-outcomes/scripts/post-outcome.sh:*)" \
             --arg g "Bash(bash ~/.claude/skills/review-loop/scripts/earlier-rounds.sh:*)" \
-            --arg h "Bash(bash $SKILLS_DEST/review-loop/scripts/earlier-rounds.sh:*)" '
+            --arg h "Bash(bash $SKILLS_DEST/review-loop/scripts/earlier-rounds.sh:*)" \
+            --arg i "Bash(node ~/.claude/skills/review-loop/scripts/earlier-rounds.mjs:*)" \
+            --arg j "Bash(node $SKILLS_DEST/review-loop/scripts/earlier-rounds.mjs:*)" '
             .permissions = (.permissions // {})
-            | .permissions.allow = (((.permissions.allow // []) - ["Bash(git push:*)"] + [$a, $b, $c, $d, $e, $f, $g, $h,
+            | .permissions.allow = (((.permissions.allow // []) - ["Bash(git push:*)"] + [$a, $b, $c, $d, $e, $f, $g, $h, $i, $j,
                 "Bash(git add:*)", "Bash(git commit:*)", "Bash(git fetch:*)",
                 "Bash(git ls-remote:*)", "Bash(git switch:*)", "Bash(git checkout:*)",
                 "Bash(git reset:*)", "Bash(git merge:*)",
