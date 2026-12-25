@@ -125,6 +125,7 @@ if [ -z "$CTX" ]; then
     discussion_*) ROUTINE=issue-discuss-loop ;;
     *) die "no run context found and $OUTCOME isn't in the catalog — nothing sent" ;;
   esac
+  # shellcheck disable=SC2016 # the backticks are a literal markdown fence
   printf '<!-- agent-outcome:%s -->\n```json\n%s\n```\n' "$ROUTINE" "$JSON"
   exit 0
 fi
@@ -187,4 +188,5 @@ fi
 true
 
 # --- The comment body ------------------------------------------------------------
+# shellcheck disable=SC2016 # the backticks are a literal markdown fence
 printf '<!-- agent-outcome:%s -->\n```json\n%s\n```\n' "$ROUTINE" "$JSON"

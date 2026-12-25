@@ -38,7 +38,8 @@ Then decide the round, before anything else:
 `bash <this skill's directory>/scripts/earlier-rounds.sh <owner>/<repo> <n> <head SHA>`. Without `gh`, save github-ops →
 *Get PR reviews + review comments* (the reviews, and every page of the review comments) as two
 JSON files and run `node <this skill's directory>/scripts/earlier-rounds.mjs --pr <n> --head <head SHA> --reviews <file>
---comments <file>`. It prints the round and its base SHA, and writes the earlier `review-loop`
+--comments <file>`. It prints the round and its base SHA (the latest review whose body starts
+`review-loop @ <sha>`), and writes the earlier `review-loop`
 threads to `/tmp/review-rounds.json`; don't open that file until Step 2's findings are formed.
 
 ## Step 2 — review
