@@ -290,6 +290,14 @@ npm test        # "unit" project only — fast, free, deterministic, CI-blocking
 npm run test:evals  # "evals" project — real Agent SDK calls, ~$2.50-3/run, ~70s
 ```
 
+The same project also holds `test/evals/work-log.eval.test.mjs` and
+`test/evals/branching.eval.test.mjs` (`mock-github/branch-runner.mjs`):
+the latter gives the agent a scripted `git` and a PR tool and checks
+release-and-branching's *Loop PRs* rules: a build targets `dev` or
+`vN/dev`, never the default branch, and a rebase request is met by merging
+the base in, with no rebase or force-push. About $2 a run for its three
+scenarios.
+
 `npm test` never touches the evals project — it's a distinct workspace
 project, not a file-name convention `npm test` happens to skip. CI wires
 the two at different cadences: `worker-tests.yml` runs `npm test` on
