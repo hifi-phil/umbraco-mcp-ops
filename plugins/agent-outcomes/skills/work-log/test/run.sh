@@ -137,6 +137,13 @@ touch -d '1 minute ago' "$CFG/projects/x/s.jsonl"
 echo '{"type":"user","message":{"content":"no token here"}}' >"$CFG/projects/x/new.jsonl"
 out="$(echo 'x' | env -u WORK_LOG_TRANSCRIPT -u AGENT_OUTCOMES_TRANSCRIPT -u WORK_LOG_TOKEN WORK_LOG_ENDPOINT="$ENDPOINT" CLAUDE_CONFIG_DIR="$CFG" bash "$SCRIPT" add build)"
 check older_transcript_not_used "$out" "not logged: no log_token"
+# 5d. Best effort, documented: a newer file with another token wins; a file past the 360-minute cutoff is ignored.
+echo '{"type":"user","message":{"content":"log_token=other.session.tok"}}' >"$CFG/projects/x/newer.jsonl"
+out="$(echo 'x' | env -u WORK_LOG_TRANSCRIPT -u AGENT_OUTCOMES_TRANSCRIPT -u WORK_LOG_TOKEN WORK_LOG_ENDPOINT="$ENDPOINT" CLAUDE_CONFIG_DIR="$CFG" bash "$SCRIPT" add build)"
+last newest_wins_even_if_other_session '.auth == "Bearer other.session.tok"'
+touch -d "7 hours ago" "$CFG"/projects/x/*.jsonl
+out="$(echo 'x' | env -u WORK_LOG_TRANSCRIPT -u AGENT_OUTCOMES_TRANSCRIPT -u WORK_LOG_TOKEN WORK_LOG_ENDPOINT="$ENDPOINT" CLAUDE_CONFIG_DIR="$CFG" bash "$SCRIPT" add build)"
+check stale_transcript_not_used "$out" "not logged: no log_token"
 
 # 6. No endpoint configured: why, exit 0.
 out="$(echo x | run bash "$SCRIPT" --token tok add build)"; code=$?

@@ -23,7 +23,10 @@
 # Env knobs:
 #   WORK_LOG_TOKEN           the token, instead of --token.
 #   WORK_LOG_TRANSCRIPT      the transcript to read log_token= from (else
-#                            AGENT_OUTCOMES_TRANSCRIPT, else the newest recent one only).
+#                            AGENT_OUTCOMES_TRANSCRIPT, else, best effort, the newest
+#                            transcript modified in the last 360 minutes, which is
+#                            assumed to be this session's: set this variable when
+#                            other sessions share ~/.claude).
 #   WORK_LOG_ENDPOINT        the Worker's .../log URL. Unset -> derived from
 #                            AGENT_OUTCOMES_ENDPOINT (…/routine-signal -> …/log).
 set -uo pipefail
@@ -90,8 +93,10 @@ if [ -z "$TOKEN" ]; then
   if [ -n "$T" ] && [ -f "$T" ]; then
     TOKEN="$(first_prompt_token "$T")"
   else
-    # No transcript named: only the newest recent one is this session's; never
-    # fall back to an older file, which could be another run's token.
+    # No transcript named: best effort. Assume the newest transcript (modified
+    # in the last 360 minutes) is this session's; never fall back to an older
+    # file. With two live sessions in one config dir it can be the other one's,
+    # so set WORK_LOG_TRANSCRIPT then.
     # shellcheck disable=SC2012
     T="$(ls -t "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/*.jsonl 2>/dev/null | head -n1)"
     if [ -n "$T" ] && [ -n "$(find "$T" -mmin -360 2>/dev/null)" ]; then
