@@ -426,6 +426,14 @@ s.serve_forever()
   OUT="$(rpost "$R23" po_r23ok review_findings '{"outcome":"review_findings","findings":1,"rounds":{"head":"c3d4e5f","base":"a1b2c3d","settled":{"10":"fixed","13":"still open"}}}')"; RC=$?
   if [ "$RC" -eq 0 ] && [ -n "$OUT" ]; then echo "PASS [review_rounds_settled_sent]"; pass=$((pass+1)); else echo "FAIL [review_rounds_settled_sent]: rc=$RC"; fail=$((fail+1)); fi
   expect_last review_rounds_settled_body '.body.signal.outcome.rounds.settled["13"] == "still open"'
+  # 23c. With only a fallback context (another run's last-run), a rounds file for another PR
+  #      warns instead of refusing, so the verdict isn't lost (#593's re-review)
+  mkdir -p "$WORK/s23c"; printf 'review-loop hifi-phil umbraco-mcp-ops 412\n' >"$WORK/s23c/last-run"
+  : >"$SERVER_LOG"
+  OUT="$(env REVIEW_ROUNDS_FILE="$WORK/rounds99.json" AGENT_OUTCOMES_LOG="$WORK/po_r23c.log" AGENT_OUTCOMES_STATE="$WORK/s23c" \
+    AGENT_OUTCOMES_TRANSCRIPT="$NO_ROUTE" HOME="$WORK/nohome" AGENT_OUTCOMES_ENDPOINT="http://127.0.0.1:${PORT}/routine-signal" AGENT_OUTCOMES_TOKEN="tok" \
+    bash "$POST_OUTCOME" review_passed '{"outcome":"review_passed","rounds":{"head":"c3d4e5f","base":null,"settled":{}}}' 2>"$R23ERR")"; RC=$?
+  if [ "$RC" -eq 0 ] && [ -n "$OUT" ] && grep -q 'WARN: the rounds file is for PR #99' "$R23ERR"; then echo "PASS [review_rounds_fallback_warns]"; pass=$((pass+1)); else echo "FAIL [review_rounds_fallback_warns]: rc=$RC $(cat "$R23ERR")"; fail=$((fail+1)); fi
 else
   echo "SKIP [signals]: python3 not available for the stub server"
 fi

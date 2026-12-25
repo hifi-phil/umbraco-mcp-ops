@@ -11,15 +11,18 @@
 // same account at the time its first comment was posted).
 //
 // Usage: node earlier-rounds.mjs --pr <n> --head <sha> --reviews <file> --comments <file>
-//          [--bot <login>] [--out <file>]
-// --bot: count only `review-loop @` reviews from this account (anyone can write that marker on a
-// public repo). A base that isn't an ancestor of --head (checked with git in the current
-// directory; an unknown commit throws) is skipped, falling back to an earlier round or the first.
-// Prints one line (round, base, thread count); writes the rounds object (pr, head, round, base,
-// reviews, threads) to --out (default /tmp/review-rounds.json); read it only once the round's
-// own findings are formed. Malformed input throws instead of reading as a first round.
-import { readFileSync, writeFileSync } from "node:fs";
+//          --bot <login> [--out <file>]
+// --bot (required): count only `review-loop @` reviews from this account (anyone can write that
+// marker on a public repo). A base that isn't an ancestor of --head (checked with git in the
+// current directory; a commit the clone lacks is fetched once, then counts as not an ancestor,
+// as after a force-push) is skipped, falling back to an earlier round or the first; only those
+// rounds' threads count. Pending reviews (no submitted_at) are skipped.
+// Prints one line (round, base, thread count, file); writes the rounds object (pr, head, round,
+// base, reviews, threads) to --out (default /tmp/review-rounds.json); read it only once the
+// round's own findings are formed. Malformed input throws instead of reading as a first round.
+import { readFileSync, writeFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 
 export const MARKER = /^review-loop @ ([0-9a-f]{7,40})\b/;
 export const DEFAULT_OUT = "/tmp/review-rounds.json";
@@ -50,19 +53,17 @@ const login = (r) => r?.user?.login ?? r?.author?.login ?? "";
 const when = (r) => r?.submitted_at ?? r?.submittedAt ?? r?.created_at ?? r?.createdAt ?? "";
 
 /**
- * The earlier review-loop reviews, oldest first. With `bot`, only that account's.
+ * The earlier review-loop reviews, oldest first. With `bot`, only that account's. A pending
+ * review (state PENDING, or no submitted_at: one a run left unsubmitted) was never a round.
  * @param {unknown} reviews @param {string} [bot] @returns {Round[]}
  */
 export function earlierRounds(reviews, bot) {
   return flat(reviews, "reviews")
+    .filter((r) => r?.state !== "PENDING")
     .map((r) => ({ r, m: MARKER.exec(String(r?.body ?? "").trimStart()) }))
     .filter(({ m }) => m)
     .map(({ r, m }) => ({ id: r.id, sha: /** @type {RegExpExecArray} */ (m)[1], login: login(r), submittedAt: String(r?.submitted_at ?? r?.submittedAt ?? "") }))
-    .filter((r) => !bot || r.login === bot)
-    .map((r) => {
-      if (!Date.parse(r.submittedAt)) throw new Error(`review ${r.id} (review-loop @ ${r.sha}) has no usable submitted_at`);
-      return r;
-    })
+    .filter((r) => (!bot || r.login === bot) && Date.parse(r.submittedAt))
     .sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt));
 }
 
@@ -91,6 +92,9 @@ const PENDING_WINDOW_MS = 30 * 60 * 1000;
 /**
  * Threads from the GitHub MCP server (get_review_comments pages: { reviewThreads: [...] }), tied
  * to the review-loop review the same account submitted at, or just after, the first comment.
+ * As on the REST path, a thread no review-loop review opened isn't ours (the routines share the
+ * PR author's account, so its own comments and a Block review's are left out); a first comment
+ * by a review-loop account with no usable time throws, since it can't be placed either way.
  * @param {any[]} threads @param {Round[]} rounds @returns {Thread[]}
  */
 function mcpThreads(threads, rounds) {
@@ -100,17 +104,17 @@ function mcpThreads(threads, rounds) {
     const [first, ...rest] = t?.comments?.nodes ?? t?.comments ?? [];
     if (!first) continue;
     const at = Date.parse(when(first));
+    const ours = rounds.some((r) => r.login === login(first));
+    if (ours && Number.isNaN(at)) throw new Error(`comments: thread ${t.id}'s first comment has no usable createdAt`);
     const review = rounds
       .filter((r) => r.login === login(first))
       .map((r) => ({ r, gap: Date.parse(r.submittedAt) - at }))
       .filter(({ gap }) => gap >= -5000 && gap <= PENDING_WINDOW_MS)
       .sort((a, b) => a.gap - b.gap)[0]?.r;
-    // A thread by a review-loop account that can't be tied to a review stays, with no SHA, so
-    // it still has to be settled; one by anyone else isn't ours.
-    if (!review && !rounds.some((r) => r.login === login(first))) continue;
+    if (!review) continue;
     out.push({
       id: String(t.id),
-      review_sha: review ? review.sha : null,
+      review_sha: review.sha,
       path: first.path,
       line: first.line ?? first.originalLine ?? first.original_line ?? null,
       body: first.body,
@@ -130,9 +134,10 @@ export function decide({ pr, head, reviews, comments, bot, isAncestor }) {
   const items = flat(comments, "comments");
   const mcp = items.some((x) => "reviewThreads" in x);
   if (mcp) for (const p of items) if (!Array.isArray(p.reviewThreads)) throw new Error("comments: a page's reviewThreads isn't an array");
-  // A base that isn't in the PR's history (e.g. a forged marker) isn't a base.
+  // A base that isn't in the PR's history (a force-push rewrote it) isn't a base, and its
+  // round's threads were on commits this PR no longer has: the whole PR is reviewed again.
   const rounds = isAncestor ? all.filter((r) => isAncestor(r.sha)) : all;
-  const threads = mcp ? mcpThreads(items.flatMap((p) => p.reviewThreads), all) : restThreads(items, all);
+  const threads = mcp ? mcpThreads(items.flatMap((p) => p.reviewThreads), rounds) : restThreads(items, rounds);
   const latest = rounds[rounds.length - 1];
   return {
     pr,
@@ -146,30 +151,54 @@ export function decide({ pr, head, reviews, comments, bot, isAncestor }) {
 
 /** @param {Rounds} r @param {string} out */
 export const summary = (r, out) =>
-  r.round === "first"
-    ? `round: first; base: none (review the whole PR); earlier review-loop threads: 0`
-    : `round: later; base: ${r.base} (review only \`git diff ${r.base} ${r.head}\`); earlier review-loop threads: ${r.threads.length}, in ${out} (read them only once your findings are formed)`;
+  (r.round === "first"
+    ? `round: first; base: none (review the whole PR)`
+    : `round: later; base: ${r.base} (review only \`git diff ${r.base} ${r.head}\`)`) +
+  `; earlier review-loop threads: ${r.threads.length}, in ${out} (read them only once your findings are formed)`;
+
+/** @param {string[]} args */
+const git = (...args) => spawnSync("git", args, { encoding: "utf8" });
+/** @param {string} sha */
+const hasCommit = (sha) => git("cat-file", "-e", `${sha}^{commit}`).status === 0;
 
 /**
- * `git merge-base --is-ancestor <sha> <head>` in the current directory: exit 0 yes, 1 no; any
- * other result (not a repo, the commit isn't fetched) throws, so it can't pass for "first round".
+ * `git merge-base --is-ancestor <sha> <head>` in the current directory. The head must be there
+ * (otherwise it throws: no answer may pass for "first round"). A base the clone lacks is fetched
+ * once; still missing (a force-push dropped it, or a short SHA can't be fetched), it isn't an
+ * ancestor.
  * @param {string} head @returns {(sha: string) => boolean}
  */
-export const gitIsAncestor = (head) => (sha) => {
-  const r = spawnSync("git", ["merge-base", "--is-ancestor", sha, head], { encoding: "utf8" });
-  if (r.status === 0) return true;
-  if (r.status === 1) return false;
-  throw new Error(`can't tell whether ${sha} is an ancestor of ${head} (fetch the PR's branch first): ${(r.stderr || r.error?.message || "").trim()}`);
+export const gitIsAncestor = (head) => {
+  if (!hasCommit(head)) throw new Error(`the head ${head} isn't in this checkout: run this in the PR's checkout, at its head`);
+  return (sha) => {
+    if (!hasCommit(sha)) {
+      git("fetch", "-q", "origin", sha);
+      if (!hasCommit(sha)) return false;
+    }
+    const r = git("merge-base", "--is-ancestor", sha, head);
+    if (r.status === 0) return true;
+    if (r.status === 1) return false;
+    throw new Error(`can't tell whether ${sha} is an ancestor of ${head}: ${(r.stderr || r.error?.message || "").trim()}`);
+  };
 };
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+/** Run as a script (not imported), whatever spaces or symlinks are in its path. */
+const isMain = () => {
+  try {
+    return Boolean(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+};
+
+if (isMain()) {
   const argv = process.argv.slice(2);
   const opt = (/** @type {string} */ n) => (argv.includes(n) ? argv[argv.indexOf(n) + 1] : undefined);
   const pr = Number(opt("--pr")), head = opt("--head") ?? "", reviewsFile = opt("--reviews"), commentsFile = opt("--comments");
   const bot = opt("--bot");
   const out = opt("--out") ?? DEFAULT_OUT;
-  if (!pr || !head || !reviewsFile || !commentsFile) {
-    console.error("usage: node earlier-rounds.mjs --pr <n> --head <sha> --reviews <file> --comments <file> [--bot <login>] [--out <file>]");
+  if (!pr || !head || !reviewsFile || !commentsFile || !bot) {
+    console.error("usage: node earlier-rounds.mjs --pr <n> --head <sha> --reviews <file> --comments <file> --bot <login> [--out <file>]");
     process.exit(2);
   }
   const r = decide({ pr, head, bot, isAncestor: gitIsAncestor(head), reviews: JSON.parse(readFileSync(reviewsFile, "utf8")), comments: JSON.parse(readFileSync(commentsFile, "utf8")) });

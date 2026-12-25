@@ -75,6 +75,7 @@ instead).
 | Get file contents | any |
 | List branches (name + protection) | branch-housekeeping |
 | Get repo metadata (default branch, `delete_branch_on_merge`, archived) | branch-housekeeping, release-and-branching |
+| Get the authenticated user (your own login) | review-loop |
 | **Delete a remote branch — local path only** | branch-housekeeping (opt-in reap); **no MCP equivalent exists** |
 | Detect base branch | all (defer to `release-and-branching`) |
 

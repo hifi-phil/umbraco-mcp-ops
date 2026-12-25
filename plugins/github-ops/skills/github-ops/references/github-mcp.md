@@ -57,6 +57,7 @@ in `SKILL.md`. Use these tools only when there's no clone, or for small files:
 | Then open the PR | `create_pull_request` (base = detected base) |
 | **List branches (name + protection)** | `list_branches` (page until exhausted; each entry carries `protected` and the head commit) |
 | **Get repo metadata** (`default_branch`, `delete_branch_on_merge`, `archived`) | `search_repositories` with query `repo:OWNER/NAME` and **`minimal_output: false`** — the default minimal shape omits `delete_branch_on_merge` |
+| **Get the authenticated user** (own login) | `get_me` (`login`) |
 | **Delete a remote branch** | **no tool exists** — see Notes |
 
 ## Base branch

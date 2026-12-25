@@ -25,5 +25,5 @@
 #
 # NOTE: owner is `hifi-phil` until the repo moves to the `umbraco` org (ops #40); after the
 #       move, change the clone URL to umbraco/umbraco-mcp-ops.
-# rebuild: 2
+# rebuild: 3
 rm -rf /tmp/ops && git clone --depth 1 https://github.com/hifi-phil/umbraco-mcp-ops /tmp/ops && bash /tmp/ops/scripts/cloud-skill-sync/env-setup.sh --provider sqlite   # or: sqlserver
