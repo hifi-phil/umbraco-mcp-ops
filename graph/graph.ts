@@ -464,6 +464,23 @@ export const rules: Rule[] = [
     }),
   ),
 
+  // --- a PR into the wrong base (#578) ---
+  // A loop PR never targets the repo's default branch (which branch it should
+  // target is the `release-and-branching` skill's, not the table's).
+  // coordinate/webhook.ts reads the base whenever a PR trigger label is added
+  // (or a build's PR is handed to review) and, on the default branch,
+  // raises WRONG_BASE in place of the label's own rule: nothing fires and the
+  // PR goes to a person. Keyed on every state a PR trigger label has a rule
+  // from (graph.test.ts keeps the two in step).
+  ...(["none", LABELS.READY_FOR_REVIEW, LABELS.MERGE_BLOCKED, LABELS.AI_BLOCKED, LABELS.AI_STUCK] as const).map(
+    (from): Rule => ({
+      from,
+      on: EVENTS.WRONG_BASE,
+      to: label(LABELS.AI_STUCK),
+      verifiedBy: "deterministic", // the PR's base branch, read from GitHub
+    }),
+  ),
+
   // --- leaving LABELS.AI_STUCK ---
   // Two ways out. (1) A late outcome: the routine was slow, not dead, and
   // its authoritative outcome still wins — same verifiedBy as the normal

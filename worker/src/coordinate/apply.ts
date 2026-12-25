@@ -184,6 +184,15 @@ export async function applyEvent(
       await deps.closeIssue(input.owner, input.repo, input.issueNumber);
     }
   }
+  // Which state the Worker left the PR in, for a retry whose events come in
+  // either order (#580): set as the labels move, so a failure later in this
+  // delivery (the fire, the log) can't leave LABELS.AI_STUCK on unrecorded. Every rule
+  // that moves the labels writes it, a removal too (a late push or
+  // rework_no_change leaving LABELS.AI_STUCK); a noop moves nothing and keeps it.
+  // Only in enforce, when the labels really move.
+  if (mode === "enforce" && rule.to.kind !== "noop") {
+    await allDeps.setLeftStuck(rule.to.kind === "label" && rule.to.value === LABELS.AI_STUCK);
+  }
 
   let fired: FireOutcome = "sent";
   if (rule.run) {

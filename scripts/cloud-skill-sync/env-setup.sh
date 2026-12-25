@@ -6,7 +6,7 @@
 # so a session can bring Umbraco up quickly:
 #   1. skills / agents / hooks           (delegates to cloud-skill-sync.sh)   [required]
 #   2. rsync                             (bootstrap-demo-site.sh needs it)
-#   3. .NET SDK                          ($HOME/.dotnet, symlinked to /usr/local/bin)
+#   3. .NET SDKs (10.0, 11.0)            ($HOME/.dotnet, side-by-side, symlinked to /usr/local/bin)
 #   4. (sqlserver only) Docker + the mssql:2022 image, in Docker's persistent store
 #
 # It deliberately does NOT pre-bake an Umbraco instance — caching a baked instance proved
@@ -31,7 +31,7 @@ export PATH="$HOME/.dotnet:$HOME/.dotnet/tools:$PATH"
 
 MSSQL_IMAGE="mcr.microsoft.com/mssql/server:2022-latest"
 DOCKER_DATA_ROOT="${DOCKER_DATA_ROOT:-/root/.docker-data}"   # persistent (proven)
-DOTNET_CHANNEL="${DOTNET_CHANNEL:-10.0}"
+DOTNET_CHANNELS="${DOTNET_CHANNELS:-10.0 11.0}"   # side-by-side in $HOME/.dotnet/sdk/ — Umbraco 17/18 need 10, newer majors need 11
 MANIFEST="/root/env-manifest.md"
 OPS_SCRIPTS_DIR="/root/.umbraco-ops"
 
@@ -61,7 +61,7 @@ ensure_tools() {
   command -v rsync >/dev/null 2>&1 || log "WARN: rsync still missing — run-umbraco bootstrap will fail"
 }
 
-# ── 3. .NET SDK ────────────────────────────────────────────────────────────
+# ── 3. .NET SDKs ───────────────────────────────────────────────────────────
 # Symlink onto a PATH dir every shell sees — .bashrc isn't sourced by start:umbraco's
 # `nohup dotnet run`, so without this the backgrounded boot fails "command not found".
 link_dotnet() { [ -x "$HOME/.dotnet/dotnet" ] && ln -sf "$HOME/.dotnet/dotnet" /usr/local/bin/dotnet 2>/dev/null || true; }
@@ -117,6 +117,8 @@ prep_sqlserver() {
 write_manifest() {
   mkdir -p "$OPS_SCRIPTS_DIR"
   cp "$HERE/run-umbraco.sh" "$OPS_SCRIPTS_DIR/" 2>/dev/null || true
+  local sdk_list; sdk_list="$(dotnet --list-sdks 2>/dev/null | sed 's/ \[.*//' | tr '\n' ',' | sed 's/,$//')"
+  [ -z "$sdk_list" ] && sdk_list="NOT installed"
   local docker_line="not installed (sqlite env)" has_mssql=0
   if [ "$PROVIDER" = "sqlserver" ]; then
     if docker image inspect "$MSSQL_IMAGE" >/dev/null 2>&1; then
@@ -155,7 +157,7 @@ up yourself with run-umbraco.sh (bootstrap + boot, ~1–2 min) when you need it.
 | What        | State |
 |-------------|-------|
 | Provider    | $PROVIDER |
-| .NET SDK    | $(dotnet --version 2>/dev/null || echo 'NOT installed') (on PATH via /usr/local/bin) |
+| .NET SDKs   | $sdk_list (on PATH via /usr/local/bin) |
 | SQL Server image | $docker_line |
 | Skills      | delivered to ~/.claude/skills |
 | Ops scripts | $OPS_SCRIPTS_DIR (run-umbraco.sh) |
@@ -184,10 +186,11 @@ EOF
   log "===== env-setup v$VERSION (provider=$PROVIDER) ====="
   deliver_skills
   ensure_tools
-  install_dotnet "$DOTNET_CHANNEL"
+  for _channel in $DOTNET_CHANNELS; do install_dotnet "$_channel"; done
   [ "$PROVIDER" = "sqlserver" ] && { prep_sqlserver || true; }
   write_manifest
-  log "dotnet: $(dotnet --version 2>/dev/null || echo 'not installed')"
+  _sdks="$(dotnet --list-sdks 2>/dev/null | tr '\n' ';')"
+  log "dotnet SDKs: ${_sdks:-not installed}"
   [ "$PROVIDER" = "sqlserver" ] && log "mssql image: $(docker images --format '{{.Size}}' "$MSSQL_IMAGE" 2>/dev/null | head -1 || echo 'not cached')"
   log "===== env-setup done (manifest: $MANIFEST) ====="
 } 2>&1 | tee -a "$LOG"

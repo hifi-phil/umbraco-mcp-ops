@@ -9,6 +9,7 @@ import { failedCheckNames, type MergeGateFacts } from "@orchestrator/graph/githu
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { actorOf, depsFor, type Acting, type CoordinateInput, type CoordinateResult, type Deps, type IssueRef } from "./types";
 import { applyEvent } from "./apply";
+import { settledGateFacts } from "./merge-gate";
 
 /**
  * Reads the PR's CI and moves it on: green fires review-loop, red hands it to
@@ -36,26 +37,48 @@ export async function reviewGate(deps: Deps, input: IssueRef & Acting, currentLa
     });
     return { outcome: "no_event" };
   }
-  const facts = await deps.getMergeGateFacts(input.owner, input.repo, input.issueNumber);
+  let facts = await deps.getMergeGateFacts(input.owner, input.repo, input.issueNumber);
+  // A PR that conflicts with its base gets no CI at all (GitHub builds no
+  // merge ref), so waiting for checks would wait for good: Forms #63 sat in
+  // LABELS.AI_REVIEWING with no comment (#579). With no checks yet, let
+  // `mergeable` settle before deciding it's only CI not having started.
+  if (facts.checkRuns.length === 0 && facts.mergeable === null) facts = await settledGateFacts(deps, input);
+  if (facts.mergeable === false) return handReviewToRework(deps, input, currentLabels, facts, "conflict");
   // No checks yet is "CI hasn't started", not "CI passed": a PR labelled the
   // moment it opens would otherwise be reviewed before CI ran.
   if (facts.checkRuns.length === 0 || facts.checkRuns.some((c) => c.status !== "completed")) return { outcome: "no_event" };
-  if (failedCheckNames(facts).length > 0) return handReviewToRework(deps, input, currentLabels, facts);
+  if (failedCheckNames(facts).length > 0) return handReviewToRework(deps, input, currentLabels, facts, "ci");
   return applyEvent(deps, input, EVENTS.REVIEW_CI_PASSED, currentLabels);
 }
 
-/** CI red under {@link LABELS.AI_REVIEWING}: rework-loop fixes it (its push comes back to
- * {@link LABELS.AI_REVIEWING}), up to caps.ciFixAttempts, then {@link LABELS.AI_STUCK}. */
+/** What the PR is handed to rework for: its hand-off comment's opening, and
+ * why it stops once the count is spent. */
+const REWORK_REASON = {
+  ci: {
+    handOff: (failed: string) => `🔧 CI failing: ${failed}. Handing this to rework-loop to fix`,
+    capped: (attempts: number, failed: string) => `CI is still failing after ${attempts} fix attempts (${failed})`,
+  },
+  conflict: {
+    handOff: () => "🔀 This PR conflicts with its base, so CI can't run. Handing it to rework-loop to merge the base in and resolve the conflicts",
+    capped: (attempts: number) => `the PR still conflicts with its base after ${attempts} fix attempts`,
+  },
+};
+
+/** CI red, or a conflict with the base, under {@link LABELS.AI_REVIEWING}: rework-loop
+ * fixes it (its push comes back to {@link LABELS.AI_REVIEWING}), up to caps.ciFixAttempts,
+ * then {@link LABELS.AI_STUCK}. A conflict takes the same rule (REVIEW_CI_FAILED) and the
+ * same count: the PR can't be reviewed until it's fixed, and its comment says which. */
 async function handReviewToRework(
   deps: Deps,
   input: IssueRef & Acting,
   currentLabels: string[],
   facts: MergeGateFacts,
+  why: keyof typeof REWORK_REASON,
 ): Promise<CoordinateResult> {
   const failed = failedCheckNames(facts).join(", ");
   const attempts = (await deps.getCiFix())?.attempts ?? 0;
   if (attempts >= deps.caps.ciFixAttempts) {
-    return capReview(deps, input, currentLabels, `CI is still failing after ${attempts} fix attempts (${failed})`);
+    return capReview(deps, input, currentLabels, REWORK_REASON[why].capped(attempts, failed));
   }
   const result = await applyEvent(deps, input, EVENTS.REVIEW_CI_FAILED, currentLabels);
   if (result.outcome === "applied") {
@@ -65,7 +88,7 @@ async function handReviewToRework(
       input.owner,
       input.repo,
       input.issueNumber,
-      `🔧 CI failing: ${failed}. Handing this to rework-loop to fix before the review (attempt ${attempts + 1} of ` +
+      `${REWORK_REASON[why].handOff(failed)} before the review (attempt ${attempts + 1} of ` +
         `${deps.caps.ciFixAttempts}); \`${LABELS.AI_REVIEWING}\` comes back when it pushes the fix. (Automatic, from the orchestrator.)`,
     );
   }

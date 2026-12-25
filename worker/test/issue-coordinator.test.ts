@@ -11,6 +11,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IssueCoordinator, type IssueCoordinatorEnv } from "../src/issue-coordinator";
 import { LABELS } from "@orchestrator/graph/constants/labels";
+import { MAX_REVIEW_REWORKS } from "../src/coordinate";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -114,7 +115,10 @@ function fakeApiFetch(
       return new Response(JSON.stringify({ check_runs: checkRuns }), { status: 200 });
     }
     if (method === "GET" && url.includes("/pulls/")) {
-      return new Response(JSON.stringify({ head: { sha: headSha }, mergeable }), { status: 200 });
+      return new Response(
+        JSON.stringify({ head: { sha: headSha, ref: "feature/x" }, base: { ref: "dev", repo: { default_branch: "main" } }, state: "open", merged: false, mergeable }),
+        { status: 200 },
+      );
     }
     if (method === "PATCH") return new Response("{}", { status: 200 });
     throw new Error(`unhandled fake fetch: ${method} ${url}`);
@@ -236,6 +240,33 @@ describe("IssueCoordinator.fetch()", () => {
     expect(await res.json()).toEqual({ outcome: "deduped" });
     expect(apiFetch).not.toHaveBeenCalled();
     expect(inserted).toHaveLength(0);
+  });
+});
+
+describe("IssueCoordinator — a retry after a person took the stuck label off first (#580)", () => {
+  it("a loop label on a PR the Worker left stuck starts a fresh count, and the flag is cleared", async () => {
+    vi.stubGlobal("fetch", fakeApiFetch({ labels: [LABELS.AUTO_REWORKING] }));
+    const { ctx, storage } = fakeCtx();
+    await storage.put("leftStuck", true);
+    await storage.put("reviewReworks", MAX_REVIEW_REWORKS);
+    const coordinator = new IssueCoordinator(ctx, fakeEnv());
+    const res = await coordinator.fetch(
+      fetchRequest(labeledInput({ payload: { action: "pull_request.labeled", label: { name: LABELS.AUTO_REWORKING }, sender: { login: "phil", type: "User" } } })),
+    );
+    expect(await res.json()).toMatchObject({ outcome: "applied", event: "labelled_auto_reworking" });
+    expect(await storage.get("reviewReworks")).toBe(1);
+    expect(await storage.get("leftStuck")).toBeUndefined();
+  });
+
+  it("without the flag, the same label counts on", async () => {
+    vi.stubGlobal("fetch", fakeApiFetch({ labels: [LABELS.AUTO_REWORKING] }));
+    const { ctx, storage } = fakeCtx();
+    await storage.put("reviewReworks", 1);
+    const coordinator = new IssueCoordinator(ctx, fakeEnv());
+    await coordinator.fetch(
+      fetchRequest(labeledInput({ payload: { action: "pull_request.labeled", label: { name: LABELS.AUTO_REWORKING }, sender: { login: "phil", type: "User" } } })),
+    );
+    expect(await storage.get("reviewReworks")).toBe(2);
   });
 });
 
@@ -473,6 +504,7 @@ describe("IssueCoordinator.alarm() — the watchdog", () => {
     expect(inserted[0]).toEqual(expect.arrayContaining([LABELS.AI_READY, "watchdog_expired"]));
     expect(inserted[0]![0], "no delivery caused a watchdog row").toBeNull();
     expect(await storage.get("pendingFire")).toBeUndefined();
+    expect(await storage.get("leftStuck"), "the Worker left it stuck (#580)").toBe(true);
   });
 
   it("a failing GitHub call throws (so Cloudflare retries the alarm) and leaves pendingFire for that retry", async () => {

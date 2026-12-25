@@ -47,7 +47,7 @@ at any other `auto-merging` PR. If it is no longer open or no longer carries
 
 ## Step 2 — verify EVERY gate (this is the whole point)
 
-**Check gate 4 (right base) first**: a gitflow release PR into `main` stops quietly there, before any other gate comments, waits or pushes. Then all of these must hold for the PR — if any fails, **do not merge** (go to Step 4):
+**Check gate 4 (right base) first**: a `release/*` PR into `main` stops quietly there, before any other gate comments, waits or pushes. Then all of these must hold for the PR — if any fails, **do not merge** (go to Step 4):
 
 1. **Human approval = the `auto-merging` label.** The merge stays human-gated: a
    maintainer must deliberately apply the `auto-merging` label after reviewing the PR,
@@ -68,8 +68,9 @@ at any other `auto-merging` PR. If it is no longer open or no longer carries
    it via github-ops → *Get a PR*). If it's behind its base, update the branch first,
    then re-check CI (that restarts checks).
 4. **Right base.** The PR targets the expected integration branch for its repo's merge
-   strategy (see Config). A PR into `main` on a gitflow repo is a **release** merge —
-   the Worker makes it after `release_approved`, not this loop; don't merge it, and stop without commenting a blocker.
+   strategy (see Config). A `release/*` PR into `main` is a **release** merge — the Worker
+   makes it after `release_approved`, not this loop; don't merge it, and stop without
+   commenting a blocker. Any other PR into `main` is a hard block: report `merge_blocked`.
 
 ## Step 3 — merge
 
@@ -91,7 +92,7 @@ flags any repo where the setting is off.
 ## Step 4 — when a gate fails
 
 Comment the **specific** blocker on the PR ("CI check `x` failing", "awaiting
-approval", "conflicts with base — rebase needed"). For a hard,
+approval", "conflicts with base — the base needs merging in"). For a hard,
 human-needed block the orchestrator's gate missed (say a conflict appeared with no CI run
 since), first report `merge_blocked` through the `agent-outcomes` script and put the body it printed in that comment, with the reason. Then stop.
 The orchestrator checks for conflicts and requested changes itself, and sends failing CI to

@@ -8,7 +8,7 @@ import { translate } from "@orchestrator/graph/github/from-github";
 import { deriveMergeGateOutcome, failedCheckNames, hardBlockReason } from "@orchestrator/graph/github/merge-gate";
 import { EVENTS, type Event } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
-import { actorOf, depsFor, type CoordinateInput, type CoordinateResult, type Deps } from "./types";
+import { actorOf, depsFor, type CoordinateInput, type CoordinateResult, type Deps, type PullDetails } from "./types";
 import { applyEvent, deriveState } from "./apply";
 import { blockMerge, handToRework, settledGateFacts } from "./merge-gate";
 import { reviewFindings, reviewGate } from "./review-gate";
@@ -16,6 +16,7 @@ import { exportWorkLog, handOffMerged, handOffRelease, handOffReview, prMerged, 
 import { releaseApproved, retryReleasePublish, trustedAuthor } from "./release";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { alreadyApplied, logDeduped, rememberApplied, reportedOutcome } from "./outcome-dedupe";
+import { safeRef, targetsDefaultBranch } from "./base-guard";
 
 /**
  * The literal implementation of translate() -> reduce() -> labelOps() +
@@ -121,6 +122,13 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   // itself just added), even though deriveState() below needs it filtered.
   let currentLabels = await deps.getLabels(input.owner, input.repo, input.issueNumber);
 
+  // A PR loop asked for on a PR into the default branch runs nothing (#578). A
+  // build's hand-off to review is checked where it reads the PR, below.
+  if (input.payload.action !== "orchestrator.review_requested") {
+    const offBase = await wrongBaseGuard(deps, input, event, currentLabels);
+    if (offBase) return offBase;
+  }
+
   // A push by a rework this Worker started: for failing CI, back to
   // LABELS.AUTO_MERGING (or LABELS.AI_REVIEWING, if CI failed before the review); for the
   // review's findings, back to LABELS.AI_REVIEWING. Instead of just clearing
@@ -202,24 +210,26 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   let restartReview = false;
   if (event === EVENTS.LABELLED_AUTO_REWORKING) {
     const before = deriveState(currentLabels.filter((l) => l !== LABELS.AUTO_REWORKING));
+    const retry = await retryFromStuck(deps, before);
     // A person's rework on a PR from the review flow goes back to review after
     // its push, as a rework the review handed out does (REVIEW_FIX_PUSHED). From
     // LABELS.AI_STUCK that's only so when the PR was stuck in the review flow: a
     // findings round left review state, or its CI fixes returned to review. The graph
     // also reaches it from a rework cap or the watchdog elsewhere, and there the push
-    // just clears the label. Read before the fresh count below clears the review's state. From
-    // "none" the PR isn't in the review flow now. A CI fix still pending takes the
-    // CI-fix path on its push instead.
+    // just clears the label. Read before the fresh count below clears the review's state. A
+    // retry counts as from LABELS.AI_STUCK even once the label is off (retryFromStuck);
+    // otherwise from "none" the PR isn't in the review flow now. A CI fix still pending
+    // takes the CI-fix path on its push instead.
     const stuckInReview =
-      before === LABELS.AI_STUCK &&
+      retry &&
       ((await deps.getReviewLoop()) !== null || (await deps.getCiFix())?.returnTo === LABELS.AI_REVIEWING);
     const inReview = before === LABELS.READY_FOR_REVIEW || stuckInReview;
-    if (before === "none" || before === LABELS.AI_STUCK) {
-      const rounds = before === LABELS.AI_STUCK ? 1 : (await deps.getReviewReworks()) + 1;
+    if (before === "none" || retry) {
+      const rounds = retry ? 1 : (await deps.getReviewReworks()) + 1;
       if (rounds > deps.caps.reviewReworks) return capReviewRework(deps, input, currentLabels, rounds - 1);
       await deps.setReviewReworks(rounds);
       // From LABELS.AI_STUCK, the review's own count starts fresh too.
-      if (before === LABELS.AI_STUCK) {
+      if (retry) {
         await deps.setReviewLoop(null);
         await deps.setReworkExpired(false);
       }
@@ -277,6 +287,8 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
         };
         if (!target) return dropped("review hand-off names no such pull request", null);
         if (!target.open) return dropped("review hand-off names a pull request that is not open", null);
+        const offBase = await wrongBaseGuard(deps, input, event, currentLabels, target);
+        if (offBase) return offBase;
         // Only a PR with nothing else tracked is handed a review: the other states
         // that have a rule for the label serve a person re-running a review.
         const state = deriveState(currentLabels);
@@ -293,7 +305,7 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     // would clear that pending fire and fire a second review (e2e #729,
     // 05-10-2026), so the label is already handled.
     if ((await deps.getPendingFire())?.run === ROUTINES.REVIEW_LOOP) return { outcome: "stale_label", event };
-    if (deriveState(currentLabels.filter((l) => l !== LABELS.AI_REVIEWING)) === LABELS.AI_STUCK) {
+    if (await retryFromStuck(deps, deriveState(currentLabels.filter((l) => l !== LABELS.AI_REVIEWING)))) {
       await deps.setReviewLoop(null);
       await deps.setCiFix(null);
       await deps.setReworkExpired(false);
@@ -376,12 +388,27 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     // Run after LABELS.AUTO_MERGING has already gone (swapped out by CI finishing red
     // a moment earlier, found by e2e on PR #246), there's no gate left to check.
     if (!currentLabels.includes(LABELS.AUTO_MERGING)) return { outcome: "stale_label", event };
-    // A human re-adding LABELS.AUTO_MERGING after LABELS.MERGE_BLOCKED starts a fresh count.
-    if (currentLabels.includes(LABELS.MERGE_BLOCKED)) await deps.setCiFix(null);
+    // A human re-adding LABELS.AUTO_MERGING after LABELS.MERGE_BLOCKED, or
+    // retrying from LABELS.AI_STUCK, starts a fresh count.
+    const retry = await retryFromStuck(deps, deriveState(currentLabels.filter((l) => l !== LABELS.AUTO_MERGING)));
+    if (currentLabels.includes(LABELS.MERGE_BLOCKED) || retry) await deps.setCiFix(null);
+    // A retry that moves the PR on also ends a watchdog expiry's claim on the
+    // next push, as the other loop labels' retries do. One that leaves it
+    // LABELS.AI_STUCK (CI red with the label still on: no rule) keeps the claim.
+    // The write runs after the labels moved, so a failed write is not repaired on
+    // redelivery (the label is already off: stale_label). Accepted: whether the
+    // retry moves the PR on is only known once the rule has applied, and clearing
+    // early would drop the claim for a retry that stays stuck. The cost is a later
+    // push read as the expired run's late outcome, until the next label move.
+    const endExpiry = async (r: CoordinateResult) => {
+      if (retry && r.outcome === "applied") await deps.setReworkExpired(false);
+      return r;
+    };
     const facts = await settledGateFacts(deps, input);
     const reason = hardBlockReason(facts);
-    if (reason) return blockMerge(deps, input, currentLabels, reason);
-    if (deriveMergeGateOutcome(facts) === "soft") return handToRework(deps, input, currentLabels, facts);
+    if (reason) return endExpiry(await blockMerge(deps, input, currentLabels, reason));
+    if (deriveMergeGateOutcome(facts) === "soft") return endExpiry(await handToRework(deps, input, currentLabels, facts));
+    return endExpiry(await applyEvent(deps, input, event, currentLabels));
   }
 
   const result = await applyEvent(deps, input, event, currentLabels);
@@ -407,6 +434,70 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   // A contextual event the table ignores here (say LABELS.AUTO_MERGING removed from
   // a LABELS.MERGE_BLOCKED PR) is still a person's edit worth a row.
   return result.outcome === "ignored" && human ? logManualOverride(deps, input, human, currentLabels) : result;
+}
+
+/** A loop label on a PR is a person's retry from LABELS.AI_STUCK: the label is
+ * on, or the Worker left the PR there and nothing it applied since moved it
+ * on. A person swapping LABELS.AI_STUCK for a loop label in one edit sends
+ * two events, and the removal can be handled first (#580). */
+async function retryFromStuck(deps: Deps, before: State | "ambiguous"): Promise<boolean> {
+  return before === LABELS.AI_STUCK || (before === "none" && (await deps.getLeftStuck()));
+}
+
+/** The PR loops' trigger labels: each starts a loop on a PR's code. */
+const PR_TRIGGER_LABEL: Partial<Record<Event, string>> = {
+  [EVENTS.LABELLED_AI_REVIEWING]: LABELS.AI_REVIEWING,
+  [EVENTS.LABELLED_AUTO_REWORKING]: LABELS.AUTO_REWORKING,
+  [EVENTS.LABELLED_AUTO_MERGING]: LABELS.AUTO_MERGING,
+};
+
+/**
+ * #578: before a PR loop runs (a person's trigger label, or a build's PR
+ * handed to review), check the PR's base. On the repo's default branch, WRONG_BASE moves
+ * the PR to {@link LABELS.AI_STUCK} in place of the label's own rule, the
+ * trigger label comes off, and a comment says why. Null when the guard
+ * doesn't apply (another event, a stale label, not an open PR) or the base
+ * isn't the default branch, so the event carries on as before.
+ */
+async function wrongBaseGuard(
+  deps: Deps,
+  input: CoordinateInput,
+  event: Event,
+  currentLabels: string[],
+  known?: PullDetails,
+): Promise<CoordinateResult | null> {
+  const trigger = PR_TRIGGER_LABEL[event];
+  if (!trigger) return null;
+  // A person's label already gone is stale: the event's own path says so.
+  if (!known && !currentLabels.includes(trigger)) return null;
+  // A 404 (not a PR) is left to the event's own path; any other read error
+  // throws, so the delivery is redelivered rather than skipping the check.
+  const pr =
+    known ??
+    (await deps.getPullDetails(input.owner, input.repo, input.issueNumber).catch((e) => {
+      if (e instanceof Error && / failed: 404 /.test(e.message)) return null;
+      throw e;
+    }));
+  if (!pr?.open) return null;
+  if (!targetsDefaultBranch(pr)) return null;
+
+  const before = currentLabels.filter((l) => l !== trigger);
+  const result = await applyEvent(deps, input, EVENTS.WRONG_BASE, before);
+  if (result.outcome !== "applied") return result;
+  const { io } = depsFor(deps, EVENTS.WRONG_BASE);
+  // Comment first, trigger label last: if the comment throws, the redelivery
+  // still sees the trigger label and re-runs the guard (WRONG_BASE from
+  // AI_STUCK is a valid, repeatable transition).
+  await io.commentOnIssue(
+    input.owner,
+    input.repo,
+    input.issueNumber,
+    `🛑 This PR targets \`${safeRef(pr.baseRef)}\`, the repo's default branch, which a loop PR never targets ` +
+      `(the \`release-and-branching\` skill says which branch it should). Nothing was started, and it's moved to \`${LABELS.AI_STUCK}\`. ` +
+      `Change its base (and bring the branch up to date with the new base), then re-add \`${trigger}\`. (Automatic, from the orchestrator.)`,
+  );
+  if (currentLabels.includes(trigger)) await io.removeLabel(input.owner, input.repo, input.issueNumber, trigger);
+  return result;
 }
 
 /** Review rework asked for past the cap: say so, and move the PR to

@@ -30,6 +30,7 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
   let reviewReworks = 0;
   let reviewLoop: ReviewLoop | null = null;
   let reworkExpired = false;
+  let leftStuck = false;
   let mergeFiredFor: string | null = null;
   let shipped: Shipped | null = null;
   let releaseMerged: Shipped | null = null;
@@ -73,7 +74,7 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
     forward: vi.fn(async () => {}),
     openWithLabel: vi.fn(async () => []),
     commitInTag: vi.fn(async () => true),
-    getPullDetails: vi.fn(async () => ({ headRef: "release/2.1.0", headSha: "abc1234def", baseRef: "main", defaultBranch: "main", merged: false, open: true })),
+    getPullDetails: vi.fn(async () => ({ headRef: "claude/build", headSha: "abc1234def", baseRef: "dev", defaultBranch: "main", merged: false, open: true })),
     mergePull: vi.fn(async () => {}),
     workLogFor: vi.fn(async () => []),
     builtByLoop: vi.fn(async () => []),
@@ -92,6 +93,10 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
     getReviewLoop: vi.fn(async () => reviewLoop),
     setReviewLoop: vi.fn(async (state: ReviewLoop | null) => {
       reviewLoop = state;
+    }),
+    getLeftStuck: vi.fn(async () => leftStuck),
+    setLeftStuck: vi.fn(async (stuck: boolean) => {
+      leftStuck = stuck;
     }),
     getReworkExpired: vi.fn(async () => reworkExpired),
     setReworkExpired: vi.fn(async (expired: boolean) => {

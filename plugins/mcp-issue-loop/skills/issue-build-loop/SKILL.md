@@ -25,7 +25,7 @@ How the session runs (checkout, local Umbraco) is in [`references/cloud-mode.md`
 |-------|----------------|---------|
 | Repo | identify the current repo (github-ops → *Detect base branch / repo*) | current repo |
 | AI label | fixed | `ai-ready` |
-| Base branch | the repo's `CLAUDE.md` if it names one, else the `release-and-branching` skill's detection **from the remote** (gitflow → `dev`). A shallow clone may not show `dev` locally: never take `main` because `dev` isn't in the clone | `dev` |
+| Base branch (`<base>`) | the `release-and-branching` skill's *Loop PRs* section | `dev` |
 
 **Resolve the repo's shape first — don't go by what the repo is "for".** Check for a
 `CLAUDE.md` and worktree hooks in `.claude/settings.json`, and match against:
@@ -50,7 +50,8 @@ command.
 ## Step 1 — read the issue
 
 Read the issue the fire names (github-ops → *Get / read*): number, title, body. Confirm it
-is still open and still carries `ai-ready`; if not, quiet no-op.
+is still open and still carries `ai-ready`; if not, quiet no-op. Then start from `<base>`, as
+`release-and-branching` → *Loop PRs* says.
 
 ## Step 2 — build
 
