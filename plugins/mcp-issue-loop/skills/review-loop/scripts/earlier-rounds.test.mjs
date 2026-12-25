@@ -172,3 +172,12 @@ test("a submitted review-loop review without a usable submitted_at throws", () =
   const none = [{ id: 12, user: { login: "bot" }, state: "COMMENTED", body: `review-loop @ ${A}` }];
   assert.throws(() => earlierRounds(none, "bot"), /submitted_at/);
 });
+
+test("a review from another account with a missing or bad submitted_at doesn't throw", () => {
+  const forged = [
+    { id: 21, user: { login: "author" }, state: "COMMENTED", body: `review-loop @ ${A}` },
+    { id: 22, user: { login: "author" }, state: "COMMENTED", body: `review-loop @ ${A}`, submitted_at: "nonsense" },
+  ];
+  assert.doesNotThrow(() => earlierRounds(forged, "bot"));
+  assert.deepEqual(earlierRounds(forged, "bot"), []);
+});
