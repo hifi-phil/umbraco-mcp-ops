@@ -6,16 +6,21 @@
 #   --provider sqlserver   CI-parity: SQL Server 2022 via Docker (exact image + creds
 #                          from .github/workflows/test.yml).
 #   --no-test-user         skip create-api-user / publish-root-content (just boot).
+#   --check-layout         only check the repo layout, then exit (used by test/run.sh).
+#
+# Repo layout: either demo-site-template/ (copied to demo-site/ by umbraco:bootstrap) or a
+# plain demo-site/ with no template (used as it is).
 #
 # Assumes env-setup.sh already installed the .NET SDK (dotnet on PATH via /usr/local/bin).
 # Prints the base URL on success; leaves Umbraco running in the background.
 set -uo pipefail
 
-PROVIDER="sqlite"; TEST_USER=1
+PROVIDER="sqlite"; TEST_USER=1; CHECK_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --provider) PROVIDER="${2:-}"; shift 2 ;;
     --no-test-user) TEST_USER=0; shift ;;
+    --check-layout) CHECK_ONLY=1; shift ;;
     *) echo "unknown arg: $1" >&2; exit 1 ;;
   esac
 done
@@ -31,7 +36,14 @@ MSSQL_DB="umbraco-mcp-local"
 # FIXED path matching env-setup.sh, so a session's dockerd sees the env-build-cached image.
 DOCKER_DATA_ROOT="${DOCKER_DATA_ROOT:-/root/.docker-data}"
 
-[ -d demo-site-template ] || { echo "ERROR: run from an MCP repo checkout (no demo-site-template/)"; exit 1; }
+if [ -d demo-site-template ]; then
+  echo "layout: demo-site-template/ (bootstrap copies it to demo-site/)"
+elif [ -d demo-site ]; then
+  echo "layout: demo-site/ with no template (used as it is)"
+else
+  echo "ERROR: run from an MCP repo checkout (neither demo-site-template/ nor demo-site/ found)"; exit 1
+fi
+[ "$CHECK_ONLY" -eq 1 ] && exit 0
 command -v dotnet >/dev/null 2>&1 || { echo "ERROR: dotnet not on PATH — env-setup.sh installs it"; exit 1; }
 [ -d node_modules ] || { echo "node_modules missing — running npm ci…"; npm ci; }
 
