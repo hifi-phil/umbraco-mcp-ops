@@ -115,10 +115,10 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
           ' "$SETTINGS" > "$tmp" 2>>"$LOG"; then
         mv "$tmp" "$SETTINGS"; echo "allowed: log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh, local git (no git push)"
       else
-        rm -f "$tmp"; echo "WARN: could not allow log-entry.sh, push-branch.sh, post-outcome.sh or local git (jq merge failed)"
+        rm -f "$tmp"; echo "WARN: could not allow log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh or local git (jq merge failed)"
       fi
     else
-      echo "WARN: jq missing — log-entry.sh, push-branch.sh, post-outcome.sh and local git NOT allowed; work-log writes, outcome reports and those git commands will be refused"
+      echo "WARN: jq missing — log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh and local git NOT allowed; work-log writes, outcome reports, the review round script and those git commands will be refused"
     fi
     # Agents: copy every plugin agent definition (e.g. release-reviewer) into the agents dir.
     find "$OPS_DIR/plugins" -type f -path "*/agents/*.md" 2>/dev/null | while read -r a; do

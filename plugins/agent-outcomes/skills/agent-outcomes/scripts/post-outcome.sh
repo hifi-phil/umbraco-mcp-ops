@@ -13,8 +13,8 @@
 # 4. Prints the exact comment body (the marker plus the fenced JSON) on stdout
 #    for the session to post. Nothing else goes to stdout.
 #
-# Exits non-zero, with a message on stderr, on bad JSON or an outcome-name
-# mismatch, and sends nothing. Neither a failed POST, a refused outcome nor a
+# Exits non-zero, with a message on stderr, on bad JSON, an outcome-name
+# mismatch, or a review verdict that fails the rounds check below, and sends nothing. Neither a failed POST, a refused outcome nor a
 # missing run context is an error: the comment still carries the outcome (the
 # Worker recovers it from there), so the body is printed, with a note on stderr,
 # and the exit is 0. With no run context the routine comes from the outcome's
@@ -24,10 +24,12 @@
 # the same name in its "outcome" field. graph/outcomes.ts decides the rest.
 #
 # A review_passed or review_findings must settle the review's earlier rounds (#591):
-# its JSON carries "rounds": {"base": <sha or null>, "settled": {"<thread id>": "<status>"}},
+# its JSON carries "rounds": {"head": <sha>, "base": <sha or null>, "settled": {"<thread id>": "<status>"}},
 # matching the rounds file review-loop's earlier-rounds script wrote (REVIEW_ROUNDS_FILE,
-# default /tmp/review-rounds.json): the same base and one status per thread in it, none
-# "still open" on a pass. Otherwise it exits non-zero and sends nothing.
+# default /tmp/review-rounds.json): the file must name its PR (.pr) and head (.head); the head and
+# base must be the same, and the PR the run's, so a file left by an earlier round doesn't pass;
+# and there is one status per thread in it, none "still open" on a pass. Otherwise it exits
+# non-zero and sends nothing. (With no run context the PR can't be compared, the rest still is.)
 #
 # Env: CLAUDE_CONFIG_DIR (default ~/.claude, where the session transcripts are),
 # AGENT_OUTCOMES_ENDPOINT, AGENT_OUTCOMES_TOKEN, AGENT_OUTCOMES_STATE
@@ -61,6 +63,8 @@ case "$OUTCOME" in
       ($f[0]) as $r | ($o.rounds // null) as $g
       | ["fixed", "answered", "answered (note)", "answered (settled)", "still open"] as $ok
       | if ($g | type) != "object" then "the JSON has no \"rounds\" object"
+        elif ($r.pr | type) != "number" or ($r.head | type) != "string" or $r.head == "" then "the rounds file has no pr or head (re-run earlier-rounds)"
+        elif $g.head != $r.head then "rounds.head is \($g.head | tojson), the rounds file is for head \($r.head | tojson) (re-run earlier-rounds on the head you reviewed)"
         elif $g.base != $r.base then "rounds.base is \($g.base | tojson), the rounds file says \($r.base | tojson)"
         elif ($g.settled | type) != "object" then "rounds.settled is not an object of thread id -> status"
         elif ($g.settled | keys | sort) != ($r.threads | map(.id | tostring) | sort) then
@@ -136,8 +140,8 @@ REPO="$(printf '%s' "$CTX" | awk '{print $3}')"
 ISSUE="$(printf '%s' "$CTX" | awk '{print $4}')"
 case "$OUTCOME" in
   review_passed|review_findings)
-    file_pr="$(jq -r '.pr // empty' "$ROUNDS_FILE" 2>/dev/null)"
-    [ -z "$file_pr" ] || [ "$file_pr" = "$ISSUE" ] || die "the rounds file $ROUNDS_FILE is for PR #$file_pr, this run is #$ISSUE — nothing sent"
+    file_pr="$(jq -r '.pr' "$ROUNDS_FILE")"
+    [ "$file_pr" = "$ISSUE" ] || die "the rounds file $ROUNDS_FILE is for PR #$file_pr, this run is #$ISSUE — nothing sent"
     ;;
 esac
 echo "post-outcome.sh: reporting for $ROUTINE $OWNER/$REPO#$ISSUE (from ${SOURCE})" >&2

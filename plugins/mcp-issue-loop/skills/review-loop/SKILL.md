@@ -34,7 +34,7 @@ The fire names the PR (`route=review-loop … number=<n>`). Fetch it (github-ops
 and confirm it is **open** and still carries `ai-reviewing`; if not, quiet no-op. Note its
 **head SHA**: the verdict is for that commit.
 
-Then decide the round, before anything else:
+Then, before reviewing anything, decide the round:
 `bash <this skill's directory>/scripts/earlier-rounds.sh <owner>/<repo> <n> <head SHA>`. Without `gh`, save github-ops →
 *Get PR reviews + review comments* (the reviews, and every page of the review comments) as two
 JSON files and run `node <this skill's directory>/scripts/earlier-rounds.mjs --pr <n> --head <head SHA> --reviews <file>
@@ -165,7 +165,7 @@ comment on the PR with the **required** body it printed, in a separate comment, 
 Name the reviewers that ran and the head SHA reviewed. Whatever the verdict, list each
 earlier finding's status (fixed / answered / answered (note) / answered (settled) / still open), one line per finding.
 A `review_passed` or `review_findings` outcome also carries those statuses as `rounds` (the
-`agent-outcomes` catalog gives the shape), one per thread in Step 1's rounds file; the script
+`agent-outcomes` catalog gives the shape, with the head you reviewed), one per thread in Step 1's rounds file; the script
 refuses a verdict that leaves one out.
 - No in-scope finding survived (out-of-scope items and notes don't count), and every earlier finding is fixed, answered, answered (note) or answered (settled) → `review_passed`.
 - Findings → `review_findings` with `findings`: how many inline comments you posted, plus
