@@ -211,5 +211,157 @@
       }
     ],
     "notFindings": []
+  },
+  {
+    "name": "forms-pr28-r1",
+    "pr": 28,
+    "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+    "summary": "get-chained-info returns a tool error when the chained call fails or chaining isn't configured",
+    "head": "4f4d5023a9ac4328f5ad026ae8cfc29379ed3fa6",
+    "base": "03b5e96cfeef90ccbd96bc3ab43684920030ecc1",
+    "findings": [
+      {
+        "id": "chaining-off-guard",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/chained/get-chained-info.ts` (around line 115): the `hasServer(\"cms\")` guard doesn't cover chaining being turned off. `DISABLE_MCP_CHAINING` doesn't unregister the `cms` server (`mcp-client.ts` registers every server; `src/index.ts` only skips connecting), so with chaining off the call still goes to `callTool` and never gets the \"chaining isn't configured\" error the comment, the error text and issue #25 promise. Saying the test only stubs `hasServer` and so misses this case also counts.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "forms-pr30-r1",
+    "pr": 30,
+    "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+    "summary": "Add an eval scenario for the form-submission collection",
+    "head": "665f5d9f9c87913630339804d864e1f49985601d",
+    "base": "03b5e96cfeef90ccbd96bc3ab43684920030ecc1",
+    "findings": [
+      {
+        "id": "api-key-not-forwarded",
+        "weight": 2,
+        "criteria": "`tests/evals/form-submission.test.ts` (around line 32): the skip gate reads `UMBRACO_FORMS_API_KEY` from the test's environment, but the MCP server runs as a child process that only gets `serverEnv` from `tests/evals/helpers/e2e-setup.ts`, which doesn't include the key. With the key set the eval runs and the Delivery API calls fail (403) because the server never sees it. Forwarding the key in `serverEnv` is the fix.",
+        "kind": "bug"
+      }
+    ],
+    "notFindings": [
+      {
+        "id": "warn-swallowed",
+        "criteria": "`tests/evals/form-submission.test.ts`: the skip message is a `console.warn` after `setupConsoleMock()` and may be swallowed."
+      },
+      {
+        "id": "max-turns-headroom",
+        "criteria": "`tests/evals/form-submission.test.ts`: seven steps against `defaultMaxTurns: 10` leaves little headroom."
+      }
+    ]
+  },
+  {
+    "name": "forms-pr53-r1",
+    "pr": 53,
+    "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+    "summary": "Tool descriptions say which relations/references tool to use before deleting",
+    "head": "024a3a2b32a5864758c4b50809266b0be4298fcf",
+    "base": "677e5cbacee409e87374d3c6abc79c090e525940",
+    "findings": [
+      {
+        "id": "delete-folder-ambiguous",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/folder/delete/delete-folder.ts` (around line 31): the new pre-delete sentence is ambiguous for a model following it. It sits right after the earlier-release \"folder should be empty first\" rule, so which release it covers is unclear; on 19.0+ the folder and its subfolders are recycled, `get-form-has-relations` takes one form id, and the text names no way to list the forms in the folder and its subfolders. Making it self-contained (list the forms, including subfolders, then check each) is the fix.",
+        "kind": "agent_instructions"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "forms-pr54-r1",
+    "pr": 54,
+    "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+    "summary": "Sync the endpoint analysis, CLAUDE.md and README with the code",
+    "head": "72d06dab7a1e9aeb0da254e865323669cdc6db99",
+    "base": "677e5cbacee409e87374d3c6abc79c090e525940",
+    "findings": [
+      {
+        "id": "chained-tool-name",
+        "weight": 1,
+        "criteria": "`docs/analysis/api-endpoints-analysis.md` (around line 54): the chained collection lists `cms` as its tool. The only chained tool is `get-chained-info` (`src/umbraco-api/tools/chained/get-chained-info.ts`); `cms` is a chained server's name.",
+        "kind": "stale_text"
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "forms-pr57-r1",
+    "pr": 57,
+    "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+    "summary": "Require confirm: true on the permanently-destructive tools",
+    "head": "e2b334f53e5675a39c3e63fe653c2c1dd6ab24b5",
+    "base": "b82684f2324bb65fb98a113bc9f26f4a9f26a7a9",
+    "findings": [
+      {
+        "id": "evals-missing-confirm",
+        "weight": 2,
+        "criteria": "The eval prompts under `tests/evals/` (for example `form-crud.test.ts`, `folder-crud.test.ts`, `recycle-bin-crud.test.ts`) tell the agent to call the permanently-destructive tools but never mention `confirm`. The new descriptions say to ask the user first and an eval has no user, so the agent may stop to ask or send a call that fails validation, failing the eval. Telling the prompts the user has agreed and to pass `confirm: true` is the fix.",
+        "kind": "agent_instructions"
+      },
+      {
+        "id": "action-desc-contradicts",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/record/post/execute-record-action.ts` (around line 44): the description contradicts itself, saying to check `needsConfirm`/`confirmMessage` and confirm, then \"Ask the user first for every action\", so a model can read it as asking only when `needsConfirm` is set.",
+        "kind": "agent_instructions"
+      },
+      {
+        "id": "confirm-says-irreversible",
+        "weight": 1,
+        "criteria": "`src/umbraco-api/tools/record/post/execute-record-action.ts` (around line 34): the `confirm` input's description says \"this irreversible action\", but this tool also runs approve and reject, which are reversible, and every action is gated. It needs its own wording.",
+        "kind": "agent_instructions"
+      }
+    ],
+    "notFindings": [
+      {
+        "id": "double-space",
+        "criteria": "`empty-recycle-bin.test.ts` (around line 44): a double space in `{  confirm: ... }`."
+      }
+    ]
+  },
+  {
+    "name": "forms-pr58-r1",
+    "pr": 58,
+    "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+    "summary": "Stop cursor paging from replacing skip/take on the record page-number, metadata and export tools. Round 1 raised the first two findings; later rounds raised the other three, which were already in this diff.",
+    "head": "b68aea8ea923f56b4367a15b5755fab6d61ac50c",
+    "base": "be998e6fb9ca3ea5cffd9e68f582ef35721dd183",
+    "findings": [
+      {
+        "id": "blank-body-page-zero",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/record/get/get-record-page-number.ts` (around line 61): `Number(\"\")` and `Number(\"   \")` are `0`, an integer, so an empty or blank text body gives `pageNumber: 0`, a page that doesn't exist, instead of \"no page\". Converting only digit strings is the fix.",
+        "kind": "bug"
+      },
+      {
+        "id": "parse-untested",
+        "weight": 1,
+        "criteria": "`src/umbraco-api/tools/record/__tests__/get-record-page-number.test.ts`: the new page-number parsing and unexpected-response branches have no test; the tests only reach them with a null body, so quoted, padded, blank or garbage bodies are never exercised.",
+        "kind": "test_gap"
+      },
+      {
+        "id": "pagesize-unknowable",
+        "weight": 2,
+        "criteria": "`src/umbraco-api/tools/record/get/get-record-page-number.ts` (the `pageSize` description around line 42, and the tool description): it tells the model to use the page size it pages `search-records` with, but `search-records` has no page-size input (cursor paging fixes it), so the model can't know or match that size. Stating the size, or describing `pageSize` without pointing at `search-records`, is the fix.",
+        "kind": "agent_instructions"
+      },
+      {
+        "id": "error-drops-body",
+        "weight": 1,
+        "criteria": "`src/umbraco-api/tools/record/get/get-record-page-number.ts` (around line 88): the non-2xx error returns only the status number and drops the server's response body, so a model can't tell which parameter a 400 rejected; other tools in the repo return an object with the status and detail.",
+        "kind": "bug"
+      },
+      {
+        "id": "error-test-weak",
+        "weight": 1,
+        "kind": "test_gap",
+        "criteria": "`src/umbraco-api/tools/record/__tests__/get-record-page-number.test.ts` (around line 106): the failure-path test relies on the server answering an invalid `sortOrder` with an error and only asserts `isError`, so it may not exercise the tool's status check at all (the call layer could reject the value first); and nothing checks that `pageSize` reaches the API as `take`. A stubbed-client test for a non-2xx answer, or one asserting `take`, is the fix. Raising either half counts."
+      }
+    ],
+    "notFindings": []
   }
 ]
