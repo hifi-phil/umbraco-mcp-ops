@@ -15,7 +15,8 @@
 #   file when its POST went out), and once per run.
 # - Stop, the main thread ending a turn: a routine's session mostly idles instead
 #   of ending, so SessionEnd rarely comes (#579). With nothing in flight
-#   (`background_tasks` empty) and no outcome delivered, it blocks the stop once
+#   (`background_tasks` empty, no recent Agent call in the
+#   transcript still running: no result, or launched in the background with no finished notification) and no outcome delivered, it blocks the stop once
 #   per run, asking the agent to report one. Sends nothing; prints the decision.
 #
 # Which run this is comes from the session's own first prompt (signal-lib.sh,
@@ -92,6 +93,43 @@ case "$(printf '%s' "$EVENT" | jq -r '.hook_event_name // empty' 2>/dev/null)" i
     [ "$(printf '%s' "$EVENT" | jq -r '(.background_tasks // []) | length' 2>/dev/null)" = "0" ] || exit 0
     [ -f "$STATE/reported-$KEY" ] && exit 0
     [ -f "$STATE/nudged-$KEY" ] && exit 0
+    # `background_tasks` doesn't always list running forks (#599): also stay quiet while the
+    # transcript has a running Agent/Task call (no result yet, or launched in the background and not yet
+    # reported finished).
+    TP="$(printf '%s' "$EVENT" | jq -r '.transcript_path // empty' 2>/dev/null)"
+    if [ -n "$TP" ] && [ -f "$TP" ]; then
+      # A call older than PENDING_MAX_AGE seconds (default 30 min) no longer counts as running: it was
+      # interrupted or its result went elsewhere, and exempting it forever would hide a stalled run.
+      # A background call gets a "launched" tool_result at once (with the agent id); it runs until a
+      # task-notification with a terminal status names it: by <tool-use-id> (the call's own id, in a
+      # queue-operation or user entry) or a system entry's tool_use_id; <task-id> equal to the launched
+      # agent id is only a fallback. A foreground call runs until it has any result.
+      PENDING="$(jq -rs --argjson max "${AGENT_OUTCOMES_PENDING_MAX_AGE:-1800}" '
+        def txt: if type == "string" then . elif type == "array" then map(if type == "object" then (.text? // "") else tostring end) | join("\n") else "" end;
+        def terminal: . == "completed" or . == "failed" or . == "killed" or . == "stopped";
+        [.[] | (.timestamp // null) as $ts | (.message.content? // []) | arrays | .[] | . + {ts: $ts}] as $b
+        | ([$b[] | select(.type == "tool_result") | {id: .tool_use_id, t: (.content | txt)}]) as $res
+        | ($res | map(select(.t | test("^Async agent launched")) | {key: .id, value: ((.t | capture("(?:agentId|agent_id|task_id)[:= ]+(?<a>[A-Za-z0-9_-]+)") | .a) // "")}) | from_entries) as $launched
+        | ([.[] | ((.message.content? // []) | if type == "string" then . else txt end), (.content? // "" | txt)
+              | select(type == "string" and test("<task-notification>"))
+              | scan("<task-notification>[\\s\\S]*?</task-notification>")
+              | select(test("<status>(completed|failed|killed|stopped)</status>"))]) as $notes
+        | ([.[] | select(.subtype? == "task_notification" and (.status? // "" | terminal)) | .tool_use_id // empty]
+            + [$notes[] | capture("<tool-use-id>(?<i>[^<]+)</tool-use-id>")? | .i]) as $doneByUse
+        | ([$notes[] | capture("<task-id>(?<i>[^<]+)</task-id>")? | .i]) as $doneByTask
+        | ([$res[].id]) as $answered
+        | [$b[] | select(.type == "tool_use" and (.name == "Agent" or .name == "Task"))
+            | select(.id as $i
+                | (($answered | index($i)) == null)
+                  or ($launched | has($i) and (($doneByUse | index($i)) == null)
+                      and ((($launched[$i]) == "") or (($doneByTask | index($launched[$i])) == null))))
+            | select(.ts == null or ((now - (.ts | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)) < $max))] | length' "$TP" 2>&1)"
+      case "$PENDING" in ''|*[!0-9]*) log "pending-call check failed for $CTX: $(printf '%s' "$PENDING" | head -c 200)"; PENDING=0 ;; esac
+      if [ -n "$PENDING" ] && [ "$PENDING" != "0" ]; then
+        log "stop allowed: $PENDING agent call(s) without a result or a finished notification for $CTX"
+        exit 0
+      fi
+    fi
     : >"$STATE/nudged-$KEY" 2>/dev/null || true
     log "nudged: no outcome yet for $CTX"
     jq -cn --arg routine "$ROUTINE" '{decision:"block", reason:("This " + $routine + " run has not reported an outcome, so the orchestrator waits for its watchdog to run out before a person sees it. If the work is finished, or you are giving up, report the outcome your skill names through the agent-outcomes script now (say why in its reason), then stop. If your skill says this stop reports no outcome, stop again.")}'

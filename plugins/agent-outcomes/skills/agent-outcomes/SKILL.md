@@ -60,6 +60,13 @@ record the run); without `AGENT_OUTCOMES_TOKEN` the Worker refuses what they sen
 - `SessionEnd` (`report-early-end.sh`): **ended**, unless it delivered an outcome
   for this run (`post-outcome.sh`). The Worker then treats the run as the watchdog would on expiry.
 
+## Finished with no outcome
+
+A loop whose finished path reports no outcome (merge-flow after a merge, rework-loop after a
+push) records that with `bash ~/.claude/skills/agent-outcomes/scripts/post-outcome.sh --done`.
+It sends and prints nothing; it marks the run reported, so the Stop hook doesn't nudge a
+finished run. Never use it where the skill names an outcome.
+
 ## The rule
 
 **Append to a comment you're already posting.** The body the script printed gets appended to

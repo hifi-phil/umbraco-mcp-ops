@@ -290,6 +290,105 @@ s.serve_forever()
   : >"$WORK/s18c/reported-$KEYF"
   OUT="$(esignal stop_reported "$(with_transcript "$(stop_event)" "$TRANSCRIPT" e5)" "$WORK/s18c")"
   expect_empty stop_after_outcome_allowed "$OUT"
+  # ...nor while the transcript has an Agent call with no result yet (#599)
+  PENDING_T="$WORK/pending.jsonl"
+  { cat "$TRANSCRIPT"; jq -cn '{type:"assistant", message:{content:[{type:"tool_use", id:"toolu_fork1", name:"Agent", input:{}}]}}'; } >"$PENDING_T"
+  OUT="$(esignal stop_pending "$(with_transcript "$(stop_event)" "$PENDING_T" e7)" "$WORK/s18e")"
+  expect_empty stop_pending_agent_allowed "$OUT"
+  # ...but once that call has a result it nudges again
+  jq -cn '{type:"user", message:{content:[{type:"tool_result", tool_use_id:"toolu_fork1", content:"ok"}]}}' >>"$PENDING_T"
+  OUT="$(esignal stop_resolved "$(with_transcript "$(stop_event)" "$PENDING_T" e7)" "$WORK/s18f")"
+  if printf '%s' "$OUT" | jq -e '.decision == "block"' >/dev/null 2>&1; then
+    echo "PASS [stop_resolved_agent_nudges]"; pass=$((pass+1))
+  else
+    echo "FAIL [stop_resolved_agent_nudges]: $OUT"; fail=$((fail+1))
+  fi
+  # ...but not forever: a call older than the age bound is ignored and the run is nudged
+  STALE_T="$WORK/stale.jsonl"
+  { cat "$TRANSCRIPT"; jq -cn '{type:"assistant", timestamp:"2020-01-01T00:00:00.000Z", message:{content:[{type:"tool_use", id:"toolu_old", name:"Task", input:{}}]}}'; } >"$STALE_T"
+  OUT="$(esignal stop_stale "$(with_transcript "$(stop_event)" "$STALE_T" e8)" "$WORK/s18g")"
+  if printf '%s' "$OUT" | jq -e '.decision == "block"' >/dev/null 2>&1; then
+    echo "PASS [stop_stale_agent_nudges]"; pass=$((pass+1))
+  else
+    echo "FAIL [stop_stale_agent_nudges]: $OUT"; fail=$((fail+1))
+  fi
+  # the stale case must nudge because the call is old, not because the age filter errored
+  if grep -q 'pending-call check failed' "$WORK/stop_stale.log" 2>/dev/null; then
+    echo "FAIL [stop_stale_filter_did_not_error]: $(cat "$WORK/stop_stale.log")"; fail=$((fail+1))
+  else
+    echo "PASS [stop_stale_filter_did_not_error]"; pass=$((pass+1))
+  fi
+  # ...while a recent call (timestamp now) still keeps the Stop quiet, and the age filter runs without error
+  RECENT_T="$WORK/recent.jsonl"
+  { cat "$TRANSCRIPT"; jq -cn --arg ts "$(date -u +%FT%T.000Z)" '{type:"assistant", timestamp:$ts, message:{content:[{type:"tool_use", id:"toolu_new", name:"Agent", input:{}}]}}'; } >"$RECENT_T"
+  OUT="$(esignal stop_recent "$(with_transcript "$(stop_event)" "$RECENT_T" e9)" "$WORK/s18h")"
+  expect_empty stop_recent_agent_allowed "$OUT"
+  if grep -q 'pending-call check failed' "$WORK/stop_recent.log" 2>/dev/null; then
+    echo "FAIL [stop_recent_filter_did_not_error]: $(cat "$WORK/stop_recent.log")"; fail=$((fail+1))
+  else
+    echo "PASS [stop_recent_filter_did_not_error]"; pass=$((pass+1))
+  fi
+  # Background forks (#599): the call gets a "launched" result at once; the fork runs until a terminal
+  # <task-notification> carrying its <tool-use-id> arrives. Shapes follow the described real transcript: a user
+  # tool_result "Async agent launched successfully. agentId: ...", later a queue-operation entry (content) and a
+  # user entry (message.content) holding <task-notification>.
+  launch() { # <tool_use_id> <agent id> <timestamp>
+    jq -cn --arg u "$1" --arg ts "$3" '{type:"assistant", timestamp:$ts, message:{content:[{type:"tool_use", id:$u, name:"Agent", input:{run_in_background:true}}]}}'
+    jq -cn --arg u "$1" --arg a "$2" --arg ts "$3" '{type:"user", timestamp:$ts, message:{content:[{type:"tool_result", tool_use_id:$u, content:[{type:"text", text:("Async agent launched successfully.\nagentId: " + $a + " (internal ID)")}]}]}}'
+  }
+  notify() { # <tool_use_id> <agent id> <status> <timestamp>: a queue-operation entry, then the user entry
+    local body
+    body="$(printf '<task-notification>\n<task-id>%s</task-id>\n<tool-use-id>%s</tool-use-id>\n<status>%s</status>\n<summary>Agent done</summary>\n</task-notification>' "$2" "$1" "$3")"
+    jq -cn --arg b "$body" --arg ts "$4" '{type:"queue-operation", operation:"enqueue", timestamp:$ts, content:$b}'
+    jq -cn --arg b "$body" --arg ts "$4" '{type:"user", timestamp:$ts, message:{role:"user", content:$b}}'
+  }
+  NOW="$(date -u +%FT%T.000Z)"
+  expect_nudge() { # <name> <output>
+    if printf '%s' "$2" | jq -e '.decision == "block"' >/dev/null 2>&1; then echo "PASS [$1]"; pass=$((pass+1)); else echo "FAIL [$1]: $2"; fail=$((fail+1)); fi
+  }
+  # launched, no notification: quiet
+  { cat "$TRANSCRIPT"; launch toolu_bg1 aaa111 "$NOW"; } >"$WORK/bg1.jsonl"
+  OUT="$(esignal stop_bg1 "$(with_transcript "$(stop_event)" "$WORK/bg1.jsonl" e10)" "$WORK/s18i")"
+  expect_empty stop_background_running_allowed "$OUT"
+  # launched, then completed: nudges
+  { cat "$WORK/bg1.jsonl"; notify toolu_bg1 aaa111 completed "$NOW"; } >"$WORK/bg2.jsonl"
+  OUT="$(esignal stop_bg2 "$(with_transcript "$(stop_event)" "$WORK/bg2.jsonl" e11)" "$WORK/s18j")"
+  expect_nudge stop_background_completed_nudges "$OUT"
+  # two forks, only one completed: quiet
+  { cat "$TRANSCRIPT"; launch toolu_bg1 aaa111 "$NOW"; launch toolu_bg2 bbb222 "$NOW"; notify toolu_bg1 aaa111 completed "$NOW"; } >"$WORK/bg3.jsonl"
+  OUT="$(esignal stop_bg3 "$(with_transcript "$(stop_event)" "$WORK/bg3.jsonl" e12)" "$WORK/s18k")"
+  expect_empty stop_two_forks_one_done_allowed "$OUT"
+  # a non-terminal notification does not end it
+  { cat "$WORK/bg1.jsonl"; notify toolu_bg1 aaa111 running "$NOW"; } >"$WORK/bg4.jsonl"
+  OUT="$(esignal stop_bg4 "$(with_transcript "$(stop_event)" "$WORK/bg4.jsonl" e13)" "$WORK/s18l")"
+  expect_empty stop_nonterminal_notification_allowed "$OUT"
+  # a launched result older than the bound: nudges
+  { cat "$TRANSCRIPT"; launch toolu_bg5 ccc333 "2020-01-01T00:00:00.000Z"; } >"$WORK/bg5.jsonl"
+  OUT="$(esignal stop_bg5 "$(with_transcript "$(stop_event)" "$WORK/bg5.jsonl" e14)" "$WORK/s18m")"
+  expect_nudge stop_background_stale_nudges "$OUT"
+  # a queue-operation entry alone ends it
+  { cat "$WORK/bg1.jsonl"; notify toolu_bg1 aaa111 completed "$NOW" | head -1; } >"$WORK/bg6.jsonl"
+  OUT="$(esignal stop_bg6 "$(with_transcript "$(stop_event)" "$WORK/bg6.jsonl" e15)" "$WORK/s18n")"
+  expect_nudge stop_queue_operation_completes "$OUT"
+  # <task-id> different from the agent id: the tool-use-id still ends it
+  { cat "$WORK/bg1.jsonl"; notify toolu_bg1 zzz999 completed "$NOW"; } >"$WORK/bg7.jsonl"
+  OUT="$(esignal stop_bg7 "$(with_transcript "$(stop_event)" "$WORK/bg7.jsonl" e16)" "$WORK/s18o")"
+  expect_nudge stop_tool_use_id_completes "$OUT"
+  # a launched result with no agentId still ends on its tool-use-id
+  { cat "$TRANSCRIPT"; launch toolu_bg8 "" "$NOW"; notify toolu_bg8 zzz999 failed "$NOW"; } >"$WORK/bg8.jsonl"
+  OUT="$(esignal stop_bg8 "$(with_transcript "$(stop_event)" "$WORK/bg8.jsonl" e17)" "$WORK/s18p")"
+  expect_nudge stop_no_agent_id_completes "$OUT"
+  # a notification for another call does not end this one
+  { cat "$WORK/bg1.jsonl"; notify toolu_other zzz999 completed "$NOW"; } >"$WORK/bg9.jsonl"
+  OUT="$(esignal stop_bg9 "$(with_transcript "$(stop_event)" "$WORK/bg9.jsonl" e18)" "$WORK/s18q")"
+  expect_empty stop_other_notification_allowed "$OUT"
+  # the <task-id> fallback: no <tool-use-id>, id equal to the agent id
+  { cat "$WORK/bg1.jsonl"; jq -cn --arg ts "$NOW" '{type:"user", timestamp:$ts, message:{role:"user", content:"<task-notification>\n<task-id>aaa111</task-id>\n<status>completed</status>\n</task-notification>"}}'; } >"$WORK/bg10.jsonl"
+  OUT="$(esignal stop_bg10 "$(with_transcript "$(stop_event)" "$WORK/bg10.jsonl" e19)" "$WORK/s18r")"
+  expect_nudge stop_task_id_fallback_completes "$OUT"
+  for n in stop_bg1 stop_bg2 stop_bg3 stop_bg4 stop_bg5 stop_bg6 stop_bg7 stop_bg8 stop_bg9 stop_bg10; do
+    if grep -q 'pending-call check failed' "$WORK/$n.log" 2>/dev/null; then echo "FAIL [${n}_filter_did_not_error]: $(cat "$WORK/$n.log")"; fail=$((fail+1)); else echo "PASS [${n}_filter_did_not_error]"; pass=$((pass+1)); fi
+  done
   # ...nor in a session the Worker didn't fire
   OUT="$(esignal stop_no_route "$(with_transcript "$(stop_event)" "$NO_ROUTE" e6)" "$WORK/s18d")"
   expect_empty stop_no_route_allowed "$OUT"
@@ -317,6 +416,17 @@ s.serve_forever()
   expect_last outcome_sent '.auth == "Bearer tok" and .body.owner == "hifi-phil" and .body.repo == "umbraco-mcp-ops"
     and .body.signal == {kind:"outcome", routine:"issue-build-loop", issue:412, outcome:{outcome:"build_succeeded", pr:123}}'
   if [ "$RC" -eq 0 ] && [ "$BODY" = "$WANT" ]; then echo "PASS [outcome_body_printed]"; pass=$((pass+1)); else echo "FAIL [outcome_body_printed]: rc=$RC body=$BODY"; fail=$((fail+1)); fi
+
+  # 18b. --done: nothing sent or printed, the run marked reported, so the Stop hook stays quiet (#599)
+  : >"$SERVER_LOG"
+  DSTATE="$WORK/s18done"
+  OUT="$(env AGENT_OUTCOMES_LOG="$WORK/po_done.log" AGENT_OUTCOMES_STATE="$DSTATE" AGENT_OUTCOMES_TRANSCRIPT="$TRANSCRIPT" \
+    AGENT_OUTCOMES_ENDPOINT="http://127.0.0.1:${PORT}/routine-signal" bash "$POST_OUTCOME" --done 2>/dev/null)"; RC=$?
+  DKEY="$(printf 'issue-build-loop hifi-phil umbraco-mcp-ops 412' | tr -c 'A-Za-z0-9_-' '_')"
+  if [ "$RC" -eq 0 ] && [ -z "$OUT" ] && [ -f "$DSTATE/reported-$DKEY" ]; then echo "PASS [done_marks_reported]"; pass=$((pass+1)); else echo "FAIL [done_marks_reported]: rc=$RC out=$OUT"; fail=$((fail+1)); fi
+  expect_requests done_nothing_sent 0
+  OUT="$(esignal stop_after_done "$(with_transcript "$(stop_event)" "$TRANSCRIPT" e8)" "$DSTATE")"
+  expect_empty stop_after_done_allowed "$OUT"
 
   # 19. Bad JSON, or a name that doesn't match -> non-zero, nothing sent, nothing printed
   : >"$SERVER_LOG"
