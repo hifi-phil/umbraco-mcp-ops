@@ -327,7 +327,7 @@
     "name": "forms-pr58-r1",
     "pr": 58,
     "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
-    "summary": "Stop cursor paging from replacing skip/take on the record page-number, metadata and export tools. Round 1 raised the first two findings; later rounds raised the other two, which were already in this diff.",
+    "summary": "Stop cursor paging from replacing skip/take on the record page-number, metadata and export tools. Round 1 raised the first two findings; later rounds raised the other three, which were already in this diff.",
     "head": "b68aea8ea923f56b4367a15b5755fab6d61ac50c",
     "base": "be998e6fb9ca3ea5cffd9e68f582ef35721dd183",
     "findings": [
@@ -354,6 +354,12 @@
         "weight": 1,
         "criteria": "`src/umbraco-api/tools/record/get/get-record-page-number.ts` (around line 88): the non-2xx error returns only the status number and drops the server's response body, so a model can't tell which parameter a 400 rejected; other tools in the repo return an object with the status and detail.",
         "kind": "bug"
+      },
+      {
+        "id": "error-test-weak",
+        "weight": 1,
+        "kind": "test_gap",
+        "criteria": "`src/umbraco-api/tools/record/__tests__/get-record-page-number.test.ts` (around line 106): the failure-path test relies on the server answering an invalid `sortOrder` with an error and only asserts `isError`, so it may not exercise the tool's status check at all (the call layer could reject the value first); and nothing checks that `pageSize` reaches the API as `take`. A stubbed-client test for a non-2xx answer, or one asserting `take`, is the fix. Raising either half counts."
       }
     ],
     "notFindings": []
