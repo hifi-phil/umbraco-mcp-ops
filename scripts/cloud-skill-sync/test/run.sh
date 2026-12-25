@@ -41,4 +41,20 @@ expect url-from-log 0 "https://localhost:44390" template --url-from-log "$tmp/bo
 printf 'info: Now listening on: http://localhost:9219\n' > "$tmp/boot-http.log"
 expect url-from-log-http-fallback 0 "http://localhost:9219" template --url-from-log "$tmp/boot-http.log"
 expect url-from-log-none 1 "" template --url-from-log /dev/null
+
+# --- real run with stub docker/npm/dotnet/curl/node: the branches, not just the plan ---
+stubs="$tmp/stubs"; mkdir -p "$stubs"
+for c in dotnet node; do printf '#!/bin/sh\nexit 0\n' > "$stubs/$c"; done
+printf '#!/bin/sh\nexit 0\n' > "$stubs/curl"
+printf '#!/bin/sh\ncase "$1" in info) exit 0;; ps) echo mssql;; esac\necho "docker $*" >> "$STUB_LOG"\nexit 0\n' > "$stubs/docker"
+printf '#!/bin/sh\necho "npm $*" >> "$STUB_LOG"\ncase "$*" in *start:umbraco*) echo "info: Now listening on: https://localhost:44390";; esac\nexit 0\n' > "$stubs/npm"
+chmod +x "$stubs"/*
+mkdir -p "$tmp/forms/node_modules" "$tmp/forms/scripts"
+export STUB_LOG="$tmp/stub.log"; : > "$STUB_LOG"
+out="$(cd "$tmp/forms" && PATH="$stubs:$PATH" bash "$script" --no-test-user 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ] && grep -qF "ready at https://localhost:44390" <<< "$out"; then echo "ok   site-run-boots"; else echo "FAIL site-run-boots (exit $rc)"; echo "$out" | sed 's/^/     /'; fail=1; fi
+grep -q 'umbraco:bootstrap' "$STUB_LOG" && { echo "FAIL site-run-no-bootstrap-call"; fail=1; } || echo "ok   site-run-no-bootstrap-call"
+grep -q 'CREATE DATABASE \[FormsMcpDb\]' "$STUB_LOG" && echo "ok   site-run-creates-db" || { echo "FAIL site-run-creates-db"; fail=1; }
+[ "$(cksum < "$tmp/forms/demo-site/appsettings.local.json")" = "$before" ] && echo "ok   site-run-settings-unchanged" || { echo "FAIL site-run-settings-unchanged"; fail=1; }
+expect provider-missing-value 1 "needs a value" template --provider
 exit "$fail"

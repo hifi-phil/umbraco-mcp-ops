@@ -4,7 +4,8 @@
 #
 #   --provider sqlite      (default; template layout only) server-less SQLite; file-based, fast, bakeable.
 #   --provider sqlserver   CI-parity: SQL Server 2022 via Docker (exact image + creds
-#                          from .github/workflows/test.yml).
+#                          from .github/workflows/test.yml; for a demo-site/ repo the
+#                          server, database and password come from its appsettings.local.json).
 #   --no-test-user         skip create-api-user / publish-root-content (just boot).
 #   --check-layout         only check the repo layout, then exit (used by test/run.sh).
 #   --plan                 print the layout decisions (provider, bootstrap, settings file),
@@ -23,11 +24,11 @@ set -uo pipefail
 PROVIDER=""; TEST_USER=1; CHECK_ONLY=0; PLAN=0; LOG_FILE=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --provider) PROVIDER="${2:-}"; shift 2 ;;
+    --provider) [ $# -ge 2 ] || { echo "ERROR: --provider needs a value" >&2; exit 1; }; PROVIDER="$2"; shift 2 ;;
     --no-test-user) TEST_USER=0; shift ;;
     --check-layout) CHECK_ONLY=1; shift ;;
     --plan) PLAN=1; shift ;;
-    --url-from-log) LOG_FILE="${2:-}"; shift 2 ;;
+    --url-from-log) [ $# -ge 2 ] || { echo "ERROR: --url-from-log needs a file" >&2; exit 1; }; LOG_FILE="$2"; shift 2 ;;
     *) echo "unknown arg: $1" >&2; exit 1 ;;
   esac
 done
@@ -86,9 +87,12 @@ if [ "$LAYOUT" = "site" ]; then
   echo "db: $MSSQL_DB on ${DB_SERVER:-localhost,1433} (from $SITE_SETTINGS, left unchanged)"
 fi
 
+# What the layout decides; the real branches below act on these, and --plan prints them.
+if [ "$LAYOUT" = "site" ]; then BOOTSTRAP="skip"; SETTINGS="keep"
+else BOOTSTRAP="run"; if [ "$PROVIDER" = "sqlserver" ]; then SETTINGS="write"; else SETTINGS="none"; fi
+fi
 if [ "$PLAN" -eq 1 ]; then
-  echo "provider: $PROVIDER"
-  if [ "$LAYOUT" = "site" ]; then echo "bootstrap: skip"; echo "settings: keep"; else echo "bootstrap: run"; [ "$PROVIDER" = "sqlserver" ] && echo "settings: write" || echo "settings: none"; fi
+  echo "provider: $PROVIDER"; echo "bootstrap: $BOOTSTRAP"; echo "settings: $SETTINGS"
   exit 0
 fi
 command -v dotnet >/dev/null 2>&1 || { echo "ERROR: dotnet not on PATH — env-setup.sh installs it"; exit 1; }
@@ -124,7 +128,7 @@ ensure_docker() {
 case "$PROVIDER" in
   sqlite)
     echo "bootstrapping SQLite demo-site…"
-    npm run umbraco:bootstrap -- --sqlite --force ;;
+    [ "$BOOTSTRAP" = "run" ] && npm run umbraco:bootstrap -- --sqlite --force ;;
   sqlserver)
     ensure_docker || { echo "ERROR: docker unavailable — cannot run the SQL Server container"; exit 1; }
     if ! grep -qx mssql <<< "$(docker ps --format '{{.Names}}')"; then
@@ -140,14 +144,14 @@ case "$PROVIDER" in
       sleep 3
     done
     [ "$ready" -eq 1 ] || { echo "ERROR: SQL Server did not become ready"; docker logs --tail 40 mssql; exit 1; }
-    if [ "$LAYOUT" = "site" ]; then
+    if [ "$SETTINGS" = "keep" ]; then
       echo "SQL Server ready; creating database $MSSQL_DB if missing (settings file left as committed)…"
       docker exec mssql /opt/mssql-tools18/bin/sqlcmd -S localhost -U "${DB_USER:-sa}" -P "$SA_PASSWORD" -C \
         -Q "IF DB_ID('$MSSQL_DB') IS NULL CREATE DATABASE [$MSSQL_DB]" || { echo "ERROR: could not create database $MSSQL_DB"; exit 1; }
     else
     echo "SQL Server ready; bootstrapping demo-site + SQL Server connection string…"
-    npm run umbraco:bootstrap -- --force
-    cat > demo-site/appsettings.local.json <<JSONEOF
+    [ "$BOOTSTRAP" = "run" ] && npm run umbraco:bootstrap -- --force
+    [ "$SETTINGS" = "write" ] && cat > demo-site/appsettings.local.json <<JSONEOF
 {
   "ConnectionStrings": {
     "umbracoDbDSN": "Server=localhost,1433;Database=$MSSQL_DB;User Id=sa;Password=$SA_PASSWORD;TrustServerCertificate=True",
