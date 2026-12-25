@@ -295,6 +295,7 @@ describe("mergeAddsOnlyBase", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     stub([], Array.from({ length: 100 }, (_, i) => file(`f${i}`, "s")));
     expect(await call()).toBeNull();
+    expect(err).toHaveBeenCalledWith(expect.stringContaining("cut short"));
     err.mockRestore();
   });
 
@@ -318,6 +319,15 @@ describe("mergeAddsOnlyBase", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     stub(undefined, []);
     expect(await call()).toBeNull();
+    expect(err).toHaveBeenCalledWith(expect.stringContaining("no file list"));
+    err.mockRestore();
+  });
+
+  it("no file list on the base side -> null, logged", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    stub([file("a.ts", "s1")], undefined);
+    expect(await call()).toBeNull();
+    expect(err).toHaveBeenCalledWith(expect.stringContaining("no file list"));
     err.mockRestore();
   });
 
