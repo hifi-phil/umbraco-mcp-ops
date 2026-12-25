@@ -329,14 +329,18 @@ s.serve_forever()
     echo "PASS [stop_recent_filter_did_not_error]"; pass=$((pass+1))
   fi
   # Background forks (#599): the call gets a "launched" result at once; the fork runs until a terminal
-  # <task-notification> for its agent id arrives. Shapes follow a real transcript: a user tool_result
-  # "Async agent launched successfully. agentId: ...", later a user entry holding <task-notification>.
+  # <task-notification> carrying its <tool-use-id> arrives. Shapes follow the described real transcript: a user
+  # tool_result "Async agent launched successfully. agentId: ...", later a queue-operation entry (content) and a
+  # user entry (message.content) holding <task-notification>.
   launch() { # <tool_use_id> <agent id> <timestamp>
     jq -cn --arg u "$1" --arg ts "$3" '{type:"assistant", timestamp:$ts, message:{content:[{type:"tool_use", id:$u, name:"Agent", input:{run_in_background:true}}]}}'
     jq -cn --arg u "$1" --arg a "$2" --arg ts "$3" '{type:"user", timestamp:$ts, message:{content:[{type:"tool_result", tool_use_id:$u, content:[{type:"text", text:("Async agent launched successfully.\nagentId: " + $a + " (internal ID)")}]}]}}'
   }
-  notify() { # <agent id> <status> <timestamp>
-    jq -cn --arg a "$1" --arg s "$2" --arg ts "$3" '{type:"user", timestamp:$ts, message:{role:"user", content:("<task-notification>\n<task-id>" + $a + "</task-id>\n<status>" + $s + "</status>\n<summary>Agent done</summary>\n</task-notification>")}}'
+  notify() { # <tool_use_id> <agent id> <status> <timestamp>: a queue-operation entry, then the user entry
+    local body
+    body="$(printf '<task-notification>\n<task-id>%s</task-id>\n<tool-use-id>%s</tool-use-id>\n<status>%s</status>\n<summary>Agent done</summary>\n</task-notification>' "$2" "$1" "$3")"
+    jq -cn --arg b "$body" --arg ts "$4" '{type:"queue-operation", operation:"enqueue", timestamp:$ts, content:$b}'
+    jq -cn --arg b "$body" --arg ts "$4" '{type:"user", timestamp:$ts, message:{role:"user", content:$b}}'
   }
   NOW="$(date -u +%FT%T.000Z)"
   expect_nudge() { # <name> <output>
@@ -347,22 +351,42 @@ s.serve_forever()
   OUT="$(esignal stop_bg1 "$(with_transcript "$(stop_event)" "$WORK/bg1.jsonl" e10)" "$WORK/s18i")"
   expect_empty stop_background_running_allowed "$OUT"
   # launched, then completed: nudges
-  { cat "$WORK/bg1.jsonl"; notify aaa111 completed "$NOW"; } >"$WORK/bg2.jsonl"
+  { cat "$WORK/bg1.jsonl"; notify toolu_bg1 aaa111 completed "$NOW"; } >"$WORK/bg2.jsonl"
   OUT="$(esignal stop_bg2 "$(with_transcript "$(stop_event)" "$WORK/bg2.jsonl" e11)" "$WORK/s18j")"
   expect_nudge stop_background_completed_nudges "$OUT"
   # two forks, only one completed: quiet
-  { cat "$TRANSCRIPT"; launch toolu_bg1 aaa111 "$NOW"; launch toolu_bg2 bbb222 "$NOW"; notify aaa111 completed "$NOW"; } >"$WORK/bg3.jsonl"
+  { cat "$TRANSCRIPT"; launch toolu_bg1 aaa111 "$NOW"; launch toolu_bg2 bbb222 "$NOW"; notify toolu_bg1 aaa111 completed "$NOW"; } >"$WORK/bg3.jsonl"
   OUT="$(esignal stop_bg3 "$(with_transcript "$(stop_event)" "$WORK/bg3.jsonl" e12)" "$WORK/s18k")"
   expect_empty stop_two_forks_one_done_allowed "$OUT"
   # a non-terminal notification does not end it
-  { cat "$WORK/bg1.jsonl"; notify aaa111 running "$NOW"; } >"$WORK/bg4.jsonl"
+  { cat "$WORK/bg1.jsonl"; notify toolu_bg1 aaa111 running "$NOW"; } >"$WORK/bg4.jsonl"
   OUT="$(esignal stop_bg4 "$(with_transcript "$(stop_event)" "$WORK/bg4.jsonl" e13)" "$WORK/s18l")"
   expect_empty stop_nonterminal_notification_allowed "$OUT"
   # a launched result older than the bound: nudges
   { cat "$TRANSCRIPT"; launch toolu_bg5 ccc333 "2020-01-01T00:00:00.000Z"; } >"$WORK/bg5.jsonl"
   OUT="$(esignal stop_bg5 "$(with_transcript "$(stop_event)" "$WORK/bg5.jsonl" e14)" "$WORK/s18m")"
   expect_nudge stop_background_stale_nudges "$OUT"
-  for n in stop_bg1 stop_bg2 stop_bg3 stop_bg4 stop_bg5; do
+  # a queue-operation entry alone ends it
+  { cat "$WORK/bg1.jsonl"; notify toolu_bg1 aaa111 completed "$NOW" | head -1; } >"$WORK/bg6.jsonl"
+  OUT="$(esignal stop_bg6 "$(with_transcript "$(stop_event)" "$WORK/bg6.jsonl" e15)" "$WORK/s18n")"
+  expect_nudge stop_queue_operation_completes "$OUT"
+  # <task-id> different from the agent id: the tool-use-id still ends it
+  { cat "$WORK/bg1.jsonl"; notify toolu_bg1 zzz999 completed "$NOW"; } >"$WORK/bg7.jsonl"
+  OUT="$(esignal stop_bg7 "$(with_transcript "$(stop_event)" "$WORK/bg7.jsonl" e16)" "$WORK/s18o")"
+  expect_nudge stop_tool_use_id_completes "$OUT"
+  # a launched result with no agentId still ends on its tool-use-id
+  { cat "$TRANSCRIPT"; launch toolu_bg8 "" "$NOW"; notify toolu_bg8 zzz999 failed "$NOW"; } >"$WORK/bg8.jsonl"
+  OUT="$(esignal stop_bg8 "$(with_transcript "$(stop_event)" "$WORK/bg8.jsonl" e17)" "$WORK/s18p")"
+  expect_nudge stop_no_agent_id_completes "$OUT"
+  # a notification for another call does not end this one
+  { cat "$WORK/bg1.jsonl"; notify toolu_other zzz999 completed "$NOW"; } >"$WORK/bg9.jsonl"
+  OUT="$(esignal stop_bg9 "$(with_transcript "$(stop_event)" "$WORK/bg9.jsonl" e18)" "$WORK/s18q")"
+  expect_empty stop_other_notification_allowed "$OUT"
+  # the <task-id> fallback: no <tool-use-id>, id equal to the agent id
+  { cat "$WORK/bg1.jsonl"; jq -cn --arg ts "$NOW" '{type:"user", timestamp:$ts, message:{role:"user", content:"<task-notification>\n<task-id>aaa111</task-id>\n<status>completed</status>\n</task-notification>"}}'; } >"$WORK/bg10.jsonl"
+  OUT="$(esignal stop_bg10 "$(with_transcript "$(stop_event)" "$WORK/bg10.jsonl" e19)" "$WORK/s18r")"
+  expect_nudge stop_task_id_fallback_completes "$OUT"
+  for n in stop_bg1 stop_bg2 stop_bg3 stop_bg4 stop_bg5 stop_bg6 stop_bg7 stop_bg8 stop_bg9 stop_bg10; do
     if grep -q 'pending-call check failed' "$WORK/$n.log" 2>/dev/null; then echo "FAIL [${n}_filter_did_not_error]: $(cat "$WORK/$n.log")"; fail=$((fail+1)); else echo "PASS [${n}_filter_did_not_error]"; pass=$((pass+1)); fi
   done
   # ...nor in a session the Worker didn't fire
