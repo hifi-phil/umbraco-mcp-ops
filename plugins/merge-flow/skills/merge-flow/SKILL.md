@@ -88,6 +88,7 @@ orchestrator may not have blocked the push (a PR labelled before deploy, a faile
 **Never force a merge past a failing gate.** Post one short summary comment on the PR: what
 was merged, the merge commit, and which gates were checked. **No `agent-outcome` marker**: the `agent-outcomes` skill's
 catalog has no merge outcome, because the Worker sees the merge as a native GitHub event.
+Once that comment is posted, run `post-outcome.sh --done` (`agent-outcomes` → *Finished with no outcome*), so the Stop hook doesn't nudge the finished run.
 If the merge
 itself fails, report it — never retry with a force.
 

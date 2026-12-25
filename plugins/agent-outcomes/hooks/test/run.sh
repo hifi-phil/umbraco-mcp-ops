@@ -290,6 +290,19 @@ s.serve_forever()
   : >"$WORK/s18c/reported-$KEYF"
   OUT="$(esignal stop_reported "$(with_transcript "$(stop_event)" "$TRANSCRIPT" e5)" "$WORK/s18c")"
   expect_empty stop_after_outcome_allowed "$OUT"
+  # ...nor while the transcript has an Agent call with no result yet (#599)
+  PENDING_T="$WORK/pending.jsonl"
+  { cat "$TRANSCRIPT"; jq -cn '{type:"assistant", message:{content:[{type:"tool_use", id:"toolu_fork1", name:"Agent", input:{}}]}}'; } >"$PENDING_T"
+  OUT="$(esignal stop_pending "$(with_transcript "$(stop_event)" "$PENDING_T" e7)" "$WORK/s18e")"
+  expect_empty stop_pending_agent_allowed "$OUT"
+  # ...but once that call has a result it nudges again
+  jq -cn '{type:"user", message:{content:[{type:"tool_result", tool_use_id:"toolu_fork1", content:"ok"}]}}' >>"$PENDING_T"
+  OUT="$(esignal stop_resolved "$(with_transcript "$(stop_event)" "$PENDING_T" e7)" "$WORK/s18f")"
+  if printf '%s' "$OUT" | jq -e '.decision == "block"' >/dev/null 2>&1; then
+    echo "PASS [stop_resolved_agent_nudges]"; pass=$((pass+1))
+  else
+    echo "FAIL [stop_resolved_agent_nudges]: $OUT"; fail=$((fail+1))
+  fi
   # ...nor in a session the Worker didn't fire
   OUT="$(esignal stop_no_route "$(with_transcript "$(stop_event)" "$NO_ROUTE" e6)" "$WORK/s18d")"
   expect_empty stop_no_route_allowed "$OUT"
@@ -317,6 +330,17 @@ s.serve_forever()
   expect_last outcome_sent '.auth == "Bearer tok" and .body.owner == "hifi-phil" and .body.repo == "umbraco-mcp-ops"
     and .body.signal == {kind:"outcome", routine:"issue-build-loop", issue:412, outcome:{outcome:"build_succeeded", pr:123}}'
   if [ "$RC" -eq 0 ] && [ "$BODY" = "$WANT" ]; then echo "PASS [outcome_body_printed]"; pass=$((pass+1)); else echo "FAIL [outcome_body_printed]: rc=$RC body=$BODY"; fail=$((fail+1)); fi
+
+  # 18b. --done: nothing sent or printed, the run marked reported, so the Stop hook stays quiet (#599)
+  : >"$SERVER_LOG"
+  DSTATE="$WORK/s18done"
+  OUT="$(env AGENT_OUTCOMES_LOG="$WORK/po_done.log" AGENT_OUTCOMES_STATE="$DSTATE" AGENT_OUTCOMES_TRANSCRIPT="$TRANSCRIPT" \
+    AGENT_OUTCOMES_ENDPOINT="http://127.0.0.1:${PORT}/routine-signal" bash "$POST_OUTCOME" --done 2>/dev/null)"; RC=$?
+  DKEY="$(printf 'issue-build-loop hifi-phil umbraco-mcp-ops 412' | tr -c 'A-Za-z0-9_-' '_')"
+  if [ "$RC" -eq 0 ] && [ -z "$OUT" ] && [ -f "$DSTATE/reported-$DKEY" ]; then echo "PASS [done_marks_reported]"; pass=$((pass+1)); else echo "FAIL [done_marks_reported]: rc=$RC out=$OUT"; fail=$((fail+1)); fi
+  expect_requests done_nothing_sent 0
+  OUT="$(esignal stop_after_done "$(with_transcript "$(stop_event)" "$TRANSCRIPT" e8)" "$DSTATE")"
+  expect_empty stop_after_done_allowed "$OUT"
 
   # 19. Bad JSON, or a name that doesn't match -> non-zero, nothing sent, nothing printed
   : >"$SERVER_LOG"

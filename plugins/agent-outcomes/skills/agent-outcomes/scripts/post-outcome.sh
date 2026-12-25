@@ -20,6 +20,10 @@
 # and the exit is 0. With no run context the routine comes from the outcome's
 # name (the case below); a name it doesn't know exits non-zero, printing nothing.
 #
+# post-outcome.sh --done — a finished run whose skill reports no outcome (a merge, a rework
+# push): records the run as reported, so the Stop hook doesn't nudge it (#599). Sends and
+# prints nothing, and is no substitute for an outcome where the skill names one.
+#
 # <outcome> is the outcome's name (e.g. build_succeeded). The JSON must carry
 # the same name in its "outcome" field. graph/outcomes.ts decides the rest.
 #
@@ -46,14 +50,23 @@ log() {
 }
 die() { echo "post-outcome.sh: $*" >&2; exit 1; }
 
-[ $# -eq 2 ] || die "usage: post-outcome.sh <outcome> '<json>'"
+DONE=0
+if [ $# -eq 1 ] && [ "$1" = "--done" ]; then
+  DONE=1
+  OUTCOME=done
+  JSON='{"outcome":"done"}'
+else
+  [ $# -eq 2 ] || die "usage: post-outcome.sh <outcome> '<json>' | --done"
+fi
 command -v jq >/dev/null 2>&1 || die "jq is required"
+if [ "$DONE" -eq 0 ]; then
 OUTCOME="$1"
 JSON="$2"
 
 printf '%s' "$JSON" | jq -e 'type == "object"' >/dev/null 2>&1 || die "the outcome JSON doesn't parse as an object — nothing sent"
 NAME="$(printf '%s' "$JSON" | jq -r '.outcome // empty')"
 [ "$NAME" = "$OUTCOME" ] || die "the JSON's \"outcome\" ($NAME) isn't $OUTCOME — nothing sent"
+fi
 # A review verdict settles every earlier round's thread from the rounds file.
 ROUNDS_FILE="${REVIEW_ROUNDS_FILE:-/tmp/review-rounds.json}"
 case "$OUTCOME" in
@@ -113,6 +126,14 @@ if [ -z "$CTX" ]; then
     line="$(first_prompt_line "$t")"
     [ -n "$line" ] && { CTX="$(parse_line "$line")"; SOURCE="a recent session transcript"; break; }
   done
+fi
+if [ "$DONE" -eq 1 ]; then
+  [ -n "$CTX" ] || { echo "post-outcome.sh: no run context found; nothing recorded" >&2; exit 0; }
+  mkdir -p "$STATE" 2>/dev/null || true
+  printf '%s' "$CTX" >"$STATE/last-run" 2>/dev/null || true
+  touch "$STATE/reported-$(printf '%s' "$CTX" | tr -c 'A-Za-z0-9_-' '_')" 2>/dev/null
+  log "run finished with no outcome: $CTX"
+  exit 0
 fi
 if [ -z "$CTX" ]; then
   # Nothing to send the Worker, but the comment still carries the outcome.

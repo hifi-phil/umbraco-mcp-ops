@@ -15,7 +15,7 @@
 #   file when its POST went out), and once per run.
 # - Stop, the main thread ending a turn: a routine's session mostly idles instead
 #   of ending, so SessionEnd rarely comes (#579). With nothing in flight
-#   (`background_tasks` empty) and no outcome delivered, it blocks the stop once
+#   (`background_tasks` empty, no Agent call in the transcript without a result) and no outcome delivered, it blocks the stop once
 #   per run, asking the agent to report one. Sends nothing; prints the decision.
 #
 # Which run this is comes from the session's own first prompt (signal-lib.sh,
@@ -92,6 +92,19 @@ case "$(printf '%s' "$EVENT" | jq -r '.hook_event_name // empty' 2>/dev/null)" i
     [ "$(printf '%s' "$EVENT" | jq -r '(.background_tasks // []) | length' 2>/dev/null)" = "0" ] || exit 0
     [ -f "$STATE/reported-$KEY" ] && exit 0
     [ -f "$STATE/nudged-$KEY" ] && exit 0
+    # `background_tasks` doesn't always list running forks (#599): also stay quiet while the
+    # transcript has an Agent/Task call with no result yet.
+    TP="$(printf '%s' "$EVENT" | jq -r '.transcript_path // empty' 2>/dev/null)"
+    if [ -n "$TP" ] && [ -f "$TP" ]; then
+      PENDING="$(jq -rs '[.[] | (.message.content? // []) | arrays | .[]] as $b
+        | ([$b[] | select(.type == "tool_use" and (.name == "Agent" or .name == "Task")) | .id]) as $calls
+        | ([$b[] | select(.type == "tool_result") | .tool_use_id]) as $done
+        | [$calls[] | select(. as $i | $done | index($i) | not)] | length' "$TP" 2>/dev/null)"
+      if [ -n "$PENDING" ] && [ "$PENDING" != "0" ]; then
+        log "stop allowed: $PENDING agent call(s) without a result for $CTX"
+        exit 0
+      fi
+    fi
     : >"$STATE/nudged-$KEY" 2>/dev/null || true
     log "nudged: no outcome yet for $CTX"
     jq -cn --arg routine "$ROUTINE" '{decision:"block", reason:("This " + $routine + " run has not reported an outcome, so the orchestrator waits for its watchdog to run out before a person sees it. If the work is finished, or you are giving up, report the outcome your skill names through the agent-outcomes script now (say why in its reason), then stop. If your skill says this stop reports no outcome, stop again.")}'
