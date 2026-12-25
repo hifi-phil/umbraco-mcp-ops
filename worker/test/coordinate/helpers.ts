@@ -93,6 +93,7 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
     }),
     getCommitParents: vi.fn(async () => null),
     isInPrBase: vi.fn(async () => false),
+    mergeAddsOnlyBase: vi.fn(async () => false),
     getMergeFiredFor: vi.fn(async () => mergeFiredFor),
     setMergeFiredFor: vi.fn(async (sha: string) => {
       mergeFiredFor = sha;

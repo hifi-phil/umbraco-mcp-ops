@@ -593,7 +593,7 @@ export function unapprovedHeadReason(approved: string | null, head: string | nul
 /**
  * A push while LABELS.AUTO_MERGING is on (#594). A merge of the base into the
  * approved head (merge-flow's own branch update: first parent the approved head,
- * second parent already in the base) moves the approved head on;
+ * second parent already in the base, and only the base's file changes in it) moves the approved head on;
  * any other new head is blocked, since a merge would ship it unseen.
  */
 async function pushUnderAutoMerging(deps: Deps, input: CoordinateInput, currentLabels: string[]): Promise<CoordinateResult> {
@@ -609,10 +609,17 @@ async function pushUnderAutoMerging(deps: Deps, input: CoordinateInput, currentL
     // would carry unreviewed commits in under the approved first parent.
     const inBase = await deps.isInPrBase(input.owner, input.repo, input.issueNumber, parents[1] as string);
     if (inBase) {
-      await deps.setApprovedHead(head);
-      return { outcome: "no_event" };
-    }
-    if (inBase === null) {
+      // And the merge must hold only what that base commit has: a hand-built tree
+      // under those parents would otherwise carry unseen content in.
+      const onlyBase = await deps.mergeAddsOnlyBase(input.owner, input.repo, approved, head, parents[1] as string);
+      if (onlyBase) {
+        await deps.setApprovedHead(head);
+        return { outcome: "no_event" };
+      }
+      if (onlyBase === null) {
+        return blockMerge(deps, input, currentLabels, `couldn't verify that the push after \`${LABELS.AUTO_MERGING}\` was added holds only the base's changes (GitHub didn't answer); nobody has approved it`);
+      }
+    } else if (inBase === null) {
       return blockMerge(deps, input, currentLabels, `couldn't verify that the push after \`${LABELS.AUTO_MERGING}\` was added only merges in the base (GitHub didn't answer); nobody has approved it`);
     }
   }

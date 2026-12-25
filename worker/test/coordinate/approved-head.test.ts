@@ -46,11 +46,13 @@ describe(`the head approved with ${LABELS.AUTO_MERGING} (#594)`, () => {
       getLabels: vi.fn(async () => [LABELS.AUTO_MERGING]),
       getCommitParents: vi.fn(async () => [A, BASE]),
       isInPrBase: vi.fn(async () => true),
+      mergeAddsOnlyBase: vi.fn(async () => true),
     });
     await deps.setApprovedHead(A);
     expect(await coordinateWebhook(deps, pushed(B))).toEqual({ outcome: "no_event" });
     expect(await deps.getApprovedHead()).toBe(B);
     expect(deps.isInPrBase).toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 412, BASE);
+    expect(deps.mergeAddsOnlyBase).toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", A, B, BASE);
     expect(deps.addLabel).not.toHaveBeenCalled();
   });
 
@@ -64,6 +66,41 @@ describe(`the head approved with ${LABELS.AUTO_MERGING} (#594)`, () => {
     expect(await coordinateWebhook(deps, pushed(B))).toMatchObject({ event: EVENTS.MERGE_GATE_FAILED_HARD });
     expect(await deps.getApprovedHead()).toBe(A);
     expect(deps.commentOnIssue).toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 412, expect.stringContaining("nobody has approved them"));
+  });
+
+  it("parents [approved, base commit] but the merge holds other content -> blocked", async () => {
+    const deps = fakeDeps({
+      getLabels: vi.fn(async () => [LABELS.AUTO_MERGING]),
+      getCommitParents: vi.fn(async () => [A, BASE]),
+      isInPrBase: vi.fn(async () => true),
+      mergeAddsOnlyBase: vi.fn(async () => false),
+    });
+    await deps.setApprovedHead(A);
+    expect(await coordinateWebhook(deps, pushed(B))).toMatchObject({ event: EVENTS.MERGE_GATE_FAILED_HARD });
+    expect(await deps.getApprovedHead()).toBe(A);
+    expect(deps.commentOnIssue).toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 412, expect.stringContaining("nobody has approved them"));
+  });
+
+  it("GitHub can't say whether the merge holds only the base's changes -> blocked, with a reason that says so", async () => {
+    const deps = fakeDeps({
+      getLabels: vi.fn(async () => [LABELS.AUTO_MERGING]),
+      getCommitParents: vi.fn(async () => [A, BASE]),
+      isInPrBase: vi.fn(async () => true),
+      mergeAddsOnlyBase: vi.fn(async () => null),
+    });
+    await deps.setApprovedHead(A);
+    expect(await coordinateWebhook(deps, pushed(B))).toMatchObject({ event: EVENTS.MERGE_GATE_FAILED_HARD });
+    expect(deps.commentOnIssue).toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 412, expect.stringContaining("couldn't verify"));
+  });
+
+  it("a one-parent or [base, approved] push, or an octopus merge, never reaches the base checks", async () => {
+    for (const parents of [[A], [BASE, A], [A, BASE, "d".repeat(40)]]) {
+      const deps = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AUTO_MERGING]), getCommitParents: vi.fn(async () => parents), isInPrBase: vi.fn(async () => true), mergeAddsOnlyBase: vi.fn(async () => true) });
+      await deps.setApprovedHead(A);
+      expect(await coordinateWebhook(deps, pushed(B))).toMatchObject({ event: EVENTS.MERGE_GATE_FAILED_HARD });
+      expect(deps.isInPrBase).not.toHaveBeenCalled();
+      expect(deps.mergeAddsOnlyBase).not.toHaveBeenCalled();
+    }
   });
 
   it("GitHub can't say what the commit's parents are -> blocked, with a reason that says so", async () => {

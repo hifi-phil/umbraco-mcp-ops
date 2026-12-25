@@ -280,6 +280,9 @@ export type Deps = {
   // Whether `sha` is already in the base branch of PR `pr` (an ancestor of, or
   // the tip of, the base); null when GitHub can't say.
   isInPrBase(owner: string, repo: string, pr: number, sha: string): Promise<boolean | null>;
+  // Whether the merge commit `head` (first parent `approved`) changes only files
+  // that match `baseParent`'s version of them; null when GitHub can't say.
+  mergeAddsOnlyBase(owner: string, repo: string, approved: string, head: string, baseParent: string): Promise<boolean | null>;
   // Whether the last rule the Worker applied here put the PR in
   // LABELS.AI_STUCK (DO storage). A loop label a person adds then is a retry
   // even if LABELS.AI_STUCK is already off: one edit that swaps the labels

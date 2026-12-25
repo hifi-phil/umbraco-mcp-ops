@@ -8,6 +8,7 @@ import {
   getCheckRuns,
   getCommitParents,
   isInPrBase,
+  mergeAddsOnlyBase,
   getLabels,
   getLatestReviewState,
   getPull,
@@ -229,10 +230,68 @@ describe("isInPrBase", () => {
     expect(await isInPrBase(env, "hifi-phil", "umbraco-mcp-ops", 412, "abc")).toBe(expected);
   });
 
+  it("compares from the base to the commit (base first)", async () => {
+    stub("behind");
+    await isInPrBase(env, "hifi-phil", "umbraco-mcp-ops", 412, "abc");
+    const urls = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u.includes("/compare/dev...abc"))).toBe(true);
+  });
+
+  it("a PR answer with no base.ref -> null, logged", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await isInPrBase(env, "hifi-phil", "umbraco-mcp-ops", 412, "abc")).toBeNull();
+    expect(err).toHaveBeenCalledWith(expect.stringContaining("no base.ref"));
+    err.mockRestore();
+  });
+
   it("GitHub errors -> null, logged", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("boom", { status: 500 })));
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await isInPrBase(env, "hifi-phil", "umbraco-mcp-ops", 412, "abc")).toBeNull();
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+});
+
+describe("mergeAddsOnlyBase", () => {
+  const file = (filename: string, sha: string, status = "modified") => ({ filename, sha, status });
+  const stub = (merged: unknown, fromBase: unknown) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => new Response(JSON.stringify({ files: url.includes("...head1") ? merged : fromBase }), { status: 200 })),
+    );
+  const call = () => mergeAddsOnlyBase(env, "hifi-phil", "umbraco-mcp-ops", "appr", "head1", "base1");
+
+  it("every changed file is the base's version -> true", async () => {
+    stub([file("a.ts", "s1")], [file("a.ts", "s1"), file("b.ts", "s2")]);
+    expect(await call()).toBe(true);
+  });
+
+  it("a merge with no changes of its own -> true", async () => {
+    stub([], [file("a.ts", "s1")]);
+    expect(await call()).toBe(true);
+  });
+
+  it("a file with other content than the base's -> false", async () => {
+    stub([file("a.ts", "evil")], [file("a.ts", "s1")]);
+    expect(await call()).toBe(false);
+  });
+
+  it("a file the base didn't change -> false", async () => {
+    stub([file("new.ts", "s1")], [file("a.ts", "s1")]);
+    expect(await call()).toBe(false);
+  });
+
+  it("a list cut short at 300 files -> null", async () => {
+    stub(Array.from({ length: 300 }, (_, i) => file(`f${i}`, "s")), []);
+    expect(await call()).toBeNull();
+  });
+
+  it("GitHub errors -> null, logged", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("boom", { status: 500 })));
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await call()).toBeNull();
     expect(err).toHaveBeenCalled();
     err.mockRestore();
   });

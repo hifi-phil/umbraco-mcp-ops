@@ -312,6 +312,8 @@ export class IssueCoordinator {
       },
       getCommitParents: (owner: string, repo: string, sha: string) => githubClient.getCommitParents(this.env, owner, repo, sha),
       isInPrBase: (owner: string, repo: string, pr: number, sha: string) => githubClient.isInPrBase(this.env, owner, repo, pr, sha),
+      mergeAddsOnlyBase: (owner: string, repo: string, approved: string, head: string, baseParent: string) =>
+        githubClient.mergeAddsOnlyBase(this.env, owner, repo, approved, head, baseParent),
       getReviewLoop: async () => (await this.ctx.storage.get<ReviewLoop>(REVIEW_LOOP_KEY)) ?? null,
       setReviewLoop: async (state: ReviewLoop | null) => {
         if (state) await this.ctx.storage.put(REVIEW_LOOP_KEY, state);

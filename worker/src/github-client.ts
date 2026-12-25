@@ -221,12 +221,57 @@ export async function isInPrBase(env: GitHubEnv, owner: string, repo: string, pr
   try {
     const prRes = await gh(env, "GET", `/repos/${owner}/${repo}/pulls/${pr}`);
     const base = ((await prRes.json()) as { base?: { ref?: string } }).base?.ref;
-    if (!base) return null;
+    if (!base) {
+      console.error(`isInPrBase ${owner}/${repo}#${pr}@${sha}: the PR has no base.ref`);
+      return null;
+    }
     const res = await gh(env, "GET", `/repos/${owner}/${repo}/compare/${encodeURIComponent(base)}...${sha}`);
     const { status } = (await res.json()) as { status?: string };
     return status === "behind" || status === "identical";
   } catch (err) {
     console.error(`isInPrBase ${owner}/${repo}#${pr}@${sha} failed: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
+type CompareFile = { filename: string; status?: string; sha?: string };
+
+async function compareFiles(env: GitHubEnv, owner: string, repo: string, from: string, to: string): Promise<CompareFile[] | null> {
+  const res = await gh(env, "GET", `/repos/${owner}/${repo}/compare/${from}...${to}?per_page=100`);
+  const body = (await res.json()) as { files?: CompareFile[]; total_commits?: number };
+  // The compare API lists at most 300 files; a full page means the list may be cut short.
+  if (!Array.isArray(body.files) || body.files.length >= 300) return null;
+  return body.files;
+}
+
+/**
+ * Whether the merge commit `head` (first parent `approved`, second parent
+ * `baseParent`, already in the base) adds nothing but what `baseParent` has: every
+ * file it changes against `approved` is, at `head`, the same blob (same status) as
+ * at `baseParent`. A tree built by hand with other content fails. Null when GitHub
+ * can't say (logged), or the lists are too long to compare.
+ */
+export async function mergeAddsOnlyBase(
+  env: GitHubEnv,
+  owner: string,
+  repo: string,
+  approved: string,
+  head: string,
+  baseParent: string,
+): Promise<boolean | null> {
+  try {
+    const [merged, fromBase] = await Promise.all([
+      compareFiles(env, owner, repo, approved, head),
+      compareFiles(env, owner, repo, approved, baseParent),
+    ]);
+    if (!merged || !fromBase) return null;
+    const baseByName = new Map(fromBase.map((f) => [f.filename, f]));
+    return merged.every((f) => {
+      const b = baseByName.get(f.filename);
+      return !!b && !!f.sha && f.sha === b.sha && f.status === b.status;
+    });
+  } catch (err) {
+    console.error(`mergeAddsOnlyBase ${owner}/${repo}@${head} failed: ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
 }
