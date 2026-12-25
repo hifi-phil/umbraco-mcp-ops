@@ -426,16 +426,25 @@ s.serve_forever()
   OUT="$(rpost "$R23" po_r23ok review_findings '{"outcome":"review_findings","findings":1,"rounds":{"head":"c3d4e5f","base":"a1b2c3d","settled":{"10":"fixed","13":"still open"}}}')"; RC=$?
   if [ "$RC" -eq 0 ] && [ -n "$OUT" ]; then echo "PASS [review_rounds_settled_sent]"; pass=$((pass+1)); else echo "FAIL [review_rounds_settled_sent]: rc=$RC"; fail=$((fail+1)); fi
   expect_last review_rounds_settled_body '.body.signal.outcome.rounds.settled["13"] == "still open"'
-  # 23c. With only a fallback context (another run's last-run), a rounds file for another PR
-  #      warns instead of refusing, so the verdict isn't lost (#593's re-review)
-  mkdir -p "$WORK/s23c"; printf 'review-loop hifi-phil umbraco-mcp-ops 412\n' >"$WORK/s23c/last-run"
+  # 23c. With only a scan of recent transcripts (could be another run's), a rounds file for
+  #      another PR warns instead of refusing, so the verdict isn't lost (#593's re-review)
+  mkdir -p "$WORK/s23c" "$WORK/home23c/.claude/projects/p"; cp "$TRANSCRIPT" "$WORK/home23c/.claude/projects/p/s.jsonl"
   : >"$SERVER_LOG"
   OUT="$(env REVIEW_ROUNDS_FILE="$WORK/rounds99.json" AGENT_OUTCOMES_LOG="$WORK/po_r23c.log" AGENT_OUTCOMES_STATE="$WORK/s23c" \
-    AGENT_OUTCOMES_TRANSCRIPT="$NO_ROUTE" HOME="$WORK/nohome" AGENT_OUTCOMES_ENDPOINT="http://127.0.0.1:${PORT}/routine-signal" AGENT_OUTCOMES_TOKEN="tok" \
+    HOME="$WORK/home23c" AGENT_OUTCOMES_ENDPOINT="http://127.0.0.1:${PORT}/routine-signal" AGENT_OUTCOMES_TOKEN="tok" \
     bash "$POST_OUTCOME" review_passed '{"outcome":"review_passed","rounds":{"head":"c3d4e5f","base":null,"settled":{}}}' 2>"$R23ERR")"; RC=$?
   if [ "$RC" -eq 0 ] && [ -n "$OUT" ] && grep -q 'WARN: the rounds file is for PR #99' "$R23ERR"; then echo "PASS [review_rounds_fallback_warns]"; pass=$((pass+1)); else echo "FAIL [review_rounds_fallback_warns]: rc=$RC $(cat "$R23ERR")"; fail=$((fail+1)); fi
   # ...and the mismatched PR's rounds are dropped from the printed body
   if printf '%s' "$OUT" | sed -n '/^```json$/,/^```$/p' | sed '1d;$d' | jq -e 'has("rounds")|not' >/dev/null 2>&1; then echo "PASS [review_rounds_fallback_drops_rounds]"; pass=$((pass+1)); else echo "FAIL [review_rounds_fallback_drops_rounds]: $OUT"; fail=$((fail+1)); fi
+  # 23d. The live path (#598): no AGENT_OUTCOMES_TRANSCRIPT, the run is the one the hooks recorded
+  #      (the last run this container saw): a rounds file for another PR is refused, nothing sent
+  mkdir -p "$WORK/s23d"; printf 'review-loop hifi-phil umbraco-mcp-ops 412\n' >"$WORK/s23d/last-run"
+  : >"$SERVER_LOG"
+  OUT="$(env -u AGENT_OUTCOMES_TRANSCRIPT REVIEW_ROUNDS_FILE="$WORK/rounds99.json" AGENT_OUTCOMES_LOG="$WORK/po_r23d.log" AGENT_OUTCOMES_STATE="$WORK/s23d" \
+    HOME="$WORK/nohome" AGENT_OUTCOMES_ENDPOINT="http://127.0.0.1:${PORT}/routine-signal" AGENT_OUTCOMES_TOKEN="tok" \
+    bash "$POST_OUTCOME" review_passed '{"outcome":"review_passed","rounds":{"head":"c3d4e5f","base":null,"settled":{}}}' 2>"$R23ERR")"; RC=$?
+  if [ "$RC" -ne 0 ] && [ -z "$OUT" ] && grep -q 'is for PR #99, this run is #412' "$R23ERR"; then echo "PASS [review_rounds_last_run_refuses]"; pass=$((pass+1)); else echo "FAIL [review_rounds_last_run_refuses]: rc=$RC $(cat "$R23ERR")"; fail=$((fail+1)); fi
+  expect_requests review_rounds_last_run_nothing_sent 0
 else
   echo "SKIP [signals]: python3 not available for the stub server"
 fi

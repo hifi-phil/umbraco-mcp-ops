@@ -27,7 +27,8 @@
 # its JSON carries "rounds": {"head": <sha>, "base": <sha or null>, "settled": {"<thread id>": "<status>"}},
 # matching the rounds file review-loop's earlier-rounds script wrote (REVIEW_ROUNDS_FILE,
 # default /tmp/review-rounds.json): the file must name its PR (.pr) and head (.head); the head and
-# base must be the same, and the PR the run's, so a file left by an earlier round doesn't pass;
+# base must be the same, and the PR the run's (known from the explicit transcript or the run the hooks
+# recorded; a scan of recent transcripts only warns), so a file left by an earlier round doesn't pass;
 # and there is one status per thread in it, none "still open" on a pass. Otherwise it exits
 # non-zero and sends nothing. (With no run context the PR can't be compared, the rest still is.)
 #
@@ -140,11 +141,13 @@ REPO="$(printf '%s' "$CTX" | awk '{print $3}')"
 ISSUE="$(printf '%s' "$CTX" | awk '{print $4}')"
 case "$OUTCOME" in
   review_passed|review_findings)
-    # Only this session's own context is sure enough to refuse on; a fallback one (another
-    # run's) only warns, so the body still prints for the session to post.
+    # Refuse on a context the session itself vouches for: its explicit transcript, or the run
+    # the hooks recorded from its first prompt (a routine container runs one job, and nothing
+    # sets AGENT_OUTCOMES_TRANSCRIPT, so that is the live path, #598). Only a scan of the newest
+    # transcripts (possibly another run's) just warns, so the body still prints to post.
     file_pr="$(jq -r '.pr' "$ROUNDS_FILE")"
     if [ "$file_pr" != "$ISSUE" ]; then
-      [ "$SOURCE" = "transcript" ] && die "the rounds file $ROUNDS_FILE is for PR #$file_pr, this run is #$ISSUE — nothing sent"
+      case "$SOURCE" in transcript|"the last run this container saw") die "the rounds file $ROUNDS_FILE is for PR #$file_pr, this run is #$ISSUE (from ${SOURCE}) — nothing sent" ;; esac
       echo "post-outcome.sh: WARN: the rounds file is for PR #$file_pr, but the run context (from ${SOURCE}) says #$ISSUE; dropping rounds from the body" >&2
       JSON="$(printf '%s' "$JSON" | jq -c 'del(.rounds)')"
     fi
