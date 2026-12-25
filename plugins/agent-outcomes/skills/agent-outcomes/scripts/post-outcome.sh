@@ -23,6 +23,12 @@
 # <outcome> is the outcome's name (e.g. build_succeeded). The JSON must carry
 # the same name in its "outcome" field. graph/outcomes.ts decides the rest.
 #
+# A review_passed or review_findings must settle the review's earlier rounds (#591):
+# its JSON carries "rounds": {"base": <sha or null>, "settled": {"<thread id>": "<status>"}},
+# matching the rounds file review-loop's earlier-rounds script wrote (REVIEW_ROUNDS_FILE,
+# default /tmp/review-rounds.json): the same base and one status per thread in it, none
+# "still open" on a pass. Otherwise it exits non-zero and sends nothing.
+#
 # Env: CLAUDE_CONFIG_DIR (default ~/.claude, where the session transcripts are),
 # AGENT_OUTCOMES_ENDPOINT, AGENT_OUTCOMES_TOKEN, AGENT_OUTCOMES_STATE
 # (default ~/.cache/agent-outcomes), AGENT_OUTCOMES_LOG, AGENT_OUTCOMES_TRANSCRIPT
@@ -46,6 +52,26 @@ JSON="$2"
 printf '%s' "$JSON" | jq -e 'type == "object"' >/dev/null 2>&1 || die "the outcome JSON doesn't parse as an object — nothing sent"
 NAME="$(printf '%s' "$JSON" | jq -r '.outcome // empty')"
 [ "$NAME" = "$OUTCOME" ] || die "the JSON's \"outcome\" ($NAME) isn't $OUTCOME — nothing sent"
+# A review verdict settles every earlier round's thread from the rounds file.
+ROUNDS_FILE="${REVIEW_ROUNDS_FILE:-/tmp/review-rounds.json}"
+case "$OUTCOME" in
+  review_passed|review_findings)
+    [ -f "$ROUNDS_FILE" ] || die "a review verdict needs review-loop's earlier-rounds script run first ($ROUNDS_FILE is missing) — nothing sent"
+    problem="$(jq -rn --slurpfile f "$ROUNDS_FILE" --argjson o "$JSON" '
+      ($f[0]) as $r | ($o.rounds // null) as $g
+      | ["fixed", "answered", "answered (note)", "answered (settled)", "still open"] as $ok
+      | if ($g | type) != "object" then "the JSON has no \"rounds\" object"
+        elif $g.base != $r.base then "rounds.base is \($g.base | tojson), the rounds file says \($r.base | tojson)"
+        elif ($g.settled | type) != "object" then "rounds.settled is not an object of thread id -> status"
+        elif ($g.settled | keys | sort) != ($r.threads | map(.id | tostring) | sort) then
+          "rounds.settled must have exactly the rounds file'"'"'s threads: \($r.threads | map(.id | tostring) | sort | join(", ") | if . == "" then "none" else . end)"
+        elif ([$g.settled[] | select(. as $s | $ok | index($s) | not)] | length) > 0 then "a status in rounds.settled is not one of: \($ok | join(", "))"
+        elif $o.outcome == "review_passed" and ([$g.settled[] | select(. == "still open")] | length) > 0 then "a review_passed can'"'"'t leave an earlier finding still open"
+        else empty end' 2>&1)" || die "couldn't read the rounds file $ROUNDS_FILE: $problem — nothing sent"
+    [ -z "$problem" ] || die "$problem — nothing sent"
+    ;;
+esac
+
 # escape backticks so a ```-bearing field cannot end the json fence early
 JSON="$(printf '%s' "$JSON" | jq -c . | sed 's/`/\\u0060/g')"
 
@@ -107,6 +133,12 @@ ROUTINE="$(printf '%s' "$CTX" | awk '{print $1}')"
 OWNER="$(printf '%s' "$CTX" | awk '{print $2}')"
 REPO="$(printf '%s' "$CTX" | awk '{print $3}')"
 ISSUE="$(printf '%s' "$CTX" | awk '{print $4}')"
+case "$OUTCOME" in
+  review_passed|review_findings)
+    file_pr="$(jq -r '.pr // empty' "$ROUNDS_FILE" 2>/dev/null)"
+    [ -z "$file_pr" ] || [ "$file_pr" = "$ISSUE" ] || die "the rounds file $ROUNDS_FILE is for PR #$file_pr, this run is #$ISSUE — nothing sent"
+    ;;
+esac
 echo "post-outcome.sh: reporting for $ROUTINE $OWNER/$REPO#$ISSUE (from ${SOURCE})" >&2
 mkdir -p "$STATE" 2>/dev/null || true
 printf '%s' "$CTX" >"$STATE/last-run" 2>/dev/null || true

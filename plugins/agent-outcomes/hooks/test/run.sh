@@ -391,6 +391,33 @@ s.serve_forever()
   : >"$SERVER_LOG"
   esignal ended_after_failed_post "$(with_transcript "$(end_event)" "$TRANSCRIPT" f1)" "$WORK/s22"
   expect_last ended_after_failed_post_sends '.body.signal.kind == "ended" and .body.signal.issue == 412'
+
+  # 23. A review verdict must settle every thread in review-loop's rounds file (#591)
+  R23="$WORK/rounds.json"
+  printf '%s' '{"pr":412,"head":"c3","round":"later","base":"a1b2c3d","threads":[{"id":"10"},{"id":"13"}]}' >"$R23"
+  rpost() { REVIEW_ROUNDS_FILE="$1" post "$2" "$WORK/s23" "$3" "$4" 2>/dev/null; }
+  : >"$SERVER_LOG"
+  refused=0
+  for case_ in \
+    "$R23|review_findings|{\"outcome\":\"review_findings\",\"findings\":1}" \
+    "$R23|review_passed|{\"outcome\":\"review_passed\",\"rounds\":{\"base\":null,\"settled\":{}}}" \
+    "$R23|review_passed|{\"outcome\":\"review_passed\",\"rounds\":{\"base\":\"a1b2c3d\",\"settled\":{\"10\":\"fixed\"}}}" \
+    "$R23|review_passed|{\"outcome\":\"review_passed\",\"rounds\":{\"base\":\"a1b2c3d\",\"settled\":{\"10\":\"fixed\",\"13\":\"still open\"}}}" \
+    "$R23|review_findings|{\"outcome\":\"review_findings\",\"findings\":1,\"rounds\":{\"base\":\"a1b2c3d\",\"settled\":{\"10\":\"done\",\"13\":\"fixed\"}}}" \
+    "$WORK/no-rounds.json|review_passed|{\"outcome\":\"review_passed\",\"rounds\":{\"base\":null,\"settled\":{}}}"; do
+    IFS='|' read -r f o j <<<"$case_"
+    if OUT="$(rpost "$f" po_r23 "$o" "$j")"; then refused=$((refused+100)); elif [ -z "$OUT" ]; then refused=$((refused+1)); fi
+  done
+  if [ "$refused" -eq 6 ]; then echo "PASS [review_rounds_refused]"; pass=$((pass+1)); else echo "FAIL [review_rounds_refused]: $refused"; fail=$((fail+1)); fi
+  expect_requests review_rounds_refused_nothing_sent 0
+  # 23b. ...and one that settles them all is sent, still open allowed on review_findings
+  OUT="$(rpost "$R23" po_r23ok review_findings '{"outcome":"review_findings","findings":1,"rounds":{"base":"a1b2c3d","settled":{"10":"fixed","13":"still open"}}}')"; RC=$?
+  if [ "$RC" -eq 0 ] && [ -n "$OUT" ]; then echo "PASS [review_rounds_settled_sent]"; pass=$((pass+1)); else echo "FAIL [review_rounds_settled_sent]: rc=$RC"; fail=$((fail+1)); fi
+  expect_last review_rounds_settled_body '.body.signal.outcome.rounds.settled["13"] == "still open"'
+  # 23c. ...but not when the rounds file is for another PR
+  printf '%s' '{"pr":99,"base":null,"threads":[]}' >"$WORK/rounds99.json"
+  OUT="$(rpost "$WORK/rounds99.json" po_r23pr review_passed '{"outcome":"review_passed","rounds":{"base":null,"settled":{}}}')"; RC=$?
+  if [ "$RC" -ne 0 ] && [ -z "$OUT" ]; then echo "PASS [review_rounds_other_pr]"; pass=$((pass+1)); else echo "FAIL [review_rounds_other_pr]: rc=$RC"; fail=$((fail+1)); fi
 else
   echo "SKIP [signals]: python3 not available for the stub server"
 fi

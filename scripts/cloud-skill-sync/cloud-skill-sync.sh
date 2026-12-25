@@ -99,9 +99,11 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
             --arg c "Bash(bash ~/.claude/skills/github-ops/scripts/push-branch.sh:*)" \
             --arg d "Bash(bash $SKILLS_DEST/github-ops/scripts/push-branch.sh:*)" \
             --arg e "Bash(bash ~/.claude/skills/agent-outcomes/scripts/post-outcome.sh:*)" \
-            --arg f "Bash(bash $SKILLS_DEST/agent-outcomes/scripts/post-outcome.sh:*)" '
+            --arg f "Bash(bash $SKILLS_DEST/agent-outcomes/scripts/post-outcome.sh:*)" \
+            --arg g "Bash(bash ~/.claude/skills/review-loop/scripts/earlier-rounds.sh:*)" \
+            --arg h "Bash(bash $SKILLS_DEST/review-loop/scripts/earlier-rounds.sh:*)" '
             .permissions = (.permissions // {})
-            | .permissions.allow = (((.permissions.allow // []) - ["Bash(git push:*)"] + [$a, $b, $c, $d, $e, $f,
+            | .permissions.allow = (((.permissions.allow // []) - ["Bash(git push:*)"] + [$a, $b, $c, $d, $e, $f, $g, $h,
                 "Bash(git add:*)", "Bash(git commit:*)", "Bash(git fetch:*)",
                 "Bash(git ls-remote:*)", "Bash(git switch:*)", "Bash(git checkout:*)",
                 "Bash(git reset:*)", "Bash(git merge:*)",
@@ -111,7 +113,7 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
                 "Bash(git rm:*)", "Bash(git mv:*)", "Bash(git status:*)",
                 "Bash(git rev-parse:*)", "Bash(git merge-base:*)"]) | unique)
           ' "$SETTINGS" > "$tmp" 2>>"$LOG"; then
-        mv "$tmp" "$SETTINGS"; echo "allowed: log-entry.sh, push-branch.sh, post-outcome.sh, local git (no git push)"
+        mv "$tmp" "$SETTINGS"; echo "allowed: log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh, local git (no git push)"
       else
         rm -f "$tmp"; echo "WARN: could not allow log-entry.sh, push-branch.sh, post-outcome.sh or local git (jq merge failed)"
       fi
