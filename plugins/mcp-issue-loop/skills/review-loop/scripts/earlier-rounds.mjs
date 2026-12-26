@@ -14,7 +14,7 @@
 // so no thread lists it (#611). Each review-loop verdict comment carries `"findings":N` in its
 // agent-outcome JSON; with --issue-comments, a round whose verdict counts more findings than it has
 // threads gets one `body:<review id>:<i>` id per missing one, in `unthreaded`, and post-outcome.sh
-// wants those settled too. Without the file, or for a round with no verdict comment, none.
+// wants those settled too. `--issue-comments` is optional here: without it `unthreaded` is always empty, as it is for a round with no verdict comment.
 //
 // Usage: node earlier-rounds.mjs --pr <n> --head <sha> --reviews <file> --comments <file>
 //          --bot <login> [--issue-comments <file>] [--out <file>]

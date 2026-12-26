@@ -218,3 +218,16 @@ test("#611: unthreaded findings are attributed per round, and by review id, not 
   const two = [verdict(3, "2026-12-25T10:01:00Z"), verdict(1, "2026-12-25T10:02:00Z")];
   assert.deepEqual(decide({ pr: 7, head: HEAD, reviews: [rv[0]], comments: [], bot: "bot", issueComments: two }).unthreaded, ["body:2:1"]);
 });
+
+test("#611: MCP-shaped threads are subtracted by the review they're tied to, with two reviews at one sha", () => {
+  const verdict = (findings, at) => ({ id: at, user: { login: "bot" }, created_at: at, body: `<!-- agent-outcome:review-loop -->\n\`\`\`json\n{"outcome":"review_findings","findings":${findings}}\n\`\`\`\n` });
+  const rv = [
+    { id: 2, user: { login: "bot" }, body: `review-loop @ ${A}`, submitted_at: "2026-12-25T10:00:00Z" },
+    { id: 3, user: { login: "bot" }, body: `review-loop @ ${A}`, submitted_at: "2026-12-25T12:00:00Z" },
+  ];
+  const thread = { id: "PRRT_m", comments: { nodes: [{ author: { login: "bot" }, path: "a.ts", line: 1, createdAt: "2026-12-25T11:59:58Z", body: "x" }] } };
+  const ic = [verdict(1, "2026-12-25T10:01:00Z"), verdict(2, "2026-12-25T12:01:00Z")];
+  const r = decide({ pr: 7, head: HEAD, reviews: rv, comments: [{ reviewThreads: [thread] }], bot: "bot", issueComments: ic });
+  assert.equal(r.threads[0].review_id, "3");
+  assert.deepEqual(r.unthreaded, ["body:2:1", "body:3:1"]);
+});
