@@ -14,15 +14,16 @@
 #    for the session to post. Nothing else goes to stdout.
 #
 # Exits non-zero, with a message on stderr, on bad JSON, an outcome-name
-# mismatch, or a review verdict that fails the rounds check below, and sends nothing. Neither a failed POST, a refused outcome nor a
+# mismatch, a review verdict that fails the rounds check below, or a missing work-log build
+# entry (below), and sends nothing. Neither a failed POST, a refused outcome nor a
 # missing run context is an error: the comment still carries the outcome (the
 # Worker recovers it from there), so the body is printed, with a note on stderr,
 # and the exit is 0. With no run context the routine comes from the outcome's
 # name (the case below); a name it doesn't know exits non-zero, printing nothing.
 #
 # post-outcome.sh --done — a finished run whose skill reports no outcome (a merge, a rework
-# push): records the run as reported, so the Stop hook doesn't nudge it (#599). Sends and
-# prints nothing, and is no substitute for an outcome where the skill names one.
+# push): records the run as reported, so the Stop hook doesn't nudge it (#599). A rework-loop
+# --done needs the work-log build entry too (below). Sends and prints nothing, and is no substitute for an outcome where the skill names one.
 #
 # <outcome> is the outcome's name (e.g. build_succeeded). The JSON must carry
 # the same name in its "outcome" field. graph/outcomes.ts decides the rest.
@@ -38,7 +39,8 @@
 #
 # For a run whose fire text has log_token=, a build_succeeded, review_passed, review_findings or
 # rework-loop --done (#608) is refused unless log-entry.sh recorded a build entry for this run
-# (`ok build` or `failed build: …` in $STATE/worklog-<hash of the token>), so a skipped work
+# (`ok build` or `failed build: …` in $STATE/worklog-<hash of the token>, or a recent `failed build` in
+# $STATE/worklog-pretoken when log-entry.sh couldn't find the token), so a skipped work
 # log can't pass; a write that really failed records `failed build` and still reports. Blocked
 # outcomes and runs without a log_token are not checked.
 #
@@ -154,7 +156,11 @@ check_worklog() {
   key="$( { printf '%s' "$tok" | sha256sum 2>/dev/null || printf '%s' "$tok" | shasum -a 256 2>/dev/null || printf '%s' "$tok" | cksum; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
   f="$STATE/worklog-$key"
   if [ -f "$f" ] && grep -q -E '^(ok|failed) build' "$f"; then return 0; fi
-  die "this run has a log_token but no build entry in the work log — nothing sent. Write it with the work-log skill (log-entry.sh add build); if the write fails, that failure is recorded and you can report again, quoting the 'not logged:' line in your summary"
+  # log-entry.sh could not find the token (or curl/jq) so it had no run key: it wrote
+  # the failure to an unkeyed file. Accept a recent one, so the run can still report.
+  f="$STATE/worklog-pretoken"
+  if [ -f "$f" ] && [ -n "$(find "$f" -mmin -360 2>/dev/null)" ] && grep -q -E '^failed build' "$f"; then return 0; fi
+  die "this run has a log_token but no build entry in the work log — nothing sent. Write it with the work-log skill (log-entry.sh add build). A write that fails (Worker unreachable or refusing, or the token or curl/jq not found) is recorded, and then you can report again, quoting the 'not logged:' line in your summary; a validation error (empty body, bad category) is not recorded, fix it and write again"
 }
 
 if [ -n "$CTX" ]; then

@@ -11,6 +11,7 @@ PLUGIN_ROOT="$(cd "$HERE/../.." && pwd)"           # .../plugins/agent-outcomes
 SCRIPT="$PLUGIN_ROOT/hooks/report-completion.sh"
 EARLY_END="$PLUGIN_ROOT/hooks/report-early-end.sh"
 POST_OUTCOME="$PLUGIN_ROOT/skills/agent-outcomes/scripts/post-outcome.sh"
+WORK_LOG_ENTRY="$PLUGIN_ROOT/skills/work-log/scripts/log-entry.sh"
 
 command -v jq >/dev/null 2>&1 || { echo "FATAL: jq required"; exit 2; }
 for f in "$SCRIPT" "$EARLY_END" "$POST_OUTCOME"; do [ -f "$f" ] || { echo "FATAL: $f not found"; exit 2; }; done
@@ -533,7 +534,7 @@ s.serve_forever()
   wl_refused worklog_rework_done_refused "$WS" "$TOK_R" --done
   wl_allowed worklog_blocked_exempt "$WS" "$TOK_T" build_blocked '{"outcome":"build_blocked","reason":"x"}'
   wl_allowed worklog_no_token_unchanged "$WS" "$TRANSCRIPT" build_succeeded '{"outcome":"build_succeeded","pr":1}'
-  wl_allowed worklog_other_done_exempt "$WS" "$TRANSCRIPT" --done
+  wl_allowed worklog_other_done_exempt "$WS" "$TOK_T" --done
   # only a build entry counts: a journal entry alone doesn't
   mkdir -p "$WORK/wl-j"; echo "ok journal" >"$WORK/wl-j/worklog-$(wkey)"
   wl_refused worklog_journal_not_enough "$WORK/wl-j" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
@@ -541,6 +542,28 @@ s.serve_forever()
   wl_allowed worklog_ok_build_sent "$WORK/wl-ok" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
   wl_allowed worklog_ok_build_review "$WORK/wl-ok" "$TOK_T" review_passed "$RJ"
   wl_allowed worklog_ok_build_rework "$WORK/wl-ok" "$TOK_R" --done
+  # a validation error is not recorded, so nothing opens the gate: an empty-body add leaves it closed
+  mkdir -p "$WORK/wl-val"
+  echo "" | env AGENT_OUTCOMES_STATE="$WORK/wl-val" WORK_LOG_ENDPOINT="http://127.0.0.1:${PORT}/log" \
+    WORK_LOG_TRANSCRIPT="$TOK_T" bash "$WORK_LOG_ENTRY" add build >/dev/null 2>&1
+  wl_refused worklog_validation_error_still_closed "$WORK/wl-val" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # log-entry.sh and post-outcome.sh hash the same token to the same file: add build, then report
+  mkdir -p "$WORK/wl-both"
+  echo "Commit: abc" | AGENT_OUTCOMES_STATE="$WORK/wl-both" WORK_LOG_ENDPOINT="http://127.0.0.1:${PORT}/log" \
+    WORK_LOG_TRANSCRIPT="$TOK_T" bash "$WORK_LOG_ENTRY" add build >/dev/null 2>&1
+  wl_allowed worklog_hashes_agree "$WORK/wl-both" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # token known only to post-outcome.sh (log-entry.sh found none): the pre-token failure is accepted
+  mkdir -p "$WORK/wl-pre"
+  echo x | AGENT_OUTCOMES_STATE="$WORK/wl-pre" WORK_LOG_ENDPOINT="http://127.0.0.1:${PORT}/log" \
+    WORK_LOG_TRANSCRIPT="$WORK/none.jsonl" bash "$WORK_LOG_ENTRY" add build >/dev/null 2>&1
+  wl_allowed worklog_pretoken_failure_accepted "$WORK/wl-pre" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # the WORK_LOG_TOKEN path: an explicit token with its entry recorded
+  mkdir -p "$WORK/wl-env"; echo "ok build" >"$WORK/wl-env/worklog-$(wkey)"
+  : >"$SERVER_LOG"
+  env WORK_LOG_TOKEN="abc.def-1" AGENT_OUTCOMES_LOG="$WORK/wl.log" AGENT_OUTCOMES_STATE="$WORK/wl-env" AGENT_OUTCOMES_TRANSCRIPT="$TRANSCRIPT" \
+    AGENT_OUTCOMES_ENDPOINT="http://127.0.0.1:${PORT}/routine-signal" AGENT_OUTCOMES_TOKEN="tok" \
+    bash "$POST_OUTCOME" build_succeeded '{"outcome":"build_succeeded","pr":1}' >/dev/null 2>&1 \
+    && { echo "PASS [worklog_env_token_path]"; pass=$((pass+1)); } || { echo "FAIL [worklog_env_token_path]"; fail=$((fail+1)); }
   mkdir -p "$WORK/wl-failed"; echo "failed build: the Worker answered 401" >"$WORK/wl-failed/worklog-$(wkey)"
   wl_allowed worklog_failed_build_sent "$WORK/wl-failed" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
 

@@ -202,10 +202,21 @@ KEY="$(printf '%s' tok | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-3
 BKEY="$(printf '%s' bad | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
 check record_ok "$(cat "$REC/worklog-$KEY" 2>/dev/null)" "ok build"
 check record_ok_journal "$(cat "$REC/worklog-$KEY" 2>/dev/null)" "ok journal"
-check record_failed_bad_category "$(cat "$REC/worklog-$KEY" 2>/dev/null)" "failed journal: unknown category"
+if grep -q "unknown category" "$REC/worklog-$KEY" 2>/dev/null; then echo "FAIL [record_validation_not_recorded]"; fail=$((fail+1)); else echo "PASS [record_validation_not_recorded]"; pass=$((pass+1)); fi
+# an empty build body is the agent's own error: nothing recorded, so the gate stays closed
+echo "" | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" --token empt add build >/dev/null
+EKEY="$(printf '%s' empt | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
+if [ ! -e "$REC/worklog-$EKEY" ]; then echo "PASS [record_empty_body_not_recorded]"; pass=$((pass+1)); else echo "FAIL [record_empty_body_not_recorded]"; fail=$((fail+1)); fi
+# no token anywhere: the failure goes to the unkeyed pre-token file
+echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" add build >/dev/null
+check record_pretoken "$(cat "$REC/worklog-pretoken" 2>/dev/null)" "failed build: no log_token"
 check record_failed "$(cat "$REC/worklog-$BKEY" 2>/dev/null)" "failed build: the Worker answered 401"
-check record_no_token_in_state "$(ls "$REC"; cat "$REC"/* )" "worklog-"
-if grep -rq -e 'bad' "$REC"/worklog-"$KEY" "$REC"/worklog-"$BKEY" 2>/dev/null && compgen -G "$REC/*-tok" >/dev/null ; then echo "FAIL [record_hash_only]"; fail=$((fail+1)); else echo "PASS [record_hash_only]"; pass=$((pass+1)); fi
+check record_no_token_in_state "$(ls "$REC")" "worklog-"
+# the state dir holds hashes only: no file name has a token, and no file's text has one
+# outside the "failed build: ..." reason (which quotes the Worker's answer, not the token)
+names="$(ls "$REC")"
+if printf '%s\n' "$names" | grep -q -E '(tok|bad|unreach|empt)$'; then echo "FAIL [record_hash_only]: a name carries a token"; fail=$((fail+1)); else echo "PASS [record_hash_only]"; pass=$((pass+1)); fi
+if sed -e 's/^failed [a-z]*: .*$//' "$REC"/worklog-* | grep -q -E 'tok|bad|unreach|empt'; then echo "FAIL [record_hash_only_content]"; fail=$((fail+1)); else echo "PASS [record_hash_only_content]"; pass=$((pass+1)); fi
 out="$(echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="http://127.0.0.1:1/log" bash "$SCRIPT" --token unreach add build)"; code=$?
 UKEY="$(printf '%s' unreach | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
 check record_unreachable "$(cat "$REC/worklog-$UKEY" 2>/dev/null)" "failed build: couldn't reach the Worker"

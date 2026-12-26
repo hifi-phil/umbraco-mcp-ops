@@ -201,7 +201,7 @@ bash ~/.claude/skills/work-log/scripts/log-entry.sh read 412
 
 The script needs `curl` and `jq`, and finds the Worker from `WORK_LOG_ENDPOINT`, else from
 `AGENT_OUTCOMES_ENDPOINT`. It always exits 0: on a failure it prints `not logged: <why>`
-and the failure is recorded. The entries are required whenever the fire text has `log_token=`:
+and a write that failed (not a validation error) is recorded. The entries are required whenever the fire text has `log_token=`:
 only a write that fails may be skipped, and you quote its `not logged:` line in your summary.
 `post-outcome.sh` refuses `build_succeeded`, `review_passed`, `review_findings` and a rework's
 `--done` until a build entry (written, or recorded as failed) exists; blocked outcomes are

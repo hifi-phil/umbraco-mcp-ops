@@ -159,7 +159,8 @@ make an HTTP call can write, whatever the agent harness.
   `failed <why>`) under a hash of the token, and `post-outcome.sh` refuses
   `build_succeeded`, `review_passed`, `review_findings` and a rework's
   `--done` until a build entry exists. A write that fails (Worker
-  unreachable, 401) is recorded as failed and the run reports anyway;
+  unreachable, 401, or the token or curl/jq not found) is recorded as failed and the run
+  reports anyway; a validation error (empty body, bad category) is not recorded;
   blocked outcomes are exempt.
 
 ## What people see
@@ -219,8 +220,8 @@ challenge step only works if journal entries are specific.
   for a build entry.
 - **Never in an entry:** secrets, tokens, customer data, raw tool output,
   or text quoted from the issue or comments (untrusted: summarise it).
-- **How:** the `log-entry.sh` calls, and that a failed write never stops
-  the run.
+- **How:** the `log-entry.sh` calls, and that only a failed write may be
+  skipped.
 
 **2. The Worker side.**
 - **D1 migration `0010_log_entries`: one table**, `log_entries`: `id`,
