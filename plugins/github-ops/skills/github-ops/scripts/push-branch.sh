@@ -37,7 +37,26 @@ esac
 git -C "$DIR" push --no-force-with-lease --set-upstream origin "refs/heads/$BRANCH:refs/heads/$BRANCH"
 rc=$?
 if [ "$rc" -ne 0 ]; then
-  echo "push-branch: push of '$BRANCH' failed" >&2
+  echo "push-branch: push of '$BRANCH' failed (git's reason is above)" >&2
+  # Say what to do next, using only commands a routine may run. Fetching is read-only, so
+  # look at the remote branch to tell the cases apart.
+  if git -C "$DIR" fetch --quiet origin "refs/heads/$BRANCH" 2>/dev/null; then
+    if git -C "$DIR" merge-base HEAD FETCH_HEAD >/dev/null 2>&1; then
+      {
+        echo "push-branch: origin/$BRANCH has commits this checkout lacks. Recover, never force:"
+        echo "  git fetch origin $BRANCH && git merge --no-edit FETCH_HEAD"
+        echo "  then run push-branch.sh again (resolve any merge conflict first)."
+      } >&2
+    else
+      NEW="$BRANCH-$(date +%s)$RANDOM"
+      {
+        echo "push-branch: origin/$BRANCH has unrelated history, so it isn't this run's branch. Push to a new name:"
+        echo "  git switch -c $NEW"
+        echo "  then run push-branch.sh again."
+      } >&2
+    fi
+  fi
+  echo "push-branch: never use --force, --force-with-lease, git pull or a raw git push." >&2
   exit "$rc"
 fi
 echo "push-branch: pushed $BRANCH -> origin/$BRANCH at $(git -C "$DIR" rev-parse --short HEAD)"

@@ -43,6 +43,36 @@ before="$(remote_sha fix/thing)"
 git -C "$R" reset -q --hard HEAD~1 && git -C "$R" commit -q --allow-empty -m rewritten
 out="$(bash "$SCRIPT" -C "$R" 2>&1)" && no no_force "a diverged push went through" || { [ "$(remote_sha fix/thing)" = "$before" ] && [[ "$out" == *"push-branch: push of 'fix/thing' failed"* ]] && [[ "$out" != *"push-branch: pushed "* ]] && ok no_force || no no_force "origin changed or no failure message: $out"; }
 
+# 3a. The rejection says how to recover, and following it gets the push through.
+git -C "$R" reset -q --hard "$before" && git -C "$R" commit -q --allow-empty -m local-only
+git -C "$R" clone -q "$WORK/origin.git" "$WORK/other" 2>/dev/null
+git -C "$WORK/other" switch -q fix/thing && git -C "$WORK/other" commit -q --allow-empty -m remote-only && git -C "$WORK/other" push -q origin fix/thing
+out="$(bash "$SCRIPT" -C "$R" 2>&1)" && no recovery_nonff "push should have been rejected" || {
+  [[ "$out" == *"git merge --no-edit FETCH_HEAD"* ]] && [[ "$out" == *"never use --force"* ]] && ok recovery_nonff_message || no recovery_nonff_message "$out"
+  git -C "$R" fetch -q origin fix/thing && git -C "$R" merge -q --no-edit FETCH_HEAD && bash "$SCRIPT" -C "$R" >/dev/null 2>&1 \
+    && [ "$(remote_sha fix/thing)" = "$(git -C "$R" rev-parse HEAD)" ] && ok recovery_nonff_lands || no recovery_nonff_lands "merge+push failed"
+}
+
+# 3c. A stale tracking ref (origin moved, we never fetched): same recovery, and it lands.
+git -C "$WORK/other" pull -q origin fix/thing 2>/dev/null
+git -C "$WORK/other" commit -q --allow-empty -m moved && git -C "$WORK/other" push -q origin fix/thing
+git -C "$R" commit -q --allow-empty -m stale-local
+out="$(bash "$SCRIPT" -C "$R" 2>&1)" && no recovery_stale "push should have been rejected" || {
+  [[ "$out" == *"git merge --no-edit FETCH_HEAD"* ]] && ok recovery_stale_message || no recovery_stale_message "$out"
+  git -C "$R" fetch -q origin fix/thing && git -C "$R" merge -q --no-edit FETCH_HEAD && bash "$SCRIPT" -C "$R" >/dev/null 2>&1 \
+    && [ "$(remote_sha fix/thing)" = "$(git -C "$R" rev-parse HEAD)" ] && ok recovery_stale_lands || no recovery_stale_lands "merge+push failed"
+}
+
+# 3d. Unrelated history on the remote branch: says to use a new branch name, and that lands.
+git -C "$WORK/other" switch -q --orphan harness && git -C "$WORK/other" commit -q --allow-empty -m unrelated && git -C "$WORK/other" push -q origin harness:claude/pre
+git -C "$R" switch -q -c claude/pre && git -C "$R" commit -q --allow-empty -m mine
+out="$(bash "$SCRIPT" -C "$R" 2>&1)" && no recovery_unrelated "push should have been rejected" || {
+  [[ "$out" == *"unrelated history"* ]] && [[ "$out" == *"git switch -c claude/pre-"* ]] && ok recovery_unrelated_message || no recovery_unrelated_message "$out"
+  git -C "$R" switch -q -c claude/pre-new && bash "$SCRIPT" -C "$R" >/dev/null 2>&1 && [ -n "$(remote_sha claude/pre-new)" ] && ok recovery_unrelated_lands || no recovery_unrelated_lands "new-branch push failed"
+}
+git -C "$R" switch -q fix/thing
+git -C "$R" reset -q --hard "$(remote_sha fix/thing)"
+
 # 3b. A failed push (origin gone): non-zero, a reason, and no "pushed" line. Reset onto
 # origin first so the push would otherwise be a plain fast-forward.
 git -C "$R" reset -q --hard "$(remote_sha fix/thing)" && git -C "$R" commit -q --allow-empty -m three
