@@ -81,7 +81,11 @@ Once ready, get the live base URL (for MCP chaining to the running CMS, not just
 grep UMBRACO_BASE_URL .env   # the ready base URL the tests use
 ```
 
-Then run the change's tests:
+Then run the change's tests. **Install first:** if the repo has a lockfile and a `test`
+script but no `node_modules`, run `npm ci` at the root (npm repos; a fresh checkout has no
+dependencies, so tests otherwise fail with `vitest: not found`). Install from the lockfile
+only, never upgrade. If `npm ci` fails (say, network denied), say which step failed and why,
+and count the tests as not run. No lockfile or no `test` script: no install.
 
 - **`npm run test:changed`** — only the integration tests touching your diff (preferred). If
   the repo doesn't have that script yet, fall back to
