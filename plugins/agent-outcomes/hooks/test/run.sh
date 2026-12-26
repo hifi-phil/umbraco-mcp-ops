@@ -678,6 +678,8 @@ s.serve_forever()
   printf '%s' '{"head":"c3d4e5f","base":"a1b2c3d","threads":[]}' >"$WORK/rounds-nopr.json"
   printf '%s' '{"pr":412,"head":"0ld0ld0","base":"a1b2c3d","threads":[{"id":"10"},{"id":"13"}]}' >"$WORK/rounds-stale.json"
   printf '%s' '{"pr":99,"head":"c3d4e5f","base":null,"threads":[]}' >"$WORK/rounds99.json"
+  # PR 79's shape (#611): one body-only finding, no threads
+  printf '%s' '{"pr":412,"head":"c3d4e5f","round":"later","base":"a1b2c3d","threads":[],"unthreaded":["body:2:1"]}' >"$WORK/rounds-body.json"
   : >"$SERVER_LOG"
   refused=0
   # file|outcome|stderr must contain|json: each refusal for its own reason
@@ -693,16 +695,19 @@ s.serve_forever()
     "$WORK/rounds-nohead.json|review_passed|no pr or head|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{}}}" \
     "$WORK/rounds-nopr.json|review_passed|no pr or head|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{}}}" \
     "$WORK/rounds-stale.json|review_passed|rounds.head is|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{\"10\":\"fixed\",\"13\":\"fixed\"}}}" \
-    "$WORK/rounds99.json|review_passed|is for PR #99|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":null,\"settled\":{}}}"; do
+    "$WORK/rounds99.json|review_passed|is for PR #99|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":null,\"settled\":{}}}" \
+    "$WORK/rounds-body.json|review_passed|unthreaded findings|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{}}}"; do
     IFS='|' read -r f o msg j <<<"${case_//HEAD/\"head\":\"c3d4e5f\"}"
     if OUT="$(rpost "$f" po_r23 "$o" "$j")"; then refused=$((refused+100)); elif [ -z "$OUT" ] && grep -qF -- "$msg" "$R23ERR"; then refused=$((refused+1)); else echo "  unexpected refusal for [$msg]: $(cat "$R23ERR")"; fi
   done
-  if [ "$refused" -eq 12 ]; then echo "PASS [review_rounds_refused]"; pass=$((pass+1)); else echo "FAIL [review_rounds_refused]: $refused"; fail=$((fail+1)); fi
+  if [ "$refused" -eq 13 ]; then echo "PASS [review_rounds_refused]"; pass=$((pass+1)); else echo "FAIL [review_rounds_refused]: $refused"; fail=$((fail+1)); fi
   expect_requests review_rounds_refused_nothing_sent 0
   # 23b. ...and one that settles them all is sent, still open allowed on review_findings
   OUT="$(rpost "$R23" po_r23ok review_findings '{"outcome":"review_findings","findings":1,"rounds":{"head":"c3d4e5f","base":"a1b2c3d","settled":{"10":"fixed","13":"still open"}}}')"; RC=$?
   if [ "$RC" -eq 0 ] && [ -n "$OUT" ]; then echo "PASS [review_rounds_settled_sent]"; pass=$((pass+1)); else echo "FAIL [review_rounds_settled_sent]: rc=$RC"; fail=$((fail+1)); fi
   expect_last review_rounds_settled_body '.body.signal.outcome.rounds.settled["13"] == "still open"'
+  OUT="$(rpost "$WORK/rounds-body.json" po_r23body review_findings '{"outcome":"review_findings","findings":1,"rounds":{"head":"c3d4e5f","base":"a1b2c3d","settled":{"body:2:1":"fixed"}}}')"; RC=$?
+  if [ "$RC" -eq 0 ] && [ -n "$OUT" ]; then echo "PASS [review_rounds_unthreaded_settled_sent]"; pass=$((pass+1)); else echo "FAIL [review_rounds_unthreaded_settled_sent]: rc=$RC $(cat "$R23ERR")"; fail=$((fail+1)); fi
   # 23c. With only a scan of recent transcripts (could be another run's), a rounds file for
   #      another PR warns instead of refusing, so the verdict isn't lost (#593's re-review)
   mkdir -p "$WORK/s23c" "$WORK/home23c/.claude/projects/p"; cp "$TRANSCRIPT" "$WORK/home23c/.claude/projects/p/s.jsonl"

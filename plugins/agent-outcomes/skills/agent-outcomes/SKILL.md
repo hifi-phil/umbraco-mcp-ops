@@ -106,7 +106,7 @@ never skip your loop's real action because you reported an outcome.
 | `merge-flow` | `merge_blocked` | `{"outcome":"merge_blocked","reason":"<one line>"}` | Its comment on the PR on a hard block the orchestrator's gate missed; the orchestrator swaps `auto-merging` for `merge-blocked` and comments the reason |
 | `issue-discuss-loop` | `discussion_capped` | `{"outcome":"discussion_capped"}` | Its comment on the issue at the round cap; the orchestrator takes `ai-discussing` off |
 
-`<status>` is one of `fixed`, `answered`, `answered (note)`, `answered (settled)`, `still open` (refused on a `review_passed`). `rounds` must match the rounds file `review-loop`'s `earlier-rounds` script wrote: its head, its base, and one status per thread in it.
+`<status>` is one of `fixed`, `answered`, `answered (note)`, `answered (settled)`, `still open` (refused on a `review_passed`). `rounds` must match the rounds file `review-loop`'s `earlier-rounds` script wrote: its head, its base, and one status per thread in it, plus one per `unthreaded` finding (a body-only finding, id `body:<review id>:<n>`).
 
 That's the full catalog. Two events in the reducer's vocabulary are
 **deliberately not here**, on purpose rather than by omission:
