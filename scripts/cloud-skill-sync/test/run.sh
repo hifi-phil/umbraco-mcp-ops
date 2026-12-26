@@ -61,7 +61,7 @@ expect provider-missing-value 1 "needs a value" template --provider
 sync="$(cd "$(dirname "$script")" && pwd)/cloud-skill-sync.sh"
 ops="$(cd "$(dirname "$script")/../.." && pwd)"
 h="$tmp/home"; mkdir -p "$h/.claude"; echo '{"permissions":{"allow":["Bash(git push:*)","Bash(ls:*)"],"deny":["Bash(rm:*)"]}}' > "$h/.claude/settings.json"
-for pass in 1 2; do HOME="$h" OPS_SRC="$ops" SKILL_SYNC_LOG="$tmp/sync.log" timeout 120 bash "$sync" >/dev/null 2>&1; done
+for _ in 1 2; do HOME="$h" OPS_SRC="$ops" SKILL_SYNC_LOG="$tmp/sync.log" timeout 120 bash "$sync" >/dev/null 2>&1; done
 s="$h/.claude/settings.json"
 jqt() { jq -e "$1" "$s" >/dev/null 2>&1; }
 jqt '.permissions.deny | (index("Bash(git push:*)") and index("Bash(git pull:*)") and index("Bash(git rebase:*)") and index("Bash(rm:*)"))' && echo "ok   sync-denies-push-pull-rebase" || { echo "FAIL sync-denies-push-pull-rebase"; fail=1; }
