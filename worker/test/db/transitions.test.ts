@@ -70,15 +70,61 @@ describe("db/transitions — the log, against real SQLite", () => {
     expect(rows.map((r) => r.to_effect)).toEqual(['{"control":"sweep","enabled":true}', '{"control":"sweep","enabled":false}']);
   });
 
-  it("reads go through the issue_number index, never a scan of the whole log", () => {
+  it("reads go through an issue index, never a scan of the whole log", () => {
     const db = testDb();
     const perIssue = db.queryPlan(
-      "SELECT MAX(created_at) FROM transitions WHERE LOWER(owner) = LOWER(?) AND LOWER(repo) = LOWER(?) AND issue_number = ? AND NOT (event = 'reconcile_refire' AND mode = 'shadow')",
+      "SELECT MAX(created_at) FROM transitions WHERE owner = ? AND repo = ? AND issue_number = ? AND NOT (event = 'reconcile_refire' AND mode = 'shadow')",
       "o", "r", 1,
     );
-    expect(perIssue.join(" ")).toMatch(/USING INDEX idx_transitions_issue_number/);
-    const log = db.queryPlan("SELECT * FROM transitions WHERE LOWER(owner) = LOWER(?) AND LOWER(repo) = LOWER(?) AND issue_number = ? ORDER BY id DESC LIMIT ?", "o", "r", 1, 300);
-    expect(log.join(" ")).not.toMatch(/SCAN transitions(?! USING)/);
+    // Without table statistics SQLite may pick either issue index for this one
+    // (idx_transitions_issue_number, migration 0003, is now redundant); both are a SEARCH.
+    expect(perIssue.join(" ")).toMatch(/SEARCH transitions USING INDEX idx_transitions_issue/);
+    const log = db.queryPlan("SELECT * FROM transitions WHERE owner = ? AND repo = ? AND issue_number = ? ORDER BY id DESC LIMIT ?", "o", "r", 1, 300);
+    expect(log.join(" ")).toMatch(/SEARCH transitions USING (COVERING )?INDEX idx_transitions_issue \(owner=\? AND repo=\? AND issue_number=\?\)/);
+    expect(log.join(" ")).not.toMatch(/TEMP B-TREE/);
+  });
+});
+
+describe("db/transitions — owner and repo are stored lowercased", () => {
+  const MIXED = { owner: "Hifi-Phil", repo: "Umbraco-MCP-Ops" };
+
+  it("a write with a mixed-case owner and repo stores them lowercase", async () => {
+    const db = testDb();
+    await transitions.insert(db, row(MIXED));
+    const { results } = await db.prepare("SELECT owner, repo FROM transitions").all<{ owner: string; repo: string }>();
+    expect(results).toEqual([{ owner: "hifi-phil", repo: "umbraco-mcp-ops" }]);
+  });
+
+  it("every reader finds a mixed-case write, whichever spelling it asks with", async () => {
+    const db = testDb();
+    await transitions.insert(db, row({ ...MIXED, event: "build_succeeded" }));
+    await transitions.insert(db, row({ ...MIXED, issueNumber: 0, event: "control_changed" }));
+    for (const [owner, repo] of [MIXED, { owner: "hifi-phil", repo: "umbraco-mcp-ops" }, { owner: "HIFI-PHIL", repo: "UMBRACO-MCP-OPS" }].map((m) => [m.owner, m.repo] as const)) {
+      expect((await transitions.forIssue(db, owner, repo, 412)).map((r) => r.event)).toEqual(["build_succeeded"]);
+      expect((await transitions.forRepo(db, owner, repo)).map((r) => r.event)).toEqual(["control_changed"]);
+      expect(await transitions.lastActivityAt(db, owner, repo, 412)).not.toBeNull();
+      expect(await transitions.builtByLoop(db, owner, repo, [412])).toEqual([412]);
+    }
+  });
+});
+
+describe("migration 0012 — lowercases the transitions already stored", () => {
+  it("a seeded mixed-case row is found by a plain read afterwards; lowercase and `_` rows are untouched", async () => {
+    const db = testDb({ upTo: "0012" });
+    db.exec(`INSERT INTO transitions (owner, repo, issue_number, from_state, event, mode, created_at) VALUES
+      ('Hifi-Phil', 'Umbraco-MCP-Ops', 412, 'none', 'a', 'enforce', '2026-10-03 09:00:00'),
+      ('hifi-phil', 'umbraco-mcp-ops', 412, 'none', 'b', 'enforce', '2026-10-03 10:00:00'),
+      ('_scheduler', '_', 0, '-', 'sweep', 'shadow', '2026-10-03 11:00:00')`);
+    const plain = "SELECT event FROM transitions WHERE owner = ? AND repo = ? AND issue_number = ? ORDER BY id";
+    expect((await db.prepare(plain).bind("hifi-phil", "umbraco-mcp-ops", 412).all<{ event: string }>()).results.map((r) => r.event)).toEqual(["b"]);
+    (db as unknown as { migrateRest(): void }).migrateRest();
+    expect((await db.prepare(plain).bind("hifi-phil", "umbraco-mcp-ops", 412).all<{ event: string }>()).results.map((r) => r.event)).toEqual(["a", "b"]);
+    const { results } = await db.prepare("SELECT owner, repo FROM transitions ORDER BY id").all();
+    expect(results).toEqual([
+      { owner: "hifi-phil", repo: "umbraco-mcp-ops" },
+      { owner: "hifi-phil", repo: "umbraco-mcp-ops" },
+      { owner: "_scheduler", repo: "_" },
+    ]);
   });
 });
 
@@ -98,12 +144,12 @@ describe("db/transitions.builtByLoop — the issues an orchestrated build finish
     expect(await transitions.builtByLoop(db, "hifi-phil", "umbraco-mcp-ops", [])).toEqual([]);
   });
 
-  it("reads through the issue_number index, not a scan", () => {
+  it("reads through an issue index, not a scan", () => {
     const db = testDb();
     const plan = db.queryPlan(
-      `SELECT DISTINCT issue_number FROM transitions WHERE issue_number IN (?, ?) AND LOWER(owner) = LOWER(?) AND LOWER(repo) = LOWER(?) AND event = 'build_succeeded'`,
+      `SELECT DISTINCT issue_number FROM transitions WHERE issue_number IN (?, ?) AND owner = ? AND repo = ? AND event = 'build_succeeded'`,
       12, 13, "o", "r",
     );
-    expect(plan.join(" ")).toMatch(/idx_transitions_issue_number|idx_transitions_issue/);
+    expect(plan.join(" ")).toMatch(/USING INDEX idx_transitions_issue \(owner=\? AND repo=\? AND issue_number=\?\)/);
   });
 });

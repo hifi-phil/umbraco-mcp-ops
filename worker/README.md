@@ -95,7 +95,7 @@ src/
                         GitHub sign-in, per-repo controls, and filling
                         item titles from GitHub
   db/                   every D1 read and write, one module per table:
-    transitions.ts        the log (reads by issue only, via its index)
+    transitions.ts        the log (owner/repo stored lowercase; reads by issue only, via its index)
     issue-status.ts       the live-status row per open issue
     items.ts              kind, title, state, and each item's log summary
     controls.ts           per-repo switches
