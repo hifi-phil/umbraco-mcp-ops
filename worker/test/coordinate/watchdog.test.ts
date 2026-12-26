@@ -40,6 +40,33 @@ describe("coordinateWatchdogExpired — the watchdog as a real event", () => {
     expect(await coordinateWatchdogExpired(deps, now)).toMatchObject({ outcome: "applied", event: EVENTS.WATCHDOG_EXPIRED });
   });
 
+  it("a blocked fire's expiry starts 'blocked on a permission', says nothing of dying, and still moves to stuck", async () => {
+    const deps = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_READY]) });
+    await deps.setPendingFire({ ...pending, blocked: true, lastStep: "blocked: Bash: git push", lastStepAt: "2026-12-25T22:18:00Z" });
+
+    const result = await coordinateWatchdogExpired(deps);
+
+    expect(result).toMatchObject({ outcome: "applied", event: EVENTS.WATCHDOG_EXPIRED });
+    const body = vi.mocked(deps.commentOnIssue).mock.calls[0]![3];
+    expect(body).toMatch(/^⚠️ The `issue-build-loop` routine blocked on a permission/);
+    expect(body).toContain("10 minutes");
+    expect(body).toContain("stop it and don't approve the prompt");
+    expect(body).toContain("Last reported step: `blocked: Bash: git push`");
+    expect(body).not.toMatch(/died/);
+    expect(deps.addLabel).toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 412, LABELS.AI_STUCK);
+  });
+
+  it("a fire that never blocked keeps the exact 'may have died' comment", async () => {
+    const deps = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_READY]) });
+    await deps.setPendingFire(pending);
+    await coordinateWatchdogExpired(deps);
+    expect(vi.mocked(deps.commentOnIssue).mock.calls[0]![3]).toBe(
+      "⚠️ The `issue-build-loop` routine hasn't reported back within 60 minutes — it may have died mid-run. No progress step was ever reported. " +
+        `Moving this to \`${LABELS.AI_STUCK}\`; re-add the trigger label to retry. ` +
+        "This comment is automatic; see docs/agent-orchestration/03-components.md §3.4.",
+    );
+  });
+
   it("nothing pending -> no_pending_fire, no GitHub calls (a harmless race, or a retry after a full success)", async () => {
     const deps = fakeDeps();
     expect(await coordinateWatchdogExpired(deps)).toEqual({ outcome: "no_pending_fire" });

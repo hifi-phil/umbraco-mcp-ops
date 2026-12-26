@@ -787,6 +787,29 @@ describe("IssueCoordinator.fetch() — POST /routine-signal", () => {
     expect(setAlarm).toHaveBeenCalledTimes(1);
   });
 
+  it("a 'blocked' signal re-arms the alarm 10 minutes out, and a later heartbeat doesn't push it back to 60", async () => {
+    vi.stubGlobal("fetch", fakeApiFetch());
+    const { ctx, storage, setAlarm } = fakeCtx();
+    const coordinator = new IssueCoordinator(ctx, fakeEnv());
+    await coordinator.fetch(
+      fetchRequest(labeledInput({ payload: { action: "issues.labeled", label: { name: LABELS.AI_READY } } })),
+    );
+    const fired = (await storage.get("pendingFire")) as { dueAt: number };
+    expect(fired.dueAt).toBeGreaterThan(Date.now() + 50 * 60_000);
+    const signal = (s: unknown) => routineSignalRequest({ owner: "hifi-phil", repo: "umbraco-mcp-ops", signal: s });
+
+    const before = Date.now();
+    await coordinator.fetch(signal({ kind: "blocked", routine: "issue-build-loop", issue: 412, detail: "Bash: git push" }));
+    const blocked = (await storage.get("pendingFire")) as { dueAt: number; blocked: boolean };
+    expect(blocked.blocked).toBe(true);
+    expect(blocked.dueAt).toBeGreaterThanOrEqual(before + 10 * 60_000);
+    expect(blocked.dueAt).toBeLessThanOrEqual(Date.now() + 10 * 60_000);
+    expect(setAlarm).toHaveBeenLastCalledWith(blocked.dueAt);
+
+    await coordinator.fetch(signal({ kind: "process", routine: "issue-build-loop", issue: 412, step: "still going" }));
+    expect(((await storage.get("pendingFire")) as { dueAt: number }).dueAt).toBe(blocked.dueAt);
+  });
+
   it("a matching 'completion' signal clears pendingFire early, without writing to D1", async () => {
     vi.stubGlobal("fetch", fakeApiFetch());
     const { ctx, deleteAlarm } = fakeCtx();

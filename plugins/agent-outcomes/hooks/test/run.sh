@@ -174,7 +174,7 @@ s.serve_forever()
   esignal blocked "$(with_transcript "$PROMPT" "$TRANSCRIPT" b1)" "$WORK/s13"
   expect_last permission_blocked '.auth == "Bearer tok" and .body.signal.kind == "blocked"
     and .body.signal.routine == "issue-build-loop" and .body.signal.issue == 412
-    and .body.signal.detail == "Bash: git"'
+    and .body.signal.detail == "Bash: git reset"'
 
   # 13b. A session with no route line -> an end sends nothing either
   : >"$SERVER_LOG"
@@ -240,6 +240,73 @@ s.serve_forever()
   NO_TYPE="$(jq -n '{hook_event_name:"Notification", message:"Claude needs your permission to use Edit"}')"
   esignal blocked_no_type "$(with_transcript "$NO_TYPE" "$TRANSCRIPT" b5)" "$WORK/s13g"
   expect_last blocked_without_type '.body.signal.kind == "blocked" and .body.signal.detail == "Edit"'
+
+  # 13j. The production prompt has no tool_input: the command is the last assistant entry's tool_use
+  #      in the transcript, redacted (first word, up to 4 more plain words, 80 characters).
+  # tool_transcript <name> <input-json> [tool]: the route line, then an assistant entry with one tool_use.
+  tool_transcript() {
+    local f="$WORK/tt-$1.jsonl"
+    cp "$TRANSCRIPT" "$f"
+    jq -cn --argjson i "$2" --arg n "${3:-Bash}" \
+      '{type:"assistant", message:{role:"assistant", content:[{type:"text", text:"Pushing."}, {type:"tool_use", id:"toolu_1", name:$n, input:$i}]}}' >>"$f"
+    printf '%s' "$f"
+  }
+  blocked_from_transcript() { # <name> <command> <expected detail>
+    : >"$SERVER_LOG"
+    local tp ev
+    tp="$(tool_transcript "$1" "$(jq -cn --arg c "$2" '{command:$c, description:"d"}')")"
+    ev="$(jq -n '{hook_event_name:"Notification", notification_type:"permission_prompt", message:"Claude needs your permission to use Bash"}')"
+    esignal "t_$1" "$(with_transcript "$ev" "$tp" "t$1")" "$WORK/s13t$1"
+    expect_last "transcript_$1" ".body.signal.kind == \"blocked\" and .body.signal.detail == $(jq -n --arg w "$3" '$w')"
+  }
+  blocked_from_transcript safe 'git push --force-with-lease origin claude/zealous-x' 'Bash: git push'
+  blocked_from_transcript five_words 'npm run build extra more words here' 'Bash: npm run build extra more'
+  blocked_from_transcript var_stops 'git push origin FOO=bar main' 'Bash: git push origin'
+  blocked_from_transcript url_stops 'curl -fsSL https://example.com/x.sh' 'Bash: curl'
+  blocked_from_transcript quote_stops 'echo hello "secret word" tail' 'Bash: echo hello'
+  blocked_from_transcript at_stops 'ssh user@host ls' 'Bash: ssh'
+  blocked_from_transcript flag_secret_short 'mysql -u root -p hunter2' 'Bash: mysql'
+  blocked_from_transcript flag_secret_long 'tool --password hunter2' 'Bash: tool'
+  blocked_from_transcript bare_token_place2 'sshpass ssh AKIAIOSFODNN7EXAMPLEwJalrXUtnFEMIK7MDENG' 'Bash: sshpass ssh'
+  blocked_from_transcript first_word_40 "$(printf 'b%.0s' $(seq 1 36)) x" 'Bash'
+  blocked_from_transcript first_word_odd 'TOKEN=hunter2 make deploy' 'Bash'
+  LONG4="$(printf 'a%.0s' $(seq 1 20))"
+  blocked_from_transcript cut_80 "git $LONG4 $LONG4 $LONG4 $LONG4 y" "Bash: git $LONG4 $LONG4 $LONG4 ${LONG4:0:13}"
+    # ...the last assistant entry only, and only a call to the prompting tool
+  : >"$SERVER_LOG"
+  MIXED="$WORK/tt-mixed.jsonl"; cp "$TRANSCRIPT" "$MIXED"
+  jq -cn '{type:"assistant", message:{content:[{type:"tool_use", id:"a", name:"Bash", input:{command:"rm old"}}]}}' >>"$MIXED"
+  jq -cn '{type:"assistant", message:{content:[{type:"tool_use", id:"b", name:"Edit", input:{file_path:"/x"}}]}}' >>"$MIXED"
+  : >"$SERVER_LOG"
+  TWO="$WORK/tt-two.jsonl"; cp "$TRANSCRIPT" "$TWO"
+  jq -cn '{type:"assistant", message:{content:[{type:"tool_use", id:"a", name:"Bash", input:{command:"rm old"}}, {type:"tool_use", id:"b", name:"Bash", input:{command:"ls"}}]}}' >>"$TWO"
+  esignal t_two "$(with_transcript "$REAL_PROMPT" "$TWO" ttwo)" "$WORK/s13ttwo"
+  expect_last two_calls_tool_name_only '.body.signal.detail == "Bash"'
+  # ...real transcripts write each content block of a message as its own line, sharing message.id:
+  #    two Bash calls in one message -> tool name alone; one call (an earlier message's call is not counted) -> the command
+  : >"$SERVER_LOG"
+  PAR="$WORK/tt-par.jsonl"; cp "$TRANSCRIPT" "$PAR"
+  jq -cn '{type:"assistant", message:{id:"msg_1", content:[{type:"tool_use", id:"a", name:"Bash", input:{command:"git status"}}]}}' >>"$PAR"
+  jq -cn '{type:"assistant", message:{id:"msg_1", content:[{type:"tool_use", id:"b", name:"Bash", input:{command:"git push origin x"}}]}}' >>"$PAR"
+  esignal t_par "$(with_transcript "$REAL_PROMPT" "$PAR" tpar)" "$WORK/s13tpar"
+  expect_last parallel_lines_tool_name_only '.body.signal.detail == "Bash"'
+  : >"$SERVER_LOG"
+  ONE="$WORK/tt-one.jsonl"; cp "$TRANSCRIPT" "$ONE"
+  jq -cn '{type:"assistant", message:{id:"msg_1", content:[{type:"tool_use", id:"a", name:"Bash", input:{command:"git status"}}]}}' >>"$ONE"
+  jq -cn '{type:"assistant", message:{id:"msg_2", content:[{type:"tool_use", id:"b", name:"Bash", input:{command:"git push origin x"}}]}}' >>"$ONE"
+  esignal t_one "$(with_transcript "$REAL_PROMPT" "$ONE" tone)" "$WORK/s13tone"
+  expect_last one_line_per_message_command '.body.signal.detail == "Bash: git push origin x"'
+  : >"$SERVER_LOG"
+  esignal t_mixed "$(with_transcript "$REAL_PROMPT" "$MIXED" tmixed)" "$WORK/s13tmixed"
+  expect_last transcript_other_tool_not_used '.body.signal.detail == "Bash"'
+  # ...a prompt that does carry tool_input.command wins over the transcript
+  : >"$SERVER_LOG"
+  esignal t_wins "$(with_transcript "$PROMPT" "$(tool_transcript wins '{"command":"ls -la"}')" twins)" "$WORK/s13twins"
+  expect_last tool_input_command_wins '.body.signal.detail == "Bash: git reset"'
+  # ...no tool_use in the transcript -> the tool name alone
+  : >"$SERVER_LOG"
+  esignal t_none "$(with_transcript "$REAL_PROMPT" "$TRANSCRIPT" tnone)" "$WORK/s13tnone"
+  expect_last no_command_tool_alone '.body.signal.detail == "Bash"'
 
   # 14. Any other notification (an idle prompt) -> nothing
   : >"$SERVER_LOG"

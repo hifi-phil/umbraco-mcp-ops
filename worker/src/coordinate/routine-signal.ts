@@ -5,7 +5,7 @@
 
 import { parseRoutineSignal, type RoutineSignal, type RoutineUpdate } from "@orchestrator/graph/routines/from-routine";
 import { EVENTS, type Event } from "@orchestrator/graph/constants/events";
-import { depsFor, type CoordinateResult, type Deps, type PendingFire } from "./types";
+import { BLOCKED_WATCHDOG_MINUTES, depsFor, type CoordinateResult, type Deps, type PendingFire } from "./types";
 import { coordinateWebhook } from "./webhook";
 import { alreadyApplied, logDeduped } from "./outcome-dedupe";
 import { expirePendingFire, lastStepSentence, recoverOutcome, type WatchdogResult } from "./watchdog";
@@ -143,7 +143,11 @@ async function noteBlocked(deps: Deps, pending: PendingFire, detail: string): Pr
   const at = new Date().toISOString();
   const already = pending.blocked === true;
   // The record first: a comment that fails to post isn't retried into a second.
-  await deps.setPendingFire({ ...pending, lastStep: step, lastStepAt: at, blocked: true });
+  // Due BLOCKED_WATCHDOG_MINUTES from this signal, never later than it already was; the DO's
+  // setPendingFire keeps a blocked fire's dueAt, so its alarm follows and heartbeats don't push it out.
+  const blockedDue = Date.now() + BLOCKED_WATCHDOG_MINUTES * 60_000;
+  const dueAt = pending.dueAt !== undefined ? Math.min(pending.dueAt, blockedDue) : blockedDue;
+  await deps.setPendingFire({ ...pending, lastStep: step, lastStepAt: at, blocked: true, dueAt: already ? pending.dueAt ?? dueAt : dueAt });
   await deps.recordStatus(pending, { kind: "step", step, at });
   if (already) return { outcome: "blocked_already_noted" };
   try {
@@ -151,7 +155,9 @@ async function noteBlocked(deps: Deps, pending: PendingFire, detail: string): Pr
       pending.owner,
       pending.repo,
       pending.issueNumber,
-      `⏸️ \`${pending.run}\` is waiting for a permission it can't get unattended: \`${quote(detail)}\`. (Automatic, from the orchestrator.)`,
+      `⏸️ \`${pending.run}\` is waiting for a permission it can't get unattended: \`${quote(detail)}\`. ` +
+        `The session may still be running at its prompt: stop it, and don't approve the prompt, before re-adding the trigger label, or two sessions end up on one branch. ` +
+        `If nothing changes, the watchdog checks in ${BLOCKED_WATCHDOG_MINUTES} minutes. (Automatic, from the orchestrator.)`,
     );
   } catch (e) {
     console.error("blocked comment failed:", e instanceof Error ? e.message : e);

@@ -56,7 +56,7 @@ record the run); without `AGENT_OUTCOMES_TOKEN` the Worker refuses what they sen
   once a minute. It keeps the watchdog's deadline moving, and an expiry quotes the last step.
   It never reports an outcome and infers nothing from a tool call's text.
 - `Notification` for a permission prompt (`report-early-end.sh`): **blocked**, naming the tool,
-  plus the command's first word when the event carries one and it is a plain command name. The Worker comments at once.
+  plus the command's first plain words (up to 5, 20 characters each after the first, cut at 80 characters, ending before the first flag (a word starting with `-`) and at the first word with `=`, `:`, `@`, a quote or other odd characters; read from the transcript when the event has no `tool_input`, and only when the last assistant message has a single call to that tool). The Worker comments at once and the watchdog is then due 10 minutes later.
 - `SessionEnd` (`report-early-end.sh`): **ended**, unless it delivered an outcome
   for this run (`post-outcome.sh`). The Worker then treats the run as the watchdog would on expiry.
 
