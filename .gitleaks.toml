@@ -11,12 +11,7 @@ description = "Test and eval fixtures, checked by hand"
 paths = [
   '''^plugins/agent-outcomes/hooks/test/run\.sh$''',
   '''^plugins/mcp-issue-loop/evals/review/recordings/''',
-  '''^plugins/mcp-issue-loop/evals/review/cases\.json
-  '''^e2e/stub/test/index\.test\.ts$''',
-  '''^e2e/driver/hook\.ts$''',
-  '''^worker/test/github-app\.test\.ts$''',
-]
-'',
+  '''^plugins/mcp-issue-loop/evals/review/cases\.json$''',
   '''^e2e/stub/test/index\.test\.ts$''',
   '''^e2e/driver/hook\.ts$''',
   '''^worker/test/github-app\.test\.ts$''',
