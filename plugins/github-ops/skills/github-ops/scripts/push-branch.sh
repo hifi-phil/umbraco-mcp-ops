@@ -12,6 +12,9 @@
 # On success it prints one line saying what it pushed:
 #   push-branch: pushed <branch> -> origin/<branch> at <short sha>
 #
+# When origin has dev (vN/dev for vN/... branches) it also refuses a branch cut from main
+# instead of dev, and prints how to recover.
+#
 # Exits non-zero, with the reason, on anything it won't do or when the push fails.
 set -uo pipefail
 
@@ -32,6 +35,40 @@ case "$BRANCH" in
     exit 2
     ;;
 esac
+
+# Refuse a branch that was cut from the default branch when origin has an integration
+# branch (dev, or vN/dev for a vN/... branch). A rule that lives only in skill text gets
+# skipped, so check where the branch came from. Main-only repos (no dev) are unaffected.
+# Fails open (push goes ahead) when the comparison can't be made, e.g. a shallow clone.
+DEVB="dev"; MAINB="main"
+case "$BRANCH" in
+  v[0-9]*/*)
+    VL="${BRANCH%%/*}"
+    DEVB="$VL/dev"
+    if git -C "$DIR" ls-remote --exit-code --heads origin "$VL/main" >/dev/null 2>&1; then MAINB="$VL/main"; fi
+    ;;
+esac
+if git -C "$DIR" ls-remote --exit-code --heads origin "$DEVB" >/dev/null 2>&1 \
+  && git -C "$DIR" fetch --quiet origin "+refs/heads/$DEVB:refs/remotes/origin/$DEVB" "+refs/heads/$MAINB:refs/remotes/origin/$MAINB" 2>/dev/null; then
+  DEV_SHA="$(git -C "$DIR" rev-parse "refs/remotes/origin/$DEVB")"
+  MAIN_SHA="$(git -C "$DIR" rev-parse "refs/remotes/origin/$MAINB")"
+  if [ "$DEV_SHA" != "$MAIN_SHA" ] && ! git -C "$DIR" merge-base --is-ancestor "$DEV_SHA" "$MAIN_SHA" 2>/dev/null; then
+    if MB="$(git -C "$DIR" merge-base HEAD "$DEV_SHA" 2>/dev/null)"; then
+      if git -C "$DIR" merge-base --is-ancestor "$MB" "$MAIN_SHA" 2>/dev/null; then
+        {
+          echo "push-branch: won't push '$BRANCH': it was cut from $MAINB, not from $DEVB, and origin has $DEVB. Loop PRs build on $DEVB. Recover, never force:"
+          echo "  git fetch origin $DEVB"
+          echo "  git switch -c <new-branch> origin/$DEVB, then git cherry-pick the commits of this work"
+          echo "  (or, to keep this branch: git merge --no-edit origin/$DEVB, resolve conflicts)"
+          echo "  then run push-branch.sh again."
+        } >&2
+        exit 2
+      fi
+    else
+      echo "push-branch: couldn't compare '$BRANCH' with origin/$DEVB (shallow clone?); pushing without the base check." >&2
+    fi
+  fi
+fi
 
 # Refuse rather than force. A rejected push prints the allowed recovery (below), never a force.
 git -C "$DIR" push --no-force-with-lease --set-upstream origin "refs/heads/$BRANCH:refs/heads/$BRANCH"

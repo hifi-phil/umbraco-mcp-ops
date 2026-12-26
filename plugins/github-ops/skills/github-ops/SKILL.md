@@ -98,7 +98,7 @@ inside a checked-out clone with node/npm installed. Before editing repo files, r
 - **Working tree exists (on either path):** edit locally and use the native tooling
   (`npm version`, `npm install --package-lock-only`, formatters, tests). Commit, then push
   the branch with **`bash ~/.claude/skills/github-ops/scripts/push-branch.sh`** (`-C <dir>` for another repo): it pushes the
-  current branch only, never forces, and refuses `main`/`dev`. In a routine it's the only
+  current branch only, never forces, and refuses `main`/`dev`. When origin has `dev` (`vN/dev` for a `vN/...` branch) it also refuses a branch cut from the default branch and prints how to recover (cut from `origin/dev`, or merge `origin/dev` in). In a routine it's the only
   push allowed to run without asking, so use it there rather than `git push`. If git's reason
   is missing auth, ignore the printed recovery and push the edited files with the MCP
   `push_files` tool instead. Otherwise, if the push
