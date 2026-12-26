@@ -32,7 +32,7 @@
 # session); the environment *build* log is not visible to the session.
 set -u
 
-VERSION="38"                                  # log marker only: busting the env cache is the stub's `rebuild:`
+VERSION="39"                                  # log marker only: busting the env cache is the stub's `rebuild:`
 REPO="https://github.com/hifi-phil/umbraco-mcp-ops"
 SKILLS_DEST="$HOME/.claude/skills"
 AGENTS_DEST="$HOME/.claude/agents"
@@ -91,6 +91,10 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
     # (release 2.2.4's review, #278), so any other push still needs a person. Each path is
     # allowed in both spellings (~ and expanded). Idempotent; also removes the broad
     # `git push` rule an earlier version added.
+    # Denied outright (#619): git push, pull and rebase fail at once with an error the session
+    # can read, instead of waiting at a prompt nobody answers. A deny rule matches the
+    # command line, so `bash .../push-branch.sh` (which runs git push inside) is not blocked.
+    # npm ci and npm pack are allowed because worker-env and the discuss loop run them.
     if command -v jq >/dev/null 2>&1; then
       [ -f "$SETTINGS" ] || echo '{}' > "$SETTINGS"
       tmp="$(mktemp)"
@@ -113,9 +117,11 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
                 "Bash(git stash apply:*)", "Bash(git stash drop:*)",
                 "Bash(git branch:*)", "Bash(git restore:*)",
                 "Bash(git rm:*)", "Bash(git mv:*)", "Bash(git status:*)",
-                "Bash(git rev-parse:*)", "Bash(git merge-base:*)"]) | unique)
+                "Bash(git rev-parse:*)", "Bash(git merge-base:*)",
+                "Bash(npm ci:*)", "Bash(npm pack:*)"]) | unique)
+            | .permissions.deny = ((.permissions.deny // []) + ["Bash(git push:*)", "Bash(git pull:*)", "Bash(git rebase:*)"] | unique)
           ' "$SETTINGS" > "$tmp" 2>>"$LOG"; then
-        mv "$tmp" "$SETTINGS"; echo "allowed: log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh, local git (no git push)"
+        mv "$tmp" "$SETTINGS"; echo "allowed: log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh, local git (no git push), npm ci/pack; denied: git push, pull, rebase"
       else
         rm -f "$tmp"; echo "WARN: could not allow log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh or local git (jq merge failed)"
       fi
