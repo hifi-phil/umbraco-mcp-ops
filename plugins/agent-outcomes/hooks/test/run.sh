@@ -552,11 +552,34 @@ s.serve_forever()
   echo "Commit: abc" | AGENT_OUTCOMES_STATE="$WORK/wl-both" WORK_LOG_ENDPOINT="http://127.0.0.1:${PORT}/log" \
     WORK_LOG_TRANSCRIPT="$TOK_T" bash "$WORK_LOG_ENTRY" add build >/dev/null 2>&1
   wl_allowed worklog_hashes_agree "$WORK/wl-both" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
-  # token known only to post-outcome.sh (log-entry.sh found none): the pre-token failure is accepted
-  mkdir -p "$WORK/wl-pre"
-  echo x | AGENT_OUTCOMES_STATE="$WORK/wl-pre" WORK_LOG_ENDPOINT="http://127.0.0.1:${PORT}/log" \
-    WORK_LOG_TRANSCRIPT="$WORK/none.jsonl" bash "$WORK_LOG_ENTRY" add build >/dev/null 2>&1
+  # token known only to post-outcome.sh (log-entry.sh read a transcript naming this run but with no token):
+  # the failure is recorded under the run's key, and only this run's gate opens
+  TOK_N="$WORK/tok-none.jsonl"
+  jq -cn '{type:"user", message:{content:"route=issue-build-loop repo=hifi-phil/umbraco-mcp-ops number=412"}}' >"$TOK_N"
+  TOK_O="$WORK/tok-other.jsonl"
+  jq -cn '{type:"user", message:{content:"route=issue-build-loop repo=hifi-phil/umbraco-mcp-ops number=413"}}' >"$TOK_O"
+  pre() { # <state> <transcript>: a pre-token failure written by log-entry.sh
+    mkdir -p "$1"
+    echo x | AGENT_OUTCOMES_STATE="$1" WORK_LOG_ENDPOINT="http://127.0.0.1:${PORT}/log" \
+      WORK_LOG_TRANSCRIPT="$2" bash "$WORK_LOG_ENTRY" add build >/dev/null 2>&1
+  }
+  pre "$WORK/wl-pre" "$TOK_N"
   wl_allowed worklog_pretoken_failure_accepted "$WORK/wl-pre" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # another run's pre-token failure must not open this run's gate
+  pre "$WORK/wl-pre-other" "$TOK_O"
+  wl_refused worklog_pretoken_other_run_refused "$WORK/wl-pre-other" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # a transcript-less failure names no run, so records nothing and opens nothing
+  pre "$WORK/wl-pre-none" "$WORK/none.jsonl"
+  wl_refused worklog_pretoken_no_transcript_refused "$WORK/wl-pre-none" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # a stale pre-token file (older than 360 minutes) does not open the gate
+  pre "$WORK/wl-pre-stale" "$TOK_N"
+  find "$WORK/wl-pre-stale" -name 'worklog-pretoken-*' -exec touch -d '7 hours ago' {} +
+  wl_refused worklog_pretoken_stale_refused "$WORK/wl-pre-stale" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # a pre-token file with no `failed build` line does not open it either
+  mkdir -p "$WORK/wl-pre-nofail"
+  pre "$WORK/wl-pre-nofail" "$TOK_N"
+  for f in "$WORK/wl-pre-nofail"/worklog-pretoken-*; do echo "note" >"$f"; done
+  wl_refused worklog_pretoken_no_failed_line_refused "$WORK/wl-pre-nofail" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
   # the WORK_LOG_TOKEN path: an explicit token with its entry recorded
   mkdir -p "$WORK/wl-env"; echo "ok build" >"$WORK/wl-env/worklog-$(wkey)"
   : >"$SERVER_LOG"

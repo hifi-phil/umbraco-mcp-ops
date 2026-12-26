@@ -207,9 +207,16 @@ if grep -q "unknown category" "$REC/worklog-$KEY" 2>/dev/null; then echo "FAIL [
 echo "" | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" --token empt add build >/dev/null
 EKEY="$(printf '%s' empt | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
 if [ ! -e "$REC/worklog-$EKEY" ]; then echo "PASS [record_empty_body_not_recorded]"; pass=$((pass+1)); else echo "FAIL [record_empty_body_not_recorded]"; fail=$((fail+1)); fi
-# no token anywhere: the failure goes to the unkeyed pre-token file
-echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" add build >/dev/null
-check record_pretoken "$(cat "$REC/worklog-pretoken" 2>/dev/null)" "failed build: no log_token"
+# no token, but a transcript naming the run: the failure goes to a pre-token file keyed by the run line
+RUNL="route=issue-build-loop repo=o/r number=7"
+jq -cn --arg c "$RUNL" '{type:"user", message:{content:$c}}' >"$WORK/notok.jsonl"
+echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/notok.jsonl" bash "$SCRIPT" add build >/dev/null
+RKEY="$(printf '%s' "$RUNL" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
+check record_pretoken "$(cat "$REC/worklog-pretoken-$RKEY" 2>/dev/null)" "failed build: no log_token"
+# no transcript at all: nothing names a run, so nothing is recorded
+REC2="$WORK/rec2"; rm -rf "$REC2"
+echo x | run AGENT_OUTCOMES_STATE="$REC2" WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/missing.jsonl" bash "$SCRIPT" add build >/dev/null
+if [ ! -e "$REC2" ] || [ -z "$(ls "$REC2")" ]; then echo "PASS [record_pretoken_no_run_not_recorded]"; pass=$((pass+1)); else echo "FAIL [record_pretoken_no_run_not_recorded]"; fail=$((fail+1)); fi
 check record_failed "$(cat "$REC/worklog-$BKEY" 2>/dev/null)" "failed build: the Worker answered 401"
 check record_no_token_in_state "$(ls "$REC")" "worklog-"
 # the state dir holds hashes only: no file name has a token, and no file's text has one
