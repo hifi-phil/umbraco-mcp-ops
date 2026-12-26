@@ -192,5 +192,68 @@ for args in "--token t --help" "--token t -h" "--token t add --help" "--token t 
 done
 [ "$before" = "$(requests)" ] && { echo "PASS [help_sends_nothing]"; pass=$((pass+1)); } || { echo "FAIL [help_sends_nothing]"; fail=$((fail+1)); }
 
+# 10. The write record (#608): ok / failed lines keyed by a hash of the token, never the token.
+REC="$WORK/rec"; rm -rf "$REC"
+echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" --token tok add build >/dev/null
+echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" --token bad add build >/dev/null
+echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" --token tok add journal judgment-call >/dev/null
+echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" --token tok add journal nonsense >/dev/null
+KEY="$(printf '%s' tok | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
+BKEY="$(printf '%s' bad | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
+check record_ok "$(cat "$REC/worklog-$KEY" 2>/dev/null)" "ok build"
+check record_ok_journal "$(cat "$REC/worklog-$KEY" 2>/dev/null)" "ok journal"
+if grep -q "unknown category" "$REC/worklog-$KEY" 2>/dev/null; then echo "FAIL [record_validation_not_recorded]"; fail=$((fail+1)); else echo "PASS [record_validation_not_recorded]"; pass=$((pass+1)); fi
+# an empty build body is the agent's own error: nothing recorded, so the gate stays closed
+echo "" | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" --token empt add build >/dev/null
+EKEY="$(printf '%s' empt | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
+if [ ! -e "$REC/worklog-$EKEY" ]; then echo "PASS [record_empty_body_not_recorded]"; pass=$((pass+1)); else echo "FAIL [record_empty_body_not_recorded]"; fail=$((fail+1)); fi
+# no token, but a transcript naming the run: the failure goes to a pre-token file keyed by the run line
+RUNL="route=issue-build-loop repo=o/r number=7"
+jq -cn --arg c "$RUNL" '{type:"user", message:{content:$c}}' >"$WORK/notok.jsonl"
+echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/notok.jsonl" bash "$SCRIPT" add build >/dev/null
+RKEY="$(printf '%s' "$RUNL" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
+check record_pretoken "$(cat "$REC/worklog-pretoken-$RKEY" 2>/dev/null)" "failed build: no log_token"
+# a transcript that exists but names no run: nothing is recorded either
+printf '%s\n' '{"type":"user","message":{"content":"hello"}}' >"$WORK/norun.jsonl"
+REC3="$WORK/rec3"; rm -rf "$REC3"
+echo x | run AGENT_OUTCOMES_STATE="$REC3" WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/norun.jsonl" bash "$SCRIPT" add build >/dev/null
+if [ ! -e "$REC3" ] || [ -z "$(ls "$REC3")" ]; then echo "PASS [record_pretoken_transcript_names_no_run]"; pass=$((pass+1)); else echo "FAIL [record_pretoken_transcript_names_no_run]"; fail=$((fail+1)); fi
+# no WORK_LOG_TRANSCRIPT: the newest transcript in the config dir names the run (no token)
+CFG="$WORK/cfg-newest"; rm -rf "$CFG"; mkdir -p "$CFG/projects/x"
+cp "$WORK/notok.jsonl" "$CFG/projects/x/s.jsonl"
+REC4="$WORK/rec4"; rm -rf "$REC4"
+echo x | env -u WORK_LOG_ENDPOINT -u AGENT_OUTCOMES_ENDPOINT -u WORK_LOG_TOKEN -u WORK_LOG_TRANSCRIPT -u AGENT_OUTCOMES_TRANSCRIPT CLAUDE_CONFIG_DIR="$CFG" AGENT_OUTCOMES_STATE="$REC4" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" add build >/dev/null 2>&1
+check record_pretoken_newest_transcript "$(cat "$REC4/worklog-pretoken-$RKEY" 2>/dev/null)" "failed build: no log_token"
+# no jq on PATH: the failure is still recorded (the run line is read with grep)
+REC5="$WORK/rec5"; rm -rf "$REC5"; NOJQ="$WORK/nojq-bin"; rm -rf "$NOJQ"; mkdir -p "$NOJQ"
+for b in bash sh grep sed head cut tr cat mkdir sha256sum shasum cksum printf find ls env dirname date curl; do p="$(command -v $b 2>/dev/null)" && ln -s "$p" "$NOJQ/$b"; done
+echo x | run PATH="$NOJQ" AGENT_OUTCOMES_STATE="$REC5" WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/notok.jsonl" "$NOJQ/bash" "$SCRIPT" add build >/dev/null 2>&1
+check record_pretoken_no_jq "$(cat "$REC5/worklog-pretoken-$RKEY" 2>/dev/null)" "failed build"
+# a known token and no jq / no curl: recorded under the token's hash, and the gate then opens
+for tool in jq curl; do
+  RECT="$WORK/rec-no-$tool"; rm -rf "$RECT"; NOT="$WORK/no-$tool-bin"; rm -rf "$NOT"; mkdir -p "$NOT"
+  for b in bash sh grep sed head cut tr cat mkdir sha256sum shasum cksum printf find ls env dirname date jq curl wc awk; do
+    [ "$b" = "$tool" ] && continue
+    p="$(command -v $b 2>/dev/null)" && ln -s "$p" "$NOT/$b"
+  done
+  echo x | run PATH="$NOT" AGENT_OUTCOMES_STATE="$RECT" WORK_LOG_ENDPOINT="$ENDPOINT" "$NOT/bash" "$SCRIPT" --token tok add build >/dev/null 2>&1
+  check "record_known_token_no_$tool" "$(cat "$RECT/worklog-$KEY" 2>/dev/null)" "failed build: $tool not available"
+done
+# no transcript at all: nothing names a run, so nothing is recorded
+REC2="$WORK/rec2"; rm -rf "$REC2"
+echo x | run AGENT_OUTCOMES_STATE="$REC2" WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/missing.jsonl" bash "$SCRIPT" add build >/dev/null
+if [ ! -e "$REC2" ] || [ -z "$(ls "$REC2")" ]; then echo "PASS [record_pretoken_no_run_not_recorded]"; pass=$((pass+1)); else echo "FAIL [record_pretoken_no_run_not_recorded]"; fail=$((fail+1)); fi
+check record_failed "$(cat "$REC/worklog-$BKEY" 2>/dev/null)" "failed build: the Worker answered 401"
+check record_no_token_in_state "$(ls "$REC")" "worklog-"
+# the state dir holds hashes only: no file name has a token, and no file's text has one
+# outside the "failed build: ..." reason (which quotes the Worker's answer, not the token)
+names="$(ls "$REC")"
+if printf '%s\n' "$names" | grep -q -E '(tok|bad|unreach|empt)$'; then echo "FAIL [record_hash_only]: a name carries a token"; fail=$((fail+1)); else echo "PASS [record_hash_only]"; pass=$((pass+1)); fi
+if sed -e 's/^failed [a-z]*: .*$//' "$REC"/worklog-* | grep -q -E 'tok|bad|unreach|empt'; then echo "FAIL [record_hash_only_content]"; fail=$((fail+1)); else echo "PASS [record_hash_only_content]"; pass=$((pass+1)); fi
+out="$(echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="http://127.0.0.1:1/log" bash "$SCRIPT" --token unreach add build)"; code=$?
+UKEY="$(printf '%s' unreach | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
+check record_unreachable "$(cat "$REC/worklog-$UKEY" 2>/dev/null)" "failed build: couldn't reach the Worker"
+[ "$code" -eq 0 ] && { echo "PASS [record_exit0]"; pass=$((pass+1)); } || { echo "FAIL [record_exit0]"; fail=$((fail+1)); }
+
 echo "work-log tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
