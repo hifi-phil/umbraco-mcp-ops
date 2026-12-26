@@ -173,7 +173,7 @@ s.serve_forever()
   esignal blocked "$(with_transcript "$PROMPT" "$TRANSCRIPT" b1)" "$WORK/s13"
   expect_last permission_blocked '.auth == "Bearer tok" and .body.signal.kind == "blocked"
     and .body.signal.routine == "issue-build-loop" and .body.signal.issue == 412
-    and .body.signal.detail == "Bash: git reset --hard"'
+    and .body.signal.detail == "Bash: git reset"'
 
   # 13b. A session with no route line -> an end sends nothing either
   : >"$SERVER_LOG"
@@ -201,7 +201,7 @@ s.serve_forever()
   : >"$SERVER_LOG"
   ARGS="$(jq -n '{hook_event_name:"Notification", notification_type:"permission_prompt", tool_name:"Bash", tool_input:{command:"curl -u admin:hunter2 --password hunter2 https://x.io/"}}')"
   esignal args "$(with_transcript "$ARGS" "$TRANSCRIPT" b3)" "$WORK/s13h"
-  expect_last args_not_sent '.body.signal.detail == "Bash: curl -u"'
+  expect_last args_not_sent '.body.signal.detail == "Bash: curl"'
   # ...nor an inline VAR=secret standing as the first word
   : >"$SERVER_LOG"
   ENVW="$(jq -n '{hook_event_name:"Notification", notification_type:"permission_prompt", tool_name:"Bash", tool_input:{command:"TOKEN=hunter2 make deploy"}}')"
@@ -258,26 +258,36 @@ s.serve_forever()
     esignal "t_$1" "$(with_transcript "$ev" "$tp" "t$1")" "$WORK/s13t$1"
     expect_last "transcript_$1" ".body.signal.kind == \"blocked\" and .body.signal.detail == $(jq -n --arg w "$3" '$w')"
   }
-  blocked_from_transcript safe 'git push --force-with-lease origin claude/zealous-x' 'Bash: git push --force-with-lease origin claude/zealous-x'
-  blocked_from_transcript five_words 'npm run build --workspace worker extra more' 'Bash: npm run build --workspace worker'
+  blocked_from_transcript safe 'git push --force-with-lease origin claude/zealous-x' 'Bash: git push'
+  blocked_from_transcript five_words 'npm run build extra more words here' 'Bash: npm run build extra more'
   blocked_from_transcript var_stops 'git push origin FOO=bar main' 'Bash: git push origin'
-  blocked_from_transcript url_stops 'curl -fsSL https://example.com/x.sh' 'Bash: curl -fsSL'
+  blocked_from_transcript url_stops 'curl -fsSL https://example.com/x.sh' 'Bash: curl'
   blocked_from_transcript quote_stops 'echo hello "secret word" tail' 'Bash: echo hello'
   blocked_from_transcript at_stops 'ssh user@host ls' 'Bash: ssh'
+  blocked_from_transcript flag_secret_short 'mysql -u root -p hunter2' 'Bash: mysql'
+  blocked_from_transcript flag_secret_long 'tool --password hunter2' 'Bash: tool'
+  blocked_from_transcript bare_token_place2 'sshpass ssh AKIAIOSFODNN7EXAMPLEwJalrXUtnFEMIK7MDENG' 'Bash: sshpass ssh'
+  blocked_from_transcript first_word_40 "$(printf 'b%.0s' $(seq 1 36)) x" 'Bash'
   blocked_from_transcript first_word_odd 'TOKEN=hunter2 make deploy' 'Bash'
-  LONG4="$(printf 'a%.0s' $(seq 1 40))"
-  blocked_from_transcript cut_80 "git $LONG4 $LONG4 $LONG4 y" "Bash: git $LONG4 ${LONG4:0:35}"
+  LONG4="$(printf 'a%.0s' $(seq 1 20))"
+  blocked_from_transcript cut_80 "git $LONG4 $LONG4 $LONG4 $LONG4 y" "Bash: git $LONG4 $LONG4 $LONG4 ${LONG4:0:13}"
     # ...the last assistant entry only, and only a call to the prompting tool
   : >"$SERVER_LOG"
   MIXED="$WORK/tt-mixed.jsonl"; cp "$TRANSCRIPT" "$MIXED"
   jq -cn '{type:"assistant", message:{content:[{type:"tool_use", id:"a", name:"Bash", input:{command:"rm old"}}]}}' >>"$MIXED"
   jq -cn '{type:"assistant", message:{content:[{type:"tool_use", id:"b", name:"Edit", input:{file_path:"/x"}}]}}' >>"$MIXED"
+  : >"$SERVER_LOG"
+  TWO="$WORK/tt-two.jsonl"; cp "$TRANSCRIPT" "$TWO"
+  jq -cn '{type:"assistant", message:{content:[{type:"tool_use", id:"a", name:"Bash", input:{command:"rm old"}}, {type:"tool_use", id:"b", name:"Bash", input:{command:"ls"}}]}}' >>"$TWO"
+  esignal t_two "$(with_transcript "$REAL_PROMPT" "$TWO" ttwo)" "$WORK/s13ttwo"
+  expect_last two_calls_tool_name_only '.body.signal.detail == "Bash"'
+  : >"$SERVER_LOG"
   esignal t_mixed "$(with_transcript "$REAL_PROMPT" "$MIXED" tmixed)" "$WORK/s13tmixed"
   expect_last transcript_other_tool_not_used '.body.signal.detail == "Bash"'
   # ...a prompt that does carry tool_input.command wins over the transcript
   : >"$SERVER_LOG"
   esignal t_wins "$(with_transcript "$PROMPT" "$(tool_transcript wins '{"command":"ls -la"}')" twins)" "$WORK/s13twins"
-  expect_last tool_input_command_wins '.body.signal.detail == "Bash: git reset --hard"'
+  expect_last tool_input_command_wins '.body.signal.detail == "Bash: git reset"'
   # ...no tool_use in the transcript -> the tool name alone
   : >"$SERVER_LOG"
   esignal t_none "$(with_transcript "$REAL_PROMPT" "$TRANSCRIPT" tnone)" "$WORK/s13tnone"

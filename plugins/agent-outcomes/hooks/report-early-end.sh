@@ -22,8 +22,9 @@
 # Which run this is comes from the session's own first prompt (signal-lib.sh,
 # no fallback to another session's run); a session the Worker didn't fire sends nothing. The detail is quoted on GitHub,
 # so it never carries more than the tool's name and a command's first words: at most 5,
-# plain words only, cut at 80 characters, ending at the first word with `=`, `:`, `@`, a quote or any
-# other odd character (a short credential like `-u user:pass` stops the list there).
+# plain words only, cut at 80 characters, ending before the first flag (a word starting with `-`, which
+# is where a plain-word credential like `-p hunter2` begins) and at the first word with `=`, `:`, `@`, a
+# quote or any other odd character. With several calls to the tool in one turn, the tool's name alone.
 #
 # Env: AGENT_OUTCOMES_ENDPOINT / _TOKEN / _STATE / _LOG, as report-completion.sh.
 set -uo pipefail
@@ -70,24 +71,26 @@ case "$(printf '%s' "$EVENT" | jq -r '.hook_event_name // empty' 2>/dev/null)" i
       TOOL="$(printf '%s' "$MSG" | sed -nE 's/.*permission to (use|run) ([^ ]+).*/\2/p' | head -n1)"
     fi
     # The Notification event usually has no tool_input: the command is then the pending tool_use in
-    # the transcript (the last assistant entry's call to this tool), as the Stop branch reads it.
+    # the transcript (the last assistant entry's call to this tool). With more than one such call in that
+    # entry we can't tell which one is prompting, so no command is sent.
     RAW="$(printf '%s' "$EVENT" | jq -r '(.tool_input // {}) | (.command // empty) | select(type == "string")' 2>/dev/null)"
     TP="$(printf '%s' "$EVENT" | jq -r '.transcript_path // empty' 2>/dev/null)"
     if [ -z "$RAW" ] && [ -n "$TOOL" ] && [ -n "$TP" ] && [ -f "$TP" ]; then
       RAW="$(jq -rs --arg tool "$TOOL" '
         [.[] | select(.type == "assistant")] | last // {}
-        | [(.message.content? // []) | arrays | .[] | select(.type == "tool_use" and .name == $tool)] | last // {}
-        | .input.command? // empty | select(type == "string")' "$TP" 2>/dev/null)"
+        | [(.message.content? // []) | arrays | .[] | select(.type == "tool_use" and .name == $tool)]
+        | select(length == 1) | .[0] | .input.command? // empty | select(type == "string")' "$TP" 2>/dev/null)"
     fi
-    # Redacted: the first word, then up to 4 more, each only letters, digits and `._+/-` (up to 40, the first up to 32);
-    # the list stops at the first word with anything else (an inline VAR=secret, a URL, a quote, `@`, a
+    # Redacted: the first word, then up to 4 more, each only letters, digits and `._+/-` (up to 20, the first up to 32, so a 40-character key never passes);
+    # the list stops before the first word starting with `-` (a flag may take a secret as its next word) and at the first word with anything else (an inline VAR=secret, a URL, a quote, `@`, a
     # glued operator). A non-string command is dropped. Cut at 80 characters.
     CMD=""
     N=0
     set -f
     for W in $(printf '%s' "$RAW" | one_line 200); do
-      # A command name is short (32), which also keeps a bare 40-character token out of the first place.
-      printf '%s' "$W" | grep -qE "^[A-Za-z0-9._+/-]{1,$([ "$N" -eq 0 ] && echo 32 || echo 40)}$" || break
+      # A command or subcommand name is short: 32 for the first word, 20 after it (an AWS-style 40-character key stays out).
+      printf '%s' "$W" | grep -qE "^[A-Za-z0-9._+/-]{1,$([ "$N" -eq 0 ] && echo 32 || echo 20)}$" || break
+      case "$W" in -*) break ;; esac
       CMD="${CMD:+$CMD }$W"
       N=$((N+1))
       [ "$N" -ge 5 ] && break

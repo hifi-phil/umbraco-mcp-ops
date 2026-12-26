@@ -102,7 +102,7 @@ export type PendingFire = {
   retried?: boolean;
   // Set once the run has said it's waiting on a permission it can't get
   // unattended (routine-signal.ts's "blocked"), so that's commented once per fire.
-  // Its dueAt is then the blocked signal + BLOCKED_WATCHDOG_MINUTES (the DO keeps it).
+  // Its dueAt is then at most the blocked signal + BLOCKED_WATCHDOG_MINUTES (an earlier one stays; the DO keeps it).
   blocked?: boolean;
   // A fire the routines API rate-limited (FireRateLimited): not sent yet. The
   // alarm is set for deferUntil instead of the watchdog's timeout, and sends
