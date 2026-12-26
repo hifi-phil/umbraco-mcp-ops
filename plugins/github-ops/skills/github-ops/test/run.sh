@@ -123,5 +123,66 @@ git -C "$R" switch -q --detach HEAD
 out="$(bash "$SCRIPT" -C "$R" 2>&1)"; code=$?
 [ "$code" -ne 0 ] && [[ "$out" == *"not on a branch"* ]] && ok refuses_detached || no refuses_detached "code=$code"
 
+# 7. Base-branch check: with origin/dev ahead of main, a branch cut from main is refused.
+B="$WORK/base"; git init -q --bare "$B/o.git" 2>/dev/null || { mkdir -p "$B"; git init -q --bare "$B/o.git"; }
+git init -q -b main "$B/r"; BR="$B/r"
+git -C "$BR" remote add origin "$B/o.git"
+git -C "$BR" commit -q --allow-empty -m m0 && git -C "$BR" push -q origin main
+rsha() { git -C "$B/o.git" rev-parse --verify --quiet "refs/heads/$1"; }
+# 7a. no dev on origin: pushed as before.
+git -C "$BR" switch -q -c fix/nodev && git -C "$BR" commit -q --allow-empty -m w
+bash "$SCRIPT" -C "$BR" >/dev/null 2>&1 && [ -n "$(rsha fix/nodev)" ] && ok base_no_dev_pushes || no base_no_dev_pushes "not pushed"
+# dev == main: pushed.
+git -C "$BR" push -q origin main:dev
+git -C "$BR" switch -q main && git -C "$BR" switch -q -c fix/same && git -C "$BR" commit -q --allow-empty -m w
+bash "$SCRIPT" -C "$BR" >/dev/null 2>&1 && [ -n "$(rsha fix/same)" ] && ok base_dev_equals_main_pushes || no base_dev_equals_main_pushes "not pushed"
+# dev moves ahead.
+git -C "$BR" switch -q -c dev-work main && git -C "$BR" commit -q --allow-empty -m d1 && git -C "$BR" push -q origin dev-work:dev
+OLDDEV="$(git -C "$BR" rev-parse HEAD)"
+git -C "$BR" commit -q --allow-empty -m d2 && git -C "$BR" push -q origin dev-work:dev
+# 7b. cut from main: refused, recovery printed, nothing pushed.
+git -C "$BR" switch -q main && git -C "$BR" switch -q -c fix/frommain && git -C "$BR" commit -q --allow-empty -m w
+out="$(bash "$SCRIPT" -C "$BR" 2>&1)" && no base_main_refused "push went through" || {
+  [ -z "$(rsha fix/frommain)" ] && [[ "$out" == *"git switch -c <new-branch> origin/dev"* ]] && [[ "$out" == *"git fetch origin dev"* ]] && [[ "$out" != *"--force"* ]] && ok base_main_refused || no base_main_refused "$out"
+  # recovery by merging origin/dev lands
+  git -C "$BR" merge -q --no-edit origin/dev && bash "$SCRIPT" -C "$BR" >/dev/null 2>&1 && [ -n "$(rsha fix/frommain)" ] && ok base_main_recovery_lands || no base_main_recovery_lands "merge+push failed"
+}
+# 7c. cut from dev tip: pushed.
+git -C "$BR" switch -q -c fix/fromdev origin/dev && git -C "$BR" commit -q --allow-empty -m w
+bash "$SCRIPT" -C "$BR" >/dev/null 2>&1 && [ -n "$(rsha fix/fromdev)" ] && ok base_from_dev_pushes || no base_from_dev_pushes "not pushed"
+# 7d. cut from an older dev commit while dev moved on: pushed.
+git -C "$BR" switch -q -c fix/olddev "$OLDDEV" && git -C "$BR" commit -q --allow-empty -m w
+bash "$SCRIPT" -C "$BR" >/dev/null 2>&1 && [ -n "$(rsha fix/olddev)" ] && ok base_older_dev_pushes || no base_older_dev_pushes "not pushed"
+# 7e. v18/ branch: checked against v18/dev.
+git -C "$BR" push -q origin main:v18/main main:v18/dev
+git -C "$BR" switch -q -c vd main && git -C "$BR" commit -q --allow-empty -m v1 && git -C "$BR" push -q origin vd:v18/dev
+git -C "$BR" switch -q main && git -C "$BR" switch -q -c v18/frommain && git -C "$BR" commit -q --allow-empty -m w
+out="$(bash "$SCRIPT" -C "$BR" 2>&1)" && no base_v18_refused "push went through" || { [[ "$out" == *"origin/v18/dev"* ]] && [ -z "$(rsha v18/frommain)" ] && ok base_v18_refused || no base_v18_refused "$out"; }
+git -C "$BR" switch -q -c v18/fromdev origin/v18/dev && git -C "$BR" commit -q --allow-empty -m w
+bash "$SCRIPT" -C "$BR" >/dev/null 2>&1 && [ -n "$(rsha v18/fromdev)" ] && ok base_v18_from_dev_pushes || no base_v18_from_dev_pushes "not pushed"
+
+# 7f. released dev commit: main merges d1, dev moves on. A branch cut from d1 is refused;
+# merging origin/dev clears it.
+git -C "$BR" switch -q -c rel main && git -C "$BR" merge -q --no-edit "$OLDDEV" && git -C "$BR" push -q origin rel:main
+git -C "$BR" switch -q -c fix/released "$OLDDEV" && git -C "$BR" commit -q --allow-empty -m w
+out="$(bash "$SCRIPT" -C "$BR" 2>&1)" && no base_released_dev_refused "push went through" || {
+  [ -z "$(rsha fix/released)" ] && [[ "$out" == *"origin/dev"* ]] && ok base_released_dev_refused || no base_released_dev_refused "$out"
+  git -C "$BR" merge -q --no-edit origin/dev && bash "$SCRIPT" -C "$BR" >/dev/null 2>&1 && [ -n "$(rsha fix/released)" ] && ok base_released_dev_recovery_lands || no base_released_dev_recovery_lands "merge+push failed"
+}
+# 7g. dev behind main (fully inside it): a branch cut from main is pushed.
+C="$WORK/behind"; mkdir -p "$C"; git init -q --bare "$C/o.git"; git init -q -b main "$C/r"; CR="$C/r"
+git -C "$CR" remote add origin "$C/o.git"
+git -C "$CR" commit -q --allow-empty -m m0 && git -C "$CR" push -q origin main && git -C "$CR" push -q origin main:dev
+git -C "$CR" commit -q --allow-empty -m m1 && git -C "$CR" push -q origin main
+git -C "$CR" switch -q -c fix/behind && git -C "$CR" commit -q --allow-empty -m w
+bash "$SCRIPT" -C "$CR" >/dev/null 2>&1 && [ -n "$(git -C "$C/o.git" rev-parse --verify --quiet refs/heads/fix/behind)" ] && ok base_dev_behind_main_pushes || no base_dev_behind_main_pushes "not pushed"
+# 7h. fail open with a note: dev exists but main cannot be fetched (deleted on origin after dev was seen).
+D="$WORK/failopen"; mkdir -p "$D"; git init -q --bare "$D/o.git"; git init -q -b trunk "$D/r"; DR="$D/r"
+git -C "$DR" remote add origin "$D/o.git"
+git -C "$DR" commit -q --allow-empty -m t0 && git -C "$DR" push -q origin trunk:dev
+git -C "$DR" switch -q -c fix/nomain && git -C "$DR" commit -q --allow-empty -m w
+out="$(bash "$SCRIPT" -C "$DR" 2>&1)"; code=$?
+[ "$code" -eq 0 ] && [[ "$out" == *"couldn't check 'fix/nomain' against origin/dev"* ]] && [ -n "$(git -C "$D/o.git" rev-parse --verify --quiet refs/heads/fix/nomain)" ] && ok base_fetch_fail_open_note || no base_fetch_fail_open_note "code=$code out=$out"
+
 echo "push-branch tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
