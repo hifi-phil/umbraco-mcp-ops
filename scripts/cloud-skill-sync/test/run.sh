@@ -57,4 +57,15 @@ grep -q 'umbraco:bootstrap' "$STUB_LOG" && { echo "FAIL site-run-no-bootstrap-ca
 grep -q 'CREATE DATABASE \[FormsMcpDb\]' "$STUB_LOG" && echo "ok   site-run-creates-db" || { echo "FAIL site-run-creates-db"; fail=1; }
 [ "$(cksum < "$tmp/forms/demo-site/appsettings.local.json")" = "$before" ] && echo "ok   site-run-settings-unchanged" || { echo "FAIL site-run-settings-unchanged"; fail=1; }
 expect provider-missing-value 1 "needs a value" template --provider
+# --- cloud-skill-sync.sh's permissions merge (#619): deny git push/pull/rebase, no npm allow ---
+sync="$(cd "$(dirname "$script")" && pwd)/cloud-skill-sync.sh"
+ops="$(cd "$(dirname "$script")/../.." && pwd)"
+h="$tmp/home"; mkdir -p "$h/.claude"; echo '{"permissions":{"allow":["Bash(git push:*)","Bash(ls:*)"],"deny":["Bash(rm:*)"]}}' > "$h/.claude/settings.json"
+for _ in 1 2; do HOME="$h" OPS_SRC="$ops" SKILL_SYNC_LOG="$tmp/sync.log" timeout 120 bash "$sync" >>"$tmp/sync.out" 2>&1; done
+s="$h/.claude/settings.json"
+jqt() { jq -e "$1" "$s" >/dev/null 2>&1; }
+jqt '.permissions.deny | (index("Bash(git push:*)") and index("Bash(git pull:*)") and index("Bash(git rebase:*)") and index("Bash(rm:*)"))' && echo "ok   sync-denies-push-pull-rebase" || { echo "FAIL sync-denies-push-pull-rebase"; fail=1; }
+jqt '.permissions.deny | length == 4' && echo "ok   sync-deny-idempotent" || { echo "FAIL sync-deny-idempotent"; fail=1; }
+jqt '.permissions.allow | ((index("Bash(npm ci:*)") == null) and (index("Bash(npm pack:*)") == null) and index("Bash(bash ~/.claude/skills/github-ops/scripts/push-branch.sh:*)") and index("Bash(ls:*)"))' && echo "ok   sync-allows-push-branch-not-npm" || { echo "FAIL sync-allows-push-branch-not-npm"; tail -20 "$tmp/sync.out" | sed "s/^/     /"; fail=1; }
+jqt '.permissions.allow | index("Bash(git push:*)") | not' && echo "ok   sync-drops-git-push-allow" || { echo "FAIL sync-drops-git-push-allow"; fail=1; }
 exit "$fail"

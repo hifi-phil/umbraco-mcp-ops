@@ -1,7 +1,7 @@
 # The review's work log
 
 Only when the fire text has a `log_token=` (each run's token is its own; never retype it, `log-entry.sh` finds it). Load the `work-log` skill: it has the
-`read` and `add` calls. A failed read or write never stops the run.
+`read` and `add` calls. The entries are required: only a write that fails (`not logged: …`) may be skipped, quoting that line in the summary; `post-outcome.sh` refuses `review_passed` and `review_findings` without the build entry. A failed read never stops the run.
 
 ## Reading it (Step 2, after your findings are formed)
 

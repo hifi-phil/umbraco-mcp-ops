@@ -5,7 +5,7 @@ import { LABELS } from "@orchestrator/graph/constants/labels";
 import { reduce, rules } from "@orchestrator/graph/graph";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
-import { depsFor, type CoordinateResult, type Deps, type PendingFire } from "./types";
+import { BLOCKED_WATCHDOG_MINUTES, depsFor, type CoordinateResult, type Deps, type PendingFire } from "./types";
 import { coordinateWebhook } from "./webhook";
 import { OUTCOME_ROUTINE_PATTERN } from "./outcome-dedupe";
 import { applyEvent, deriveState, fireUnwatched, fireWatched, type FireOutcome } from "./apply";
@@ -145,8 +145,12 @@ export async function coordinateWatchdogExpired(deps: Deps, now = Date.now()): P
     deps,
     pending,
     (next) =>
-      `⚠️ The \`${pending.run}\` routine hasn't reported back within ${deps.watchdogMinutes(pending.run)} minutes — it may have died mid-run.${lastStepSentence(pending)}${next} ` +
-      `This comment is automatic; see docs/agent-orchestration/03-components.md §3.4.`,
+      pending.blocked
+        ? `⚠️ The \`${pending.run}\` routine blocked on a permission prompt and nothing answered it within ${BLOCKED_WATCHDOG_MINUTES} minutes.${lastStepSentence(pending)}${next} ` +
+          `If its session is still open at the prompt, stop it and don't approve the prompt. ` +
+          `This comment is automatic; see docs/agent-orchestration/03-components.md §3.4.`
+        : `⚠️ The \`${pending.run}\` routine hasn't reported back within ${deps.watchdogMinutes(pending.run)} minutes — it may have died mid-run.${lastStepSentence(pending)}${next} ` +
+          `This comment is automatic; see docs/agent-orchestration/03-components.md §3.4.`,
     "watchdog",
   );
 }

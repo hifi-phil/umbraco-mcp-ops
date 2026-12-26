@@ -249,6 +249,14 @@ describe("GET /status — the list", () => {
     expect(await (await get(db, "/status?format=json")).json()).toMatchObject({ rows: [{ owner: "o", issue_number: 1 }] });
   });
 
+  it("a log row written with a mixed-case repo still shows in the open panel and the repo page", async () => {
+    const db = testDb();
+    await log(db, 412, "build_succeeded", { owner: "Hifi-Phil", repo: "Umbraco-MCP-Ops" });
+    await log(db, 0, "control_changed", { owner: "Hifi-Phil", repo: "Umbraco-MCP-Ops" });
+    expect(await (await get(db, `/status?open=${OPS}/412`)).text()).toContain("build_succeeded");
+    expect(await (await get(db, `/status/repo?repo=${OPS}`)).text()).toContain("control_changed");
+  });
+
   it("the old /status/issue link redirects into the list with it open", async () => {
     const res = await get(testDb(), `/status/issue?repo=${OPS}&n=412`);
     expect(res.status).toBe(301);

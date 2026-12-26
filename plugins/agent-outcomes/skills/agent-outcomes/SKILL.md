@@ -56,7 +56,7 @@ record the run); without `AGENT_OUTCOMES_TOKEN` the Worker refuses what they sen
   once a minute. It keeps the watchdog's deadline moving, and an expiry quotes the last step.
   It never reports an outcome and infers nothing from a tool call's text.
 - `Notification` for a permission prompt (`report-early-end.sh`): **blocked**, naming the tool,
-  plus the command's first word when the event carries one and it is a plain command name. The Worker comments at once.
+  plus the command's first plain words (up to 5, 20 characters each after the first, cut at 80 characters, ending before the first flag (a word starting with `-`) and at the first word with `=`, `:`, `@`, a quote or other odd characters; read from the transcript when the event has no `tool_input`, and only when the last assistant message has a single call to that tool). The Worker comments at once and the watchdog is then due 10 minutes later.
 - `SessionEnd` (`report-early-end.sh`): **ended**, unless it delivered an outcome
   for this run (`post-outcome.sh`). The Worker then treats the run as the watchdog would on expiry.
 
@@ -106,7 +106,7 @@ never skip your loop's real action because you reported an outcome.
 | `merge-flow` | `merge_blocked` | `{"outcome":"merge_blocked","reason":"<one line>"}` | Its comment on the PR on a hard block the orchestrator's gate missed; the orchestrator swaps `auto-merging` for `merge-blocked` and comments the reason |
 | `issue-discuss-loop` | `discussion_capped` | `{"outcome":"discussion_capped"}` | Its comment on the issue at the round cap; the orchestrator takes `ai-discussing` off |
 
-`<status>` is one of `fixed`, `answered`, `answered (note)`, `answered (settled)`, `still open` (refused on a `review_passed`). `rounds` must match the rounds file `review-loop`'s `earlier-rounds` script wrote: its head, its base, and one status per thread in it.
+`<status>` is one of `fixed`, `answered`, `answered (note)`, `answered (settled)`, `still open` (refused on a `review_passed`). `rounds` must match the rounds file `review-loop`'s `earlier-rounds` script wrote: its head, its base, and one status per thread in it, plus one per `unthreaded` finding (a body-only finding, id `body:<review id>:<n>`).
 
 That's the full catalog. Two events in the reducer's vocabulary are
 **deliberately not here**, on purpose rather than by omission:

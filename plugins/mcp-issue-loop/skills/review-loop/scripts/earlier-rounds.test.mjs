@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, copyFileSync, symlinkSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, copyFileSync, symlinkSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -137,7 +137,7 @@ test("CLI: needs --bot; writes the file; a base the clone lacks falls back to a 
   const link = join(dir, "link.mjs");
   symlinkSync(real, link);
   const run = (script, reviews, h, ...extra) => spawnSync(process.execPath, [script,
-    "--pr", "7", "--head", h, "--reviews", reviews, "--comments", f("comments.json", cm), "--out", out, ...extra], { encoding: "utf8", cwd: dir });
+    "--pr", "7", "--head", h, "--reviews", reviews, "--comments", f("comments.json", cm), "--out", out, ...(extra.includes("--issue-comments") ? [] : ["--issue-comments", f("issue-comments.json", [])]), ...extra], { encoding: "utf8", cwd: dir });
   for (const script of [real, link]) {
     const ok = run(script, f("reviews.json", [rv]), head, "--bot", "bot");
     assert.equal(ok.status, 0, ok.stderr);
@@ -146,6 +146,12 @@ test("CLI: needs --bot; writes the file; a base the clone lacks falls back to a 
   const file = JSON.parse(readFileSync(out, "utf8"));
   assert.deepEqual([file.pr, file.head, file.round, file.base, file.threads.map((t) => t.id)], [7, head, "later", base, ["10"]]);
   assert.equal(run(real, f("reviews.json", [rv]), head).status, 2, "no --bot");
+  // no --issue-comments: usage, non-zero exit, and no rounds file written
+  rmSync(out, { force: true });
+  const noIc = spawnSync(process.execPath, [real, "--pr", "7", "--head", head, "--reviews", f("reviews.json", [rv]), "--comments", f("comments.json", cm), "--bot", "bot", "--out", out], { encoding: "utf8", cwd: dir });
+  assert.equal(noIc.status, 2);
+  assert.match(noIc.stderr, /usage: .*--issue-comments/);
+  assert.equal(existsSync(out), false, "no rounds file without --issue-comments");
   const goneReviews = f("r2.json", [[{ ...rv[0], body: `review-loop @ ${A}` }]]);
   // a fetch that fails (no usable origin) is no answer: it throws instead of reading as a force-push
   const broken = run(real, goneReviews, head, "--bot", "bot");
@@ -180,4 +186,54 @@ test("a review from another account with a missing or bad submitted_at doesn't t
   ];
   assert.doesNotThrow(() => earlierRounds(forged, "bot"));
   assert.deepEqual(earlierRounds(forged, "bot"), []);
+});
+
+test("#611: a body-only finding (PR 79's shape) is listed as unthreaded, from the verdict comment's findings count", () => {
+  const rv = [{ id: 2, user: { login: "bot" }, body: `review-loop @ ${A}\n\nOne finding, outside the diff.`, submitted_at: "2026-12-25T23:59:00Z" }];
+  const verdict = (findings, at, login = "bot") => ({ id: at, user: { login }, created_at: at, body: `Review done.\n<!-- agent-outcome:review-loop -->\n\`\`\`json\n{"outcome":"review_findings","findings":${findings}}\n\`\`\`\n` });
+  const r = decide({ pr: 79, head: HEAD, reviews: rv, comments: [], bot: "bot", issueComments: [verdict(1, "2026-12-26T00:00:00Z")] });
+  assert.deepEqual(r.threads, []);
+  assert.deepEqual(r.unthreaded, ["body:2:1"]);
+  assert.match(summary(r, "/tmp/x.json"), /findings with no thread: 1;/);
+  // a threaded finding counts once: 2 findings, 1 thread -> 1 unthreaded
+  const cm = [{ id: 10, pull_request_review_id: 2, path: "a.ts", line: 1, body: "x", user: { login: "bot" } }];
+  assert.deepEqual(decide({ pr: 79, head: HEAD, reviews: rv, comments: cm, bot: "bot", issueComments: [verdict(2, "2026-12-26T00:00:00Z")] }).unthreaded, ["body:2:1"]);
+  assert.deepEqual(decide({ pr: 79, head: HEAD, reviews: rv, comments: cm, bot: "bot", issueComments: [verdict(1, "2026-12-26T00:00:00Z")] }).unthreaded, []);
+  // another account's comment, no comments file, and a verdict before any round all add nothing
+  assert.deepEqual(decide({ pr: 79, head: HEAD, reviews: rv, comments: [], bot: "bot", issueComments: [verdict(1, "2026-12-26T00:00:00Z", "author")] }).unthreaded, []);
+  assert.deepEqual(decide({ pr: 79, head: HEAD, reviews: rv, comments: [], bot: "bot" }).unthreaded, []);
+  assert.deepEqual(decide({ pr: 79, head: HEAD, reviews: rv, comments: [], bot: "bot", issueComments: [verdict(1, "2026-12-25T10:00:00Z")] }).unthreaded, []);
+  // a verdict comment we can't read throws instead of reading as no findings
+  const bad = { id: 3, user: { login: "bot" }, created_at: "2026-12-26T00:00:00Z", body: "<!-- agent-outcome:review-loop -->\n```json\n{nope\n```" };
+  assert.throws(() => decide({ pr: 79, head: HEAD, reviews: rv, comments: [], bot: "bot", issueComments: [bad] }), /doesn't parse/);
+});
+
+test("#611: unthreaded findings are attributed per round, and by review id, not sha", () => {
+  const verdict = (findings, at) => ({ id: at, user: { login: "bot" }, created_at: at, body: `<!-- agent-outcome:review-loop -->\n\`\`\`json\n{"outcome":"review_findings","findings":${findings}}\n\`\`\`\n` });
+  const rv = [
+    { id: 2, user: { login: "bot" }, body: `review-loop @ ${A}`, submitted_at: "2026-12-25T10:00:00Z" },
+    { id: 3, user: { login: "bot" }, body: `review-loop @ ${B}`, submitted_at: "2026-12-25T12:00:00Z" },
+  ];
+  const cm = [{ id: 10, pull_request_review_id: 3, path: "a.ts", line: 1, body: "x", user: { login: "bot" } }];
+  const ic = [verdict(1, "2026-12-25T10:01:00Z"), verdict(2, "2026-12-25T12:01:00Z")];
+  assert.deepEqual(decide({ pr: 7, head: HEAD, reviews: rv, comments: cm, bot: "bot", issueComments: ic }).unthreaded, ["body:2:1", "body:3:1"]);
+  // two reviews at the same sha: the thread belongs to one of them only
+  const same = [rv[0], { ...rv[1], body: `review-loop @ ${A}` }];
+  assert.deepEqual(decide({ pr: 7, head: HEAD, reviews: same, comments: cm, bot: "bot", issueComments: ic }).unthreaded, ["body:2:1", "body:3:1"]);
+  // two verdicts for one round: the last wins
+  const two = [verdict(3, "2026-12-25T10:01:00Z"), verdict(1, "2026-12-25T10:02:00Z")];
+  assert.deepEqual(decide({ pr: 7, head: HEAD, reviews: [rv[0]], comments: [], bot: "bot", issueComments: two }).unthreaded, ["body:2:1"]);
+});
+
+test("#611: MCP-shaped threads are subtracted by the review they're tied to, with two reviews at one sha", () => {
+  const verdict = (findings, at) => ({ id: at, user: { login: "bot" }, created_at: at, body: `<!-- agent-outcome:review-loop -->\n\`\`\`json\n{"outcome":"review_findings","findings":${findings}}\n\`\`\`\n` });
+  const rv = [
+    { id: 2, user: { login: "bot" }, body: `review-loop @ ${A}`, submitted_at: "2026-12-25T10:00:00Z" },
+    { id: 3, user: { login: "bot" }, body: `review-loop @ ${A}`, submitted_at: "2026-12-25T12:00:00Z" },
+  ];
+  const thread = { id: "PRRT_m", comments: { nodes: [{ author: { login: "bot" }, path: "a.ts", line: 1, createdAt: "2026-12-25T11:59:58Z", body: "x" }] } };
+  const ic = [verdict(1, "2026-12-25T10:01:00Z"), verdict(2, "2026-12-25T12:01:00Z")];
+  const r = decide({ pr: 7, head: HEAD, reviews: rv, comments: [{ reviewThreads: [thread] }], bot: "bot", issueComments: ic });
+  assert.equal(r.threads[0].review_id, "3");
+  assert.deepEqual(r.unthreaded, ["body:2:1", "body:3:1"]);
 });

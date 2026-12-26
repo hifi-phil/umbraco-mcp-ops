@@ -380,6 +380,54 @@ describe("coordinateRoutineSignal — outcome, blocked and ended", () => {
     expect(deps.removeLabel).not.toHaveBeenCalled();
   });
 
+  it("blocked comment: the tool and redacted command, the stop-before-retry advice, never 'still running' outright", async () => {
+    const deps = liveDeps([LABELS.AI_READY]);
+    await deps.setPendingFire(pending);
+    const detail = "Bash: git push --force-with-lease origin claude/zealous-x";
+
+    await coordinateRoutineSignal(deps, signalInput({ kind: "blocked", routine: ROUTINES.ISSUE_BUILD_LOOP, issue: 412, detail }));
+
+    const body = vi.mocked(deps.commentOnIssue).mock.calls[0]![3];
+    expect(body).toContain(`\`issue-build-loop\` is waiting for a permission it can't get unattended: \`${detail}\``);
+    expect(body).toContain("may still be running at its prompt: stop it, and don't approve the prompt, before re-adding the trigger label");
+    expect(body).not.toMatch(/is still running|died/);
+  });
+
+  it("blocked with the tool name alone -> that is all the comment names", async () => {
+    const deps = liveDeps([LABELS.AI_READY]);
+    await deps.setPendingFire(pending);
+    await coordinateRoutineSignal(deps, signalInput({ kind: "blocked", routine: ROUTINES.ISSUE_BUILD_LOOP, issue: 412, detail: "Bash" }));
+    expect(vi.mocked(deps.commentOnIssue).mock.calls[0]![3]).toContain("unattended: `Bash`.");
+  });
+
+  it("blocked -> the watchdog is due 10 minutes after the signal, not 60 from the fire", async () => {
+    const deps = liveDeps([LABELS.AI_READY]);
+    const fired = { ...pending, dueAt: Date.now() + 60 * 60_000 };
+    await deps.setPendingFire(fired);
+    const before = Date.now();
+
+    await coordinateRoutineSignal(deps, signalInput({ kind: "blocked", routine: ROUTINES.ISSUE_BUILD_LOOP, issue: 412, detail: "Bash" }));
+
+    const due = (await deps.getPendingFire())!.dueAt!;
+    expect(due).toBeGreaterThanOrEqual(before + 10 * 60_000);
+    expect(due).toBeLessThanOrEqual(Date.now() + 10 * 60_000);
+  });
+
+  it("blocked never moves an already-earlier due time later; a second signal leaves it and stays silent", async () => {
+    const deps = liveDeps([LABELS.AI_READY]);
+    const soon = Date.now() + 2 * 60_000;
+    await deps.setPendingFire({ ...pending, dueAt: soon });
+    const blocked: RoutineSignal = { kind: "blocked", routine: ROUTINES.ISSUE_BUILD_LOOP, issue: 412, detail: "Bash" };
+
+    await coordinateRoutineSignal(deps, signalInput(blocked));
+    expect((await deps.getPendingFire())!.dueAt).toBe(soon);
+
+    // A second signal in the same fire: silent, due time untouched.
+    expect(await coordinateRoutineSignal(deps, signalInput(blocked))).toEqual({ outcome: "blocked_already_noted" });
+    expect((await deps.getPendingFire())!.dueAt).toBe(soon);
+    expect(deps.commentOnIssue).toHaveBeenCalledOnce();
+  });
+
   it(`ended -> one comment naming the detail, then ${LABELS.AI_STUCK}, the pending fire cleared`, async () => {
     const deps = liveDeps([LABELS.AI_READY]);
     await deps.setPendingFire(pending);

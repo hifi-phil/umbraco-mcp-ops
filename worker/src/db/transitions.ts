@@ -2,7 +2,11 @@
 // row per decision, per 03-components.md §3.5. Every read and write of the
 // `transitions` table is here.
 //
-// Reads are by issue only (idx_transitions_issue_number): nothing reads the
+// owner and repo are stored lowercased, like every other table (migration
+// 0012 lowercased the older rows), so reads compare them plainly and use
+// idx_transitions_issue (owner, repo, issue_number).
+//
+// Reads are by issue only: nothing reads the
 // whole table on a schedule or a page load (the D1 free tier allows 5M rows
 // read a day; see db/items.ts for the dashboard's summary).
 
@@ -24,6 +28,8 @@ export type LogRow = {
 
 const LOG_COLUMNS = "id, delivery_id, from_state, event, to_effect, run, dropped_reason, mode, created_at, actor";
 
+const lower = (s: string) => s.toLowerCase();
+
 /** The insert as a statement, for a caller that batches it with its own write. */
 export function insertStatement(db: D1Database, row: TransitionRow): D1PreparedStatement {
   return db
@@ -34,8 +40,8 @@ export function insertStatement(db: D1Database, row: TransitionRow): D1PreparedS
     )
     .bind(
       row.deliveryId,
-      row.owner,
-      row.repo,
+      lower(row.owner),
+      lower(row.repo),
       row.issueNumber,
       row.fromState,
       row.event,
@@ -58,26 +64,26 @@ export async function lastActivityAt(db: D1Database, owner: string, repo: string
   const row = await db
     .prepare(
       `SELECT MAX(created_at) AS at FROM transitions
-        WHERE LOWER(owner) = LOWER(?) AND LOWER(repo) = LOWER(?) AND issue_number = ?
+        WHERE owner = ? AND repo = ? AND issue_number = ?
           AND NOT (event = 'reconcile_refire' AND mode = 'shadow')`,
     )
-    .bind(owner, repo, issueNumber)
+    .bind(lower(owner), lower(repo), issueNumber)
     .first<{ at: string | null }>();
   return row?.at ?? null;
 }
 
 /** Which of these issues an orchestrated build finished (a logged
  * build_succeeded): the ones whose PR should come with a work log. One
- * indexed read (idx_transitions_issue_number). */
+ * indexed read (idx_transitions_issue). */
 export async function builtByLoop(db: D1Database, owner: string, repo: string, issues: number[]): Promise<number[]> {
   if (issues.length === 0) return [];
   const { results } = await db
     .prepare(
       `SELECT DISTINCT issue_number FROM transitions
         WHERE issue_number IN (${issues.map(() => "?").join(", ")})
-          AND LOWER(owner) = LOWER(?) AND LOWER(repo) = LOWER(?) AND event = 'build_succeeded'`,
+          AND owner = ? AND repo = ? AND event = 'build_succeeded'`,
     )
-    .bind(...issues, owner, repo)
+    .bind(...issues, lower(owner), lower(repo))
     .all<{ issue_number: number }>();
   return results.map((r) => r.issue_number);
 }
@@ -94,10 +100,10 @@ export async function forIssue(
   const { results } = await db
     .prepare(
       `SELECT ${LOG_COLUMNS} FROM transitions
-        WHERE LOWER(owner) = LOWER(?) AND LOWER(repo) = LOWER(?) AND issue_number = ?
+        WHERE owner = ? AND repo = ? AND issue_number = ?
         ORDER BY id ${newestFirst ? "DESC" : "ASC"} LIMIT ?`,
     )
-    .bind(owner, repo, issueNumber, limit)
+    .bind(lower(owner), lower(repo), issueNumber, limit)
     .all<LogRow>();
   return results;
 }

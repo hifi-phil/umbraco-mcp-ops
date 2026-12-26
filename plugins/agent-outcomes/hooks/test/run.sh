@@ -11,6 +11,7 @@ PLUGIN_ROOT="$(cd "$HERE/../.." && pwd)"           # .../plugins/agent-outcomes
 SCRIPT="$PLUGIN_ROOT/hooks/report-completion.sh"
 EARLY_END="$PLUGIN_ROOT/hooks/report-early-end.sh"
 POST_OUTCOME="$PLUGIN_ROOT/skills/agent-outcomes/scripts/post-outcome.sh"
+WORK_LOG_ENTRY="$PLUGIN_ROOT/skills/work-log/scripts/log-entry.sh"
 
 command -v jq >/dev/null 2>&1 || { echo "FATAL: jq required"; exit 2; }
 for f in "$SCRIPT" "$EARLY_END" "$POST_OUTCOME"; do [ -f "$f" ] || { echo "FATAL: $f not found"; exit 2; }; done
@@ -173,7 +174,7 @@ s.serve_forever()
   esignal blocked "$(with_transcript "$PROMPT" "$TRANSCRIPT" b1)" "$WORK/s13"
   expect_last permission_blocked '.auth == "Bearer tok" and .body.signal.kind == "blocked"
     and .body.signal.routine == "issue-build-loop" and .body.signal.issue == 412
-    and .body.signal.detail == "Bash: git"'
+    and .body.signal.detail == "Bash: git reset"'
 
   # 13b. A session with no route line -> an end sends nothing either
   : >"$SERVER_LOG"
@@ -239,6 +240,73 @@ s.serve_forever()
   NO_TYPE="$(jq -n '{hook_event_name:"Notification", message:"Claude needs your permission to use Edit"}')"
   esignal blocked_no_type "$(with_transcript "$NO_TYPE" "$TRANSCRIPT" b5)" "$WORK/s13g"
   expect_last blocked_without_type '.body.signal.kind == "blocked" and .body.signal.detail == "Edit"'
+
+  # 13j. The production prompt has no tool_input: the command is the last assistant entry's tool_use
+  #      in the transcript, redacted (first word, up to 4 more plain words, 80 characters).
+  # tool_transcript <name> <input-json> [tool]: the route line, then an assistant entry with one tool_use.
+  tool_transcript() {
+    local f="$WORK/tt-$1.jsonl"
+    cp "$TRANSCRIPT" "$f"
+    jq -cn --argjson i "$2" --arg n "${3:-Bash}" \
+      '{type:"assistant", message:{role:"assistant", content:[{type:"text", text:"Pushing."}, {type:"tool_use", id:"toolu_1", name:$n, input:$i}]}}' >>"$f"
+    printf '%s' "$f"
+  }
+  blocked_from_transcript() { # <name> <command> <expected detail>
+    : >"$SERVER_LOG"
+    local tp ev
+    tp="$(tool_transcript "$1" "$(jq -cn --arg c "$2" '{command:$c, description:"d"}')")"
+    ev="$(jq -n '{hook_event_name:"Notification", notification_type:"permission_prompt", message:"Claude needs your permission to use Bash"}')"
+    esignal "t_$1" "$(with_transcript "$ev" "$tp" "t$1")" "$WORK/s13t$1"
+    expect_last "transcript_$1" ".body.signal.kind == \"blocked\" and .body.signal.detail == $(jq -n --arg w "$3" '$w')"
+  }
+  blocked_from_transcript safe 'git push --force-with-lease origin claude/zealous-x' 'Bash: git push'
+  blocked_from_transcript five_words 'npm run build extra more words here' 'Bash: npm run build extra more'
+  blocked_from_transcript var_stops 'git push origin FOO=bar main' 'Bash: git push origin'
+  blocked_from_transcript url_stops 'curl -fsSL https://example.com/x.sh' 'Bash: curl'
+  blocked_from_transcript quote_stops 'echo hello "secret word" tail' 'Bash: echo hello'
+  blocked_from_transcript at_stops 'ssh user@host ls' 'Bash: ssh'
+  blocked_from_transcript flag_secret_short 'mysql -u root -p hunter2' 'Bash: mysql'
+  blocked_from_transcript flag_secret_long 'tool --password hunter2' 'Bash: tool'
+  blocked_from_transcript bare_token_place2 'sshpass ssh AKIAIOSFODNN7EXAMPLEwJalrXUtnFEMIK7MDENG' 'Bash: sshpass ssh'
+  blocked_from_transcript first_word_40 "$(printf 'b%.0s' $(seq 1 36)) x" 'Bash'
+  blocked_from_transcript first_word_odd 'TOKEN=hunter2 make deploy' 'Bash'
+  LONG4="$(printf 'a%.0s' $(seq 1 20))"
+  blocked_from_transcript cut_80 "git $LONG4 $LONG4 $LONG4 $LONG4 y" "Bash: git $LONG4 $LONG4 $LONG4 ${LONG4:0:13}"
+    # ...the last assistant entry only, and only a call to the prompting tool
+  : >"$SERVER_LOG"
+  MIXED="$WORK/tt-mixed.jsonl"; cp "$TRANSCRIPT" "$MIXED"
+  jq -cn '{type:"assistant", message:{content:[{type:"tool_use", id:"a", name:"Bash", input:{command:"rm old"}}]}}' >>"$MIXED"
+  jq -cn '{type:"assistant", message:{content:[{type:"tool_use", id:"b", name:"Edit", input:{file_path:"/x"}}]}}' >>"$MIXED"
+  : >"$SERVER_LOG"
+  TWO="$WORK/tt-two.jsonl"; cp "$TRANSCRIPT" "$TWO"
+  jq -cn '{type:"assistant", message:{content:[{type:"tool_use", id:"a", name:"Bash", input:{command:"rm old"}}, {type:"tool_use", id:"b", name:"Bash", input:{command:"ls"}}]}}' >>"$TWO"
+  esignal t_two "$(with_transcript "$REAL_PROMPT" "$TWO" ttwo)" "$WORK/s13ttwo"
+  expect_last two_calls_tool_name_only '.body.signal.detail == "Bash"'
+  # ...real transcripts write each content block of a message as its own line, sharing message.id:
+  #    two Bash calls in one message -> tool name alone; one call (an earlier message's call is not counted) -> the command
+  : >"$SERVER_LOG"
+  PAR="$WORK/tt-par.jsonl"; cp "$TRANSCRIPT" "$PAR"
+  jq -cn '{type:"assistant", message:{id:"msg_1", content:[{type:"tool_use", id:"a", name:"Bash", input:{command:"git status"}}]}}' >>"$PAR"
+  jq -cn '{type:"assistant", message:{id:"msg_1", content:[{type:"tool_use", id:"b", name:"Bash", input:{command:"git push origin x"}}]}}' >>"$PAR"
+  esignal t_par "$(with_transcript "$REAL_PROMPT" "$PAR" tpar)" "$WORK/s13tpar"
+  expect_last parallel_lines_tool_name_only '.body.signal.detail == "Bash"'
+  : >"$SERVER_LOG"
+  ONE="$WORK/tt-one.jsonl"; cp "$TRANSCRIPT" "$ONE"
+  jq -cn '{type:"assistant", message:{id:"msg_1", content:[{type:"tool_use", id:"a", name:"Bash", input:{command:"git status"}}]}}' >>"$ONE"
+  jq -cn '{type:"assistant", message:{id:"msg_2", content:[{type:"tool_use", id:"b", name:"Bash", input:{command:"git push origin x"}}]}}' >>"$ONE"
+  esignal t_one "$(with_transcript "$REAL_PROMPT" "$ONE" tone)" "$WORK/s13tone"
+  expect_last one_line_per_message_command '.body.signal.detail == "Bash: git push origin x"'
+  : >"$SERVER_LOG"
+  esignal t_mixed "$(with_transcript "$REAL_PROMPT" "$MIXED" tmixed)" "$WORK/s13tmixed"
+  expect_last transcript_other_tool_not_used '.body.signal.detail == "Bash"'
+  # ...a prompt that does carry tool_input.command wins over the transcript
+  : >"$SERVER_LOG"
+  esignal t_wins "$(with_transcript "$PROMPT" "$(tool_transcript wins '{"command":"ls -la"}')" twins)" "$WORK/s13twins"
+  expect_last tool_input_command_wins '.body.signal.detail == "Bash: git reset"'
+  # ...no tool_use in the transcript -> the tool name alone
+  : >"$SERVER_LOG"
+  esignal t_none "$(with_transcript "$REAL_PROMPT" "$TRANSCRIPT" tnone)" "$WORK/s13tnone"
+  expect_last no_command_tool_alone '.body.signal.detail == "Bash"'
 
   # 14. Any other notification (an idle prompt) -> nothing
   : >"$SERVER_LOG"
@@ -502,6 +570,105 @@ s.serve_forever()
   esignal ended_after_failed_post "$(with_transcript "$(end_event)" "$TRANSCRIPT" f1)" "$WORK/s22"
   expect_last ended_after_failed_post_sends '.body.signal.kind == "ended" and .body.signal.issue == 412'
 
+  # 22c. Work-log check (#608): a run whose fire text has log_token= needs a build entry
+  TOK_T="$WORK/tok-build.jsonl"; TOK_R="$WORK/tok-rework.jsonl"
+  jq -cn '{type:"user", message:{content:"route=issue-build-loop repo=hifi-phil/umbraco-mcp-ops number=412 log_token=abc.def-1"}}' >"$TOK_T"
+  jq -cn '{type:"user", message:{content:"route=rework-loop repo=hifi-phil/umbraco-mcp-ops number=412 log_token=abc.def-1"}}' >"$TOK_R"
+  wkey() { { printf '%s' "abc.def-1" | sha256sum 2>/dev/null || printf '%s' "abc.def-1" | shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_'; }
+  wpost() { # <state> <transcript> <args...>
+    local st="$1" tr="$2"; shift 2
+    env -u WORK_LOG_TOKEN AGENT_OUTCOMES_LOG="$WORK/wl.log" AGENT_OUTCOMES_STATE="$st" AGENT_OUTCOMES_TRANSCRIPT="$tr" \
+      AGENT_OUTCOMES_ENDPOINT="http://127.0.0.1:${PORT}/routine-signal" AGENT_OUTCOMES_TOKEN="tok" \
+      REVIEW_ROUNDS_FILE="$WORK/wl-rounds.json" bash "$POST_OUTCOME" "$@" 2>"$WORK/wl.err"
+  }
+  printf '%s' '{"pr":412,"head":"c3d4e5f","round":"first","base":null,"threads":[]}' >"$WORK/wl-rounds.json"
+  RJ='{"outcome":"review_passed","rounds":{"head":"c3d4e5f","base":null,"settled":{}}}'
+  FJ='{"outcome":"review_findings","rounds":{"head":"c3d4e5f","base":null,"settled":{}}}'
+  wl_refused() { # <name> <state> <transcript> <args...>
+    local n="$1" st="$2" tr="$3"; shift 3
+    : >"$SERVER_LOG"; wpost "$st" "$tr" "$@" >/dev/null; local rc=$?
+    if [ "$rc" -ne 0 ] && grep -q 'no build entry' "$WORK/wl.err" && [ ! -s "$SERVER_LOG" ]; then echo "PASS [$n]"; pass=$((pass+1)); else echo "FAIL [$n]: rc=$rc"; fail=$((fail+1)); fi
+  }
+  wl_allowed() {
+    local n="$1" st="$2" tr="$3"; shift 3
+    wpost "$st" "$tr" "$@" >/dev/null; local rc=$?
+    if [ "$rc" -eq 0 ]; then echo "PASS [$n]"; pass=$((pass+1)); else echo "FAIL [$n]: rc=$rc $(cat "$WORK/wl.err")"; fail=$((fail+1)); fi
+  }
+  WS="$WORK/wl-empty"
+  wl_refused worklog_build_refused "$WS" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  wl_refused worklog_review_passed_refused "$WS" "$TOK_T" review_passed "$RJ"
+  wl_refused worklog_review_findings_refused "$WS" "$TOK_T" review_findings "$FJ"
+  wl_refused worklog_rework_done_refused "$WS" "$TOK_R" --done
+  wl_allowed worklog_blocked_exempt "$WS" "$TOK_T" build_blocked '{"outcome":"build_blocked","reason":"x"}'
+  wl_allowed worklog_no_token_unchanged "$WS" "$TRANSCRIPT" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  wl_allowed worklog_other_done_exempt "$WS" "$TOK_T" --done
+  # only a build entry counts: a journal entry alone doesn't
+  mkdir -p "$WORK/wl-j"; echo "ok journal" >"$WORK/wl-j/worklog-$(wkey)"
+  wl_refused worklog_journal_not_enough "$WORK/wl-j" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  mkdir -p "$WORK/wl-ok"; echo "ok build" >"$WORK/wl-ok/worklog-$(wkey)"
+  wl_allowed worklog_ok_build_sent "$WORK/wl-ok" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  wl_allowed worklog_ok_build_review "$WORK/wl-ok" "$TOK_T" review_passed "$RJ"
+  wl_allowed worklog_ok_build_rework "$WORK/wl-ok" "$TOK_R" --done
+  # a validation error is not recorded, so nothing opens the gate: an empty-body add leaves it closed
+  mkdir -p "$WORK/wl-val"
+  echo "" | env AGENT_OUTCOMES_STATE="$WORK/wl-val" WORK_LOG_ENDPOINT="http://127.0.0.1:${PORT}/log" \
+    WORK_LOG_TRANSCRIPT="$TOK_T" bash "$WORK_LOG_ENTRY" add build >/dev/null 2>&1
+  wl_refused worklog_validation_error_still_closed "$WORK/wl-val" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # log-entry.sh and post-outcome.sh hash the same token to the same file: add build, then report
+  mkdir -p "$WORK/wl-both"
+  echo "Commit: abc" | AGENT_OUTCOMES_STATE="$WORK/wl-both" WORK_LOG_ENDPOINT="http://127.0.0.1:${PORT}/log" \
+    WORK_LOG_TRANSCRIPT="$TOK_T" bash "$WORK_LOG_ENTRY" add build >/dev/null 2>&1
+  wl_allowed worklog_hashes_agree "$WORK/wl-both" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # token known only to post-outcome.sh (log-entry.sh read a transcript naming this run but with no token):
+  # the failure is recorded under the run's key, and only this run's gate opens
+  TOK_N="$WORK/tok-none.jsonl"
+  jq -cn '{type:"user", message:{content:"route=issue-build-loop repo=hifi-phil/umbraco-mcp-ops number=412"}}' >"$TOK_N"
+  TOK_O="$WORK/tok-other.jsonl"
+  jq -cn '{type:"user", message:{content:"route=issue-build-loop repo=hifi-phil/umbraco-mcp-ops number=413"}}' >"$TOK_O"
+  pre() { # <state> <transcript>: a pre-token failure written by log-entry.sh
+    mkdir -p "$1"
+    echo x | AGENT_OUTCOMES_STATE="$1" WORK_LOG_ENDPOINT="http://127.0.0.1:${PORT}/log" \
+      WORK_LOG_TRANSCRIPT="$2" bash "$WORK_LOG_ENTRY" add build >/dev/null 2>&1
+  }
+  pre "$WORK/wl-pre" "$TOK_N"
+  wl_allowed worklog_pretoken_failure_accepted "$WORK/wl-pre" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # another run's pre-token failure must not open this run's gate
+  pre "$WORK/wl-pre-other" "$TOK_O"
+  wl_refused worklog_pretoken_other_run_refused "$WORK/wl-pre-other" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # the pre-token file is one-shot: a second report for the same run line is refused
+  wl_refused worklog_pretoken_used_once "$WORK/wl-pre" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # a refused verdict (rounds file for another PR) must not spend the pre-token record
+  TOK_V="$WORK/tok-review.jsonl"; TOK_VN="$WORK/tok-review-none.jsonl"
+  jq -cn '{type:"user", message:{content:"route=review-loop repo=hifi-phil/umbraco-mcp-ops number=412 log_token=abc.def-1"}}' >"$TOK_V"
+  jq -cn '{type:"user", message:{content:"route=review-loop repo=hifi-phil/umbraco-mcp-ops number=412"}}' >"$TOK_VN"
+  pre "$WORK/wl-pre-keep" "$TOK_VN"
+  cp "$WORK/wl-rounds.json" "$WORK/wl-rounds.keep"
+  printf '%s' '{"pr":99,"head":"c3d4e5f","round":"first","base":null,"threads":[]}' >"$WORK/wl-rounds.json"
+  wpost "$WORK/wl-pre-keep" "$TOK_V" review_passed "$RJ" >/dev/null 2>&1
+  cp "$WORK/wl-rounds.keep" "$WORK/wl-rounds.json"
+  wl_allowed worklog_pretoken_kept_after_refused_verdict "$WORK/wl-pre-keep" "$TOK_V" review_passed "$RJ"
+  # a transcript-less failure names no run, so records nothing and opens nothing
+  pre "$WORK/wl-pre-none" "$WORK/none.jsonl"
+  wl_refused worklog_pretoken_no_transcript_refused "$WORK/wl-pre-none" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # a stale pre-token file (older than 360 minutes) does not open the gate
+  pre "$WORK/wl-pre-stale" "$TOK_N"
+  find "$WORK/wl-pre-stale" -name 'worklog-pretoken-*' -exec touch -d '7 hours ago' {} +
+  wl_refused worklog_pretoken_stale_refused "$WORK/wl-pre-stale" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # a pre-token file with no `failed build` line does not open it either
+  mkdir -p "$WORK/wl-pre-nofail"
+  pre "$WORK/wl-pre-nofail" "$TOK_N"
+  for f in "$WORK/wl-pre-nofail"/worklog-pretoken-*; do echo "note" >"$f"; done
+  wl_refused worklog_pretoken_no_failed_line_refused "$WORK/wl-pre-nofail" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # the WORK_LOG_TOKEN path: an explicit token with its entry recorded
+  mkdir -p "$WORK/wl-env"; echo "ok build" >"$WORK/wl-env/worklog-$(wkey)"
+  : >"$SERVER_LOG"
+  env WORK_LOG_TOKEN="abc.def-1" AGENT_OUTCOMES_LOG="$WORK/wl.log" AGENT_OUTCOMES_STATE="$WORK/wl-env" AGENT_OUTCOMES_TRANSCRIPT="$TRANSCRIPT" \
+    AGENT_OUTCOMES_ENDPOINT="http://127.0.0.1:${PORT}/routine-signal" AGENT_OUTCOMES_TOKEN="tok" \
+    bash "$POST_OUTCOME" build_succeeded '{"outcome":"build_succeeded","pr":1}' >/dev/null 2>&1 \
+    && { echo "PASS [worklog_env_token_path]"; pass=$((pass+1)); } || { echo "FAIL [worklog_env_token_path]"; fail=$((fail+1)); }
+  mkdir -p "$WORK/wl-failed"; echo "failed build: the Worker answered 401" >"$WORK/wl-failed/worklog-$(wkey)"
+  wl_allowed worklog_failed_build_sent "$WORK/wl-failed" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+
   # 23. A review verdict must settle every thread in review-loop's rounds file (#591)
   R23="$WORK/rounds.json"
   printf '%s' '{"pr":412,"head":"c3d4e5f","round":"later","base":"a1b2c3d","threads":[{"id":"10"},{"id":"13"}]}' >"$R23"
@@ -511,6 +678,8 @@ s.serve_forever()
   printf '%s' '{"head":"c3d4e5f","base":"a1b2c3d","threads":[]}' >"$WORK/rounds-nopr.json"
   printf '%s' '{"pr":412,"head":"0ld0ld0","base":"a1b2c3d","threads":[{"id":"10"},{"id":"13"}]}' >"$WORK/rounds-stale.json"
   printf '%s' '{"pr":99,"head":"c3d4e5f","base":null,"threads":[]}' >"$WORK/rounds99.json"
+  # PR 79's shape (#611): one body-only finding, no threads
+  printf '%s' '{"pr":412,"head":"c3d4e5f","round":"later","base":"a1b2c3d","threads":[],"unthreaded":["body:2:1"]}' >"$WORK/rounds-body.json"
   : >"$SERVER_LOG"
   refused=0
   # file|outcome|stderr must contain|json: each refusal for its own reason
@@ -526,16 +695,19 @@ s.serve_forever()
     "$WORK/rounds-nohead.json|review_passed|no pr or head|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{}}}" \
     "$WORK/rounds-nopr.json|review_passed|no pr or head|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{}}}" \
     "$WORK/rounds-stale.json|review_passed|rounds.head is|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{\"10\":\"fixed\",\"13\":\"fixed\"}}}" \
-    "$WORK/rounds99.json|review_passed|is for PR #99|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":null,\"settled\":{}}}"; do
+    "$WORK/rounds99.json|review_passed|is for PR #99|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":null,\"settled\":{}}}" \
+    "$WORK/rounds-body.json|review_passed|unthreaded findings|{\"outcome\":\"review_passed\",\"rounds\":{HEAD,\"base\":\"a1b2c3d\",\"settled\":{}}}"; do
     IFS='|' read -r f o msg j <<<"${case_//HEAD/\"head\":\"c3d4e5f\"}"
     if OUT="$(rpost "$f" po_r23 "$o" "$j")"; then refused=$((refused+100)); elif [ -z "$OUT" ] && grep -qF -- "$msg" "$R23ERR"; then refused=$((refused+1)); else echo "  unexpected refusal for [$msg]: $(cat "$R23ERR")"; fi
   done
-  if [ "$refused" -eq 12 ]; then echo "PASS [review_rounds_refused]"; pass=$((pass+1)); else echo "FAIL [review_rounds_refused]: $refused"; fail=$((fail+1)); fi
+  if [ "$refused" -eq 13 ]; then echo "PASS [review_rounds_refused]"; pass=$((pass+1)); else echo "FAIL [review_rounds_refused]: $refused"; fail=$((fail+1)); fi
   expect_requests review_rounds_refused_nothing_sent 0
   # 23b. ...and one that settles them all is sent, still open allowed on review_findings
   OUT="$(rpost "$R23" po_r23ok review_findings '{"outcome":"review_findings","findings":1,"rounds":{"head":"c3d4e5f","base":"a1b2c3d","settled":{"10":"fixed","13":"still open"}}}')"; RC=$?
   if [ "$RC" -eq 0 ] && [ -n "$OUT" ]; then echo "PASS [review_rounds_settled_sent]"; pass=$((pass+1)); else echo "FAIL [review_rounds_settled_sent]: rc=$RC"; fail=$((fail+1)); fi
   expect_last review_rounds_settled_body '.body.signal.outcome.rounds.settled["13"] == "still open"'
+  OUT="$(rpost "$WORK/rounds-body.json" po_r23body review_findings '{"outcome":"review_findings","findings":1,"rounds":{"head":"c3d4e5f","base":"a1b2c3d","settled":{"body:2:1":"fixed"}}}')"; RC=$?
+  if [ "$RC" -eq 0 ] && [ -n "$OUT" ]; then echo "PASS [review_rounds_unthreaded_settled_sent]"; pass=$((pass+1)); else echo "FAIL [review_rounds_unthreaded_settled_sent]: rc=$RC $(cat "$R23ERR")"; fail=$((fail+1)); fi
   # 23c. With only a scan of recent transcripts (could be another run's), a rounds file for
   #      another PR warns instead of refusing, so the verdict isn't lost (#593's re-review)
   mkdir -p "$WORK/s23c" "$WORK/home23c/.claude/projects/p"; cp "$TRANSCRIPT" "$WORK/home23c/.claude/projects/p/s.jsonl"
