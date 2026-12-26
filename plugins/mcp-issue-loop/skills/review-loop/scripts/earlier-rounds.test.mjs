@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, copyFileSync, symlinkSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, copyFileSync, symlinkSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -137,7 +137,7 @@ test("CLI: needs --bot; writes the file; a base the clone lacks falls back to a 
   const link = join(dir, "link.mjs");
   symlinkSync(real, link);
   const run = (script, reviews, h, ...extra) => spawnSync(process.execPath, [script,
-    "--pr", "7", "--head", h, "--reviews", reviews, "--comments", f("comments.json", cm), "--out", out, ...extra], { encoding: "utf8", cwd: dir });
+    "--pr", "7", "--head", h, "--reviews", reviews, "--comments", f("comments.json", cm), "--out", out, ...(extra.includes("--issue-comments") ? [] : ["--issue-comments", f("issue-comments.json", [])]), ...extra], { encoding: "utf8", cwd: dir });
   for (const script of [real, link]) {
     const ok = run(script, f("reviews.json", [rv]), head, "--bot", "bot");
     assert.equal(ok.status, 0, ok.stderr);
@@ -146,6 +146,12 @@ test("CLI: needs --bot; writes the file; a base the clone lacks falls back to a 
   const file = JSON.parse(readFileSync(out, "utf8"));
   assert.deepEqual([file.pr, file.head, file.round, file.base, file.threads.map((t) => t.id)], [7, head, "later", base, ["10"]]);
   assert.equal(run(real, f("reviews.json", [rv]), head).status, 2, "no --bot");
+  // no --issue-comments: usage, non-zero exit, and no rounds file written
+  rmSync(out, { force: true });
+  const noIc = spawnSync(process.execPath, [real, "--pr", "7", "--head", head, "--reviews", f("reviews.json", [rv]), "--comments", f("comments.json", cm), "--bot", "bot", "--out", out], { encoding: "utf8", cwd: dir });
+  assert.equal(noIc.status, 2);
+  assert.match(noIc.stderr, /usage: .*--issue-comments/);
+  assert.equal(existsSync(out), false, "no rounds file without --issue-comments");
   const goneReviews = f("r2.json", [[{ ...rv[0], body: `review-loop @ ${A}` }]]);
   // a fetch that fails (no usable origin) is no answer: it throws instead of reading as a force-push
   const broken = run(real, goneReviews, head, "--bot", "bot");

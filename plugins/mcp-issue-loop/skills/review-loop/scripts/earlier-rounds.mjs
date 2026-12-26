@@ -14,10 +14,11 @@
 // so no thread lists it (#611). Each review-loop verdict comment carries `"findings":N` in its
 // agent-outcome JSON; with --issue-comments, a round whose verdict counts more findings than it has
 // threads gets one `body:<review id>:<i>` id per missing one, in `unthreaded`, and post-outcome.sh
-// wants those settled too. `--issue-comments` is optional here: without it `unthreaded` is always empty, as it is for a round with no verdict comment.
+// wants those settled too. The CLI requires `--issue-comments` (without it `unthreaded` would silently be
+// empty); `decide()` keeps `issueComments` optional for unit tests.
 //
 // Usage: node earlier-rounds.mjs --pr <n> --head <sha> --reviews <file> --comments <file>
-//          --bot <login> [--issue-comments <file>] [--out <file>]
+//          --bot <login> --issue-comments <file> [--out <file>]
 // --bot (required): count only `review-loop @` reviews from this account (anyone can write that
 // marker on a public repo). A base that isn't an ancestor of --head (checked with git in the
 // current directory; a commit the clone lacks is fetched once, then counts as not an ancestor (as after
@@ -250,11 +251,11 @@ if (isMain()) {
   const bot = opt("--bot");
   const out = opt("--out") ?? DEFAULT_OUT;
   const issueCommentsFile = opt("--issue-comments");
-  if (!pr || !head || !reviewsFile || !commentsFile || !bot) {
-    console.error("usage: node earlier-rounds.mjs --pr <n> --head <sha> --reviews <file> --comments <file> --bot <login> [--issue-comments <file>] [--out <file>]");
+  if (!pr || !head || !reviewsFile || !commentsFile || !bot || !issueCommentsFile) {
+    console.error("usage: node earlier-rounds.mjs --pr <n> --head <sha> --reviews <file> --comments <file> --bot <login> --issue-comments <file> [--out <file>]");
     process.exit(2);
   }
-  const r = decide({ pr, head, bot, isAncestor: gitIsAncestor(head), issueComments: issueCommentsFile ? JSON.parse(readFileSync(issueCommentsFile, "utf8")) : undefined, reviews: JSON.parse(readFileSync(reviewsFile, "utf8")), comments: JSON.parse(readFileSync(commentsFile, "utf8")) });
+  const r = decide({ pr, head, bot, isAncestor: gitIsAncestor(head), issueComments: JSON.parse(readFileSync(issueCommentsFile, "utf8")), reviews: JSON.parse(readFileSync(reviewsFile, "utf8")), comments: JSON.parse(readFileSync(commentsFile, "utf8")) });
   writeFileSync(out, JSON.stringify(r, null, 2) + "\n");
   console.log(summary(r, out));
 }

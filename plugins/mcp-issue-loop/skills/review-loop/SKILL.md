@@ -38,7 +38,7 @@ Then, before reviewing anything, decide the round:
 `bash <this skill's directory>/scripts/earlier-rounds.sh <owner>/<repo> <n> <head SHA>`. Without `gh`, save github-ops →
 *Get PR reviews + review comments* (the reviews, and every page of the review comments) as two
 JSON files, and the PR's issue comments (github-ops → issue read, `get_comments` on the PR number, every page) as a third; get your own login (github-ops → *Get the authenticated user*), and run `node <this skill's directory>/scripts/earlier-rounds.mjs --pr <n> --head <head SHA> --reviews <file>
---comments <file> --bot <login> --issue-comments <file>` (required on this path: without it the script silently reports no unthreaded findings). Run either in the PR's checkout, at its head. It prints the round and its base SHA (the latest review whose body starts
+--comments <file> --bot <login> --issue-comments <file>` (required: the script exits non-zero without it). Run either in the PR's checkout, at its head. It prints the round and its base SHA (the latest review whose body starts
 `review-loop @ <sha>`), and writes the earlier `review-loop`
 threads, and any earlier finding with no thread (one the verdict comment counted that sits only in a review body), to `/tmp/review-rounds.json`; don't open that file until Step 2's findings are formed.
 
