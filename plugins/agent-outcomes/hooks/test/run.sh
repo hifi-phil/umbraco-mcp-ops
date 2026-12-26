@@ -570,6 +570,16 @@ s.serve_forever()
   wl_refused worklog_pretoken_other_run_refused "$WORK/wl-pre-other" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
   # the pre-token file is one-shot: a second report for the same run line is refused
   wl_refused worklog_pretoken_used_once "$WORK/wl-pre" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # a refused verdict (rounds file for another PR) must not spend the pre-token record
+  TOK_V="$WORK/tok-review.jsonl"; TOK_VN="$WORK/tok-review-none.jsonl"
+  jq -cn '{type:"user", message:{content:"route=review-loop repo=hifi-phil/umbraco-mcp-ops number=412 log_token=abc.def-1"}}' >"$TOK_V"
+  jq -cn '{type:"user", message:{content:"route=review-loop repo=hifi-phil/umbraco-mcp-ops number=412"}}' >"$TOK_VN"
+  pre "$WORK/wl-pre-keep" "$TOK_VN"
+  cp "$WORK/wl-rounds.json" "$WORK/wl-rounds.keep"
+  printf '%s' '{"pr":99,"head":"c3d4e5f","round":"first","base":null,"threads":[]}' >"$WORK/wl-rounds.json"
+  wpost "$WORK/wl-pre-keep" "$TOK_V" review_passed "$RJ" >/dev/null 2>&1
+  cp "$WORK/wl-rounds.keep" "$WORK/wl-rounds.json"
+  wl_allowed worklog_pretoken_kept_after_refused_verdict "$WORK/wl-pre-keep" "$TOK_V" review_passed "$RJ"
   # a transcript-less failure names no run, so records nothing and opens nothing
   pre "$WORK/wl-pre-none" "$WORK/none.jsonl"
   wl_refused worklog_pretoken_no_transcript_refused "$WORK/wl-pre-none" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'

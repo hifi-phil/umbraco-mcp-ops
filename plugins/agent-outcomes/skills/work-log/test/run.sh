@@ -229,6 +229,16 @@ REC5="$WORK/rec5"; rm -rf "$REC5"; NOJQ="$WORK/nojq-bin"; rm -rf "$NOJQ"; mkdir 
 for b in bash sh grep sed head cut tr cat mkdir sha256sum shasum cksum printf find ls env dirname date curl; do p="$(command -v $b 2>/dev/null)" && ln -s "$p" "$NOJQ/$b"; done
 echo x | run PATH="$NOJQ" AGENT_OUTCOMES_STATE="$REC5" WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/notok.jsonl" "$NOJQ/bash" "$SCRIPT" add build >/dev/null 2>&1
 check record_pretoken_no_jq "$(cat "$REC5/worklog-pretoken-$RKEY" 2>/dev/null)" "failed build"
+# a known token and no jq / no curl: recorded under the token's hash, and the gate then opens
+for tool in jq curl; do
+  RECT="$WORK/rec-no-$tool"; rm -rf "$RECT"; NOT="$WORK/no-$tool-bin"; rm -rf "$NOT"; mkdir -p "$NOT"
+  for b in bash sh grep sed head cut tr cat mkdir sha256sum shasum cksum printf find ls env dirname date jq curl wc awk; do
+    [ "$b" = "$tool" ] && continue
+    p="$(command -v $b 2>/dev/null)" && ln -s "$p" "$NOT/$b"
+  done
+  echo x | run PATH="$NOT" AGENT_OUTCOMES_STATE="$RECT" WORK_LOG_ENDPOINT="$ENDPOINT" "$NOT/bash" "$SCRIPT" --token tok add build >/dev/null 2>&1
+  check "record_known_token_no_$tool" "$(cat "$RECT/worklog-$KEY" 2>/dev/null)" "failed build: $tool not available"
+done
 # no transcript at all: nothing names a run, so nothing is recorded
 REC2="$WORK/rec2"; rm -rf "$REC2"
 echo x | run AGENT_OUTCOMES_STATE="$REC2" WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/missing.jsonl" bash "$SCRIPT" add build >/dev/null

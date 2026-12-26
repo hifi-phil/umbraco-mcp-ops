@@ -139,6 +139,7 @@ fi
 # check_worklog <routine>: refuse (exit 1) when this run's fire text has a log_token and the
 # write record has no build entry. The token is read from the first prompt of the explicit
 # transcript, else of the newest transcript whose run line is this run's.
+PRETOKEN_USED=""
 check_worklog() {
   local tok="${WORK_LOG_TOKEN:-}" t key f
   if [ -z "$tok" ] && [ -n "${AGENT_OUTCOMES_TRANSCRIPT:-}" ] && [ -f "$AGENT_OUTCOMES_TRANSCRIPT" ]; then
@@ -162,8 +163,9 @@ check_worklog() {
   key="$( { printf '%s' "route=$ROUTINE_CTX repo=$OWNER_CTX/$REPO_CTX number=$ISSUE_CTX" | sha256sum 2>/dev/null || printf '%s' "route=$ROUTINE_CTX repo=$OWNER_CTX/$REPO_CTX number=$ISSUE_CTX" | shasum -a 256 2>/dev/null || printf '%s' "route=$ROUTINE_CTX repo=$OWNER_CTX/$REPO_CTX number=$ISSUE_CTX" | cksum; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
   f="$STATE/worklog-pretoken-$key"
   if [ -f "$f" ] && [ -n "$(find "$f" -mmin -360 2>/dev/null)" ] && grep -q -E '^failed build' "$f"; then
-    # one-shot: a later fire on the same item (same run line) must not reuse it
-    rm -f "$f" 2>/dev/null
+    # one-shot: removed only once the outcome is accepted (see PRETOKEN_USED below), so a
+    # later refusal (e.g. a rounds-file mismatch) doesn't use up the record
+    PRETOKEN_USED="$f"
     return 0
   fi
   die "this run has a log_token but no build entry in the work log — nothing sent. Write it with the work-log skill (log-entry.sh add build). A write that fails (Worker unreachable or refusing, or the token not found in a transcript that names this run) is recorded, and then you can report again, quoting the 'not logged:' line in your summary (a run with no readable transcript can't be recorded: pass --token or set WORK_LOG_TRANSCRIPT when you write the entry); a validation error (empty body, bad category) is not recorded, fix it and write again"
@@ -177,6 +179,7 @@ if [ -n "$CTX" ]; then
   esac
 fi
 if [ "$DONE" -eq 1 ]; then
+  [ -z "$PRETOKEN_USED" ] || rm -f "$PRETOKEN_USED"
   [ -n "$CTX" ] || { echo "post-outcome.sh: no run context found; nothing recorded" >&2; exit 0; }
   mkdir -p "$STATE" 2>/dev/null || true
   printf '%s' "$CTX" >"$STATE/last-run" 2>/dev/null || true
@@ -222,6 +225,8 @@ case "$OUTCOME" in
     fi
     ;;
 esac
+# accepted past the last refusal: the one-shot pre-token record is spent
+[ -z "$PRETOKEN_USED" ] || rm -f "$PRETOKEN_USED"
 echo "post-outcome.sh: reporting for $ROUTINE $OWNER/$REPO#$ISSUE (from ${SOURCE})" >&2
 mkdir -p "$STATE" 2>/dev/null || true
 printf '%s' "$CTX" >"$STATE/last-run" 2>/dev/null || true
