@@ -30,7 +30,10 @@ const replayAgents = process.env.EVAL_REPLAY_AGENTS?.split(",").map((a) => a.tri
 
 /** @typedef {{ id: string, weight: number, criteria: string, kind?: string }} Finding */
 /** @typedef {{ id: string, criteria: string }} NotFinding */
-/** @typedef {{ name: string, pr: number, summary: string, head: string, base: string, findings: Finding[], notFindings: NotFinding[], repo?: string, commit?: string, kind?: "bug" | "healthy", holdout?: boolean }} Case */
+/** @typedef {{ name: string, pr: number, summary: string, head: string, base: string, findings: Finding[], notFindings: NotFinding[], repo?: string, commit?: string, kind?: "bug" | "healthy", holdout?: boolean, earlier_findings?: object, earlier_status?: NotFinding[] }} Case */
+// earlier_findings: a round-2 case's rounds file, as review-loop's earlier-rounds.mjs writes it, built
+// from the PR's real round-1 review threads and rework replies; earlier_status: graders on how
+// review-loop settles them. Fork mode runs such a case as review-loop's round 2 (ROUND2_PROMPT).
 /** @typedef {{ agent: string, output: string }} Report */
 
 /** @type {Case[]} */
@@ -148,6 +151,31 @@ allowed_tools: [Read, Glob, Grep, Skill, Agent]
 Review this change the way review-loop's Step 2 does: run the mcp-review skill in report-only mode on the change in \`change.diff\`, in its **fork mode** (treat the repo's \`CLAUDE.md\` as saying \`review mode: forks\` under a *Review* heading). The repository is checked out at the change's head. There's no GitHub access and no shell here, so the context script has already been run: the shared context is \`reviewers/context.txt\` (use it in place of \`/tmp/review-context.txt\`). Skip step 1's eligibility gate. In this eval the reviewer agents' definitions are in \`reviewers/roles/<agent>.md\`, not \`~/.claude/agents/\`.
 
 ${REPLY}
+`;
+
+// review-loop's round 2 in fork mode: Step 2's sorting and "Settle earlier rounds' findings" on
+// top of mcp-review, with Step 1's rounds file already written (a case's earlier_findings).
+const ROUND2_PROMPT = `---
+plugins: ["${PLUGIN}"]
+max_turns: 90
+timeout_seconds: 1500
+allowed_tools: [Read, Glob, Grep, Skill, Agent]
+---
+
+Review this change the way review-loop's Step 2 does in **round 2**: an earlier review-loop round reviewed the PR up to the change's base, and \`change.diff\` is the diff from that SHA to the head. Step 1's script has already been run: its rounds file is \`reviewers/review-rounds.json\` (use it in place of \`/tmp/review-rounds.json\`, and don't open it until your own findings are formed, as Step 2 says). Load the review-loop skill and do its Step 2 for round 2 and later. For the reviewer, run the mcp-review skill in report-only mode in its **fork mode** (treat the repo's \`CLAUDE.md\` as saying \`review mode: forks\` under a *Review* heading). The repository is checked out at the change's head. There's no GitHub access and no shell here, so the context script has already been run: the shared context is \`reviewers/context.txt\` (use it in place of \`/tmp/review-context.txt\`). Skip mcp-review's step 1 eligibility gate. The reviewer agents' definitions are in \`reviewers/roles/<agent>.md\`, not \`~/.claude/agents/\`. There's no work log (no \`log_token\`) and no Steps 3 and 4: don't post anything.
+
+Reply with the review Step 3 would post: each finding labelled Important (including any earlier finding you re-raise as still open), with its file, line and a one-line fix; then the items under *Notes*, *Pre-existing*, *Out of scope* and *Settled*, each with its \`file:line\`. Then one line per earlier finding with its status (fixed, answered, answered (note), answered (settled) or still open) and why. Then which agents ran.
+`;
+
+/** A grader on how a round-2 case settles an earlier finding. @param {NotFinding} s */
+const statusGrader = (s) => `---
+type: llm
+weight: 1
+---
+
+Passes when the reply settles this earlier review finding as described. Wording may differ.
+
+${s.criteria}
 `;
 
 // Where a mined case's repo comes from: mine.mjs's clone when there is one, else GitHub.
@@ -312,8 +340,12 @@ if (process.env.EVAL_FORK_MODE) {
   const ROLES = ["code-reviewer", "silent-failure-hunter", "pr-test-analyzer", "comment-analyzer", "type-design-analyzer"].map((r) => [r, join(roles, `${r}.md`)]).concat([["security-reviewer", join(here, "../../agents/security-reviewer.md")]]);
   for (const c of [...cases, ...mined]) {
     const fdir = join(here, `${c.name}-forkmode`);
-    writeCase(fdir, c, "forkmode", FORKMODE_PROMPT, true);
+    writeCase(fdir, c, "forkmode", c.earlier_findings ? ROUND2_PROMPT : FORKMODE_PROMPT, true);
     mkdirSync(join(fdir, "reviewers", "roles"), { recursive: true });
+    if (c.earlier_findings) {
+      writeFileSync(join(fdir, "reviewers", "review-rounds.json"), JSON.stringify(c.earlier_findings, null, 2) + "\n");
+      for (const s of c.earlier_status ?? []) writeFileSync(join(fdir, "graders", `${s.id}.md`), statusGrader(s));
+    }
     for (const [r, p] of ROLES) writeFileSync(join(fdir, "reviewers", "roles", `${r}.md`), readFileSync(p, "utf8"));
     // The script's output, built beforehand (EVAL_FORK_CONTEXT=<dir> of <case>/context.txt).
     const ctx = process.env.EVAL_FORK_CONTEXT && join(process.env.EVAL_FORK_CONTEXT, c.name, "context.txt");

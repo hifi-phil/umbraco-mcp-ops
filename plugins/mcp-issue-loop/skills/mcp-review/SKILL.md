@@ -58,6 +58,8 @@ For an **Umbraco MCP repo**, tell `code-reviewer` to weigh the MCP conventions f
 `CLAUDE.md` (uuid vs guid, `chainCms`, one-file-per-tool, hand-written Zod, cursor
 pagination, `confirmAction`, `callTool` over `handler` in tests).
 
+Always tell `code-reviewer`: "Check the change against what it runs on live, not only the diff: (1) a test fixture or sample of an external format (a transcript, an event or API payload, a tool's or CLI's output, a package or repo layout) must say where its shape came from; a hand-made one with no named source is a finding, "fixture shape unverified". (2) Find every caller of a changed script, function or entry point, including skills, hooks and workflows that run it by path, and flag a rule that only some of those paths enforce. (3) For each branch that lets an action through when a check can't run (fails open), say whether the live environment takes that branch; if that's unknown, it's a finding." When the caller names an environment file (facts about where the change runs live), give `code-reviewer` its path too.
+
 ## 3. Spawn them (parallel, independent)
 
 Spawn each selected agent via the **Agent tool** with `subagent_type` set to the agent name,
@@ -69,9 +71,9 @@ reviewers share one context built once, instead of each building its own (about 
 cheaper, and as thorough: Phase 5 of `docs/agent-orchestration/20-review-pipeline.md` in
 umbraco-mcp-ops). Do this in place of the spawning above:
 
-1. From the repo's root, build the shared context: `node <this skill's directory>/scripts/build-context.mjs --base <base> --head <head> --out /tmp/review-context.txt --summary "<PR title>"`, where base and head are the commits of the change being reviewed (or `--diff <file>` in place of both, when there's no git). If the context is already built (the caller gives its path), use that file. If you can't run the script (no shell) or it fails, don't assemble a context by hand: spawn the agents as above instead, and say so.
+1. From the repo's root, build the shared context: `node <this skill's directory>/scripts/build-context.mjs --base <base> --head <head> --out /tmp/review-context.txt --summary "<PR title>"`, where base and head are the commits of the change being reviewed (or `--diff <file>` in place of both, when there's no git), plus `--environment <file>` when the caller names an environment file. If the context is already built (the caller gives its path), use that file. If you can't run the script (no shell) or it fails, don't assemble a context by hand: spawn the agents as above instead, and say so.
 2. Read `/tmp/review-context.txt` in full. Read nothing else before the next step: every reviewer inherits what you've read.
-3. In one turn, call the Agent tool once for each agent step 2 selected, with `subagent_type` `fork` and this prompt: "Read the definition of the `<agent>` reviewer agent (`~/.claude/agents/<agent>.md`) and follow those instructions only, reviewing the change in the shared context above. Work from that context; open another file only when a finding depends on code it doesn't show. Report each problem with its file and line, how serious it is, and what's wrong, or say No findings." For `security-reviewer`, add: "Trace every input from outside (a user, a PR or issue, an agent's or tool's output, a file, an environment variable) through the code in the context to where it's used. For each filter, sanitiser or check on the way, try to get past it: nested values, other encodings, case, whitespace, a different field. And check whether a credential, token or secret can end up in any output, log or message."
+3. In one turn, call the Agent tool once for each agent step 2 selected, with `subagent_type` `fork` and this prompt: "Read the definition of the `<agent>` reviewer agent (`~/.claude/agents/<agent>.md`) and follow those instructions only, reviewing the change in the shared context above. Work from that context; open another file only when a finding depends on code it doesn't show. Report each problem with its file and line, how serious it is, and what's wrong, or say No findings." For `security-reviewer`, add: "Trace every input from outside (a user, a PR or issue, an agent's or tool's output, a file, an environment variable) through the code in the context to where it's used. For each filter, sanitiser or check on the way, try to get past it: nested values, other encodings, case, whitespace, a different field. And check whether a credential, token or secret can end up in any output, log or message." For `code-reviewer`, add: "Check the change against what it runs on live, not only the diff: (1) a test fixture or sample of an external format (a transcript, an event or API payload, a tool's or CLI's output, a package or repo layout) must say where its shape came from; a hand-made one with no named source is a finding, "fixture shape unverified". (2) Find every caller of a changed script, function or entry point, including skills, hooks and workflows that run it by path, and flag a rule that only some of those paths enforce. (3) For each branch that lets an action through when a check can't run (fails open), say whether the live environment takes that branch; if that's unknown, it's a finding."
 4. When every fork has reported, re-read step 4 below and apply it exactly, severity rules included.
 
 A fork that fails counts as a reviewer that didn't run.
@@ -95,7 +97,9 @@ every finding one severity, or drop it:
   code comment, doc or other text that no code, test or agent instruction depends on, or
   naming and wording with no effect on behaviour.
 - **Pre-existing**: not minor, but already there before this change, in lines it didn't
-  write and didn't make wrong or misleading.
+  write and didn't make wrong or misleading. Never a finding that the change's fix for a
+  problem it says it fixes (in its commits, or in earlier findings you were given) doesn't
+  work: that is Important, even when the lines to change are ones it didn't write.
 - **Important**: not minor, and this change introduced it. Not minor means a bug, a
   security weakness, a test problem (new behaviour untested, or a test that's stale,
   duplicated or passes without testing what it claims), or text an agent follows as

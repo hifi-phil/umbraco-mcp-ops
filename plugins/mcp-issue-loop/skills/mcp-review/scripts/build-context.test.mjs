@@ -59,3 +59,33 @@ test("without TypeScript (and no install), the context is the diff and the touch
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("an environment text goes in its own block, before the change; without one there is no block", () => {
+  const { dir, base, head } = fixture(false);
+  process.env.REVIEW_CONTEXT_NO_INSTALL = "1";
+  try {
+    const r = buildContext(dir, base, head, "cap the limit", undefined, "- Shallow checkouts.\n");
+    assert.match(r.context, /<live-environment>\n- Shallow checkouts\.\n<\/live-environment>[\s\S]*<change /);
+    assert.doesNotMatch(buildContext(dir, base, head, "cap the limit").context, /<live-environment>/);
+  } finally {
+    delete process.env.REVIEW_CONTEXT_NO_INSTALL;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the CLI reads --environment, and refuses a file that isn't there", () => {
+  const { dir, base, head } = fixture(false);
+  const script = join(dirname(new URL(import.meta.url).pathname), "build-context.mjs");
+  const env = { ...process.env, REVIEW_CONTEXT_NO_INSTALL: "1" };
+  try {
+    writeFileSync(join(dir, "env.md"), "- No gh.\n");
+    execFileSync("node", [script, "--base", base, "--head", head, "--out", join(dir, "ctx.txt"), "--environment", join(dir, "env.md")], { cwd: dir, env, encoding: "utf8" });
+    assert.match(execFileSync("cat", [join(dir, "ctx.txt")], { encoding: "utf8" }), /<live-environment>\n- No gh\.\n<\/live-environment>/);
+    assert.throws(
+      () => execFileSync("node", [script, "--base", base, "--head", head, "--out", join(dir, "ctx2.txt"), "--environment", join(dir, "missing.md")], { cwd: dir, env, stdio: "pipe" }),
+      (e) => e.status === 2 && /environment file not found/.test(String(e.stderr)),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

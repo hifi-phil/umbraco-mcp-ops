@@ -196,7 +196,7 @@ gh label create ai-discussing       --repo hifi-phil/umbraco-mcp-ops --color d87
 gh label create ai-ready    --repo umbraco/<MCP-repo> --color 0e8a16
 gh label create pr-open --repo umbraco/<MCP-repo> --color c5def5
 gh label create ai-blocked      --repo umbraco/<MCP-repo> --color d93f0b
-gh label create auto-reworking     --repo umbraco/<MCP-repo> --color fbca04
+gh label create auto-reworking     --repo umbraco/<MCP-repo> --color f9a03f
 gh label create auto-merging      --repo umbraco/<MCP-repo> --color 0e8a16
 gh label create ai-discussing      --repo umbraco/<MCP-repo> --color d876e3
 ```

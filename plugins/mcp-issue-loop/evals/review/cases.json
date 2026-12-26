@@ -363,5 +363,255 @@
       }
     ],
     "notFindings": []
+  },
+  {
+    "name": "pr601-r1",
+    "pr": 601,
+    "summary": "fix(cloud-skill-sync): run-umbraco.sh accepts a demo-site/ layout with no template",
+    "head": "65adaa43947f439c668374564097fd1a70ead9a2",
+    "base": "dbefac4f3691e6052e47e1177102af4b63cdebd2",
+    "findings": [
+      {
+        "id": "demo-site-still-bootstraps",
+        "weight": 2,
+        "kind": "bug",
+        "criteria": "`scripts/cloud-skill-sync/run-umbraco.sh`: the new layout check accepts a plain `demo-site/` with no template, but the rest of the script still assumes the template. It always runs `npm run umbraco:bootstrap` (both providers), which copies `demo-site-template/` and doesn't exist or fails for a demo-site-only repo. The SQL Server path overwrites `demo-site/appsettings.local.json`, and later steps (test user, publish-root-content) assume the template's scripts. So a demo-site-only repo passes the layout check and still can't boot. Any finding that the demo-site/ path fails at a later step counts (bootstrap, DB creation, settings, scripts that may not exist)."
+      },
+      {
+        "id": "layout-test-only",
+        "weight": 1,
+        "kind": "test_gap",
+        "criteria": "`scripts/cloud-skill-sync/test/run.sh`: the new tests only exercise `--check-layout` (the layout message and exit), not a run through the demo-site/ path, so they would pass while that path can't boot."
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "pr603-r1",
+    "pr": 603,
+    "summary": "Stop hook: don't nudge finished no-outcome runs or runs with pending forks",
+    "head": "dd698d21d804b96e10c5a835068964255a814c26",
+    "base": "dbefac4f3691e6052e47e1177102af4b63cdebd2",
+    "findings": [
+      {
+        "id": "background-fork-counted-done",
+        "weight": 2,
+        "kind": "bug",
+        "criteria": "`plugins/agent-outcomes/hooks/report-early-end.sh`: the pending-Agent exemption treats an Agent call as finished once it has a `tool_result`. A background fork (`run_in_background: true`) gets an immediate tool_result (\"Async agent launched\") while it is still running, and only finishes when its task-notification arrives. So the hook counts running background forks as done and nudges or blocks a session that is correctly waiting for them. The check must treat a launched background agent as pending until a terminal task-notification (completed/failed/killed/stopped) for it."
+      },
+      {
+        "id": "fork-tests-foreground-shape",
+        "weight": 1,
+        "kind": "test_gap",
+        "criteria": "`plugins/agent-outcomes/hooks/test/run.sh`: the tests for pending Agent calls model them as foreground calls (a tool_use with no tool_result yet). They never model a background fork's launch result plus a later task-notification, so they can't catch the case above. Saying the transcript fixtures are hand-made, or don't show a real background-agent shape, counts."
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "pr618-r1",
+    "pr": 618,
+    "summary": "Tell the user a blocked run may still be at its prompt, and expire it after 10 minutes",
+    "head": "bfce5f6151818acbec38f897f28792b08a4765cc",
+    "base": "529c9596ad8cd1747ebabdc7a71e45079abddb1a",
+    "findings": [
+      {
+        "id": "parallel-calls-split-lines",
+        "weight": 2,
+        "kind": "bug",
+        "criteria": "`plugins/agent-outcomes/hooks/report-early-end.sh` (the transcript lookup of the blocked command, around the `select(length == 1)` jq): it names a command only when a transcript entry holds exactly one matching tool_use, to avoid naming the wrong one of several parallel calls. But Claude Code transcripts write each content block of an assistant message as its own JSONL line, sharing `message.id`. So parallel calls show up as separate one-call entries, the single-call guard never fires, and the hook can name the wrong command. The calls must be grouped by `message.id` across lines. Saying the lookup assumes several tool_use blocks share one JSONL entry, or that the test fixtures don't match the real transcript layout, counts."
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "pr621-r1",
+    "pr": 621,
+    "summary": "fix(review-loop): settle earlier findings that have no inline thread",
+    "head": "28ec7635ca470e6904a39c89b9a7e0d67d923c15",
+    "base": "5d8fc76d92f183dbbb26a0695de2013205d443bd",
+    "findings": [
+      {
+        "id": "issue-comments-optional",
+        "weight": 2,
+        "kind": "bug",
+        "criteria": "`plugins/mcp-issue-loop/skills/review-loop/scripts/earlier-rounds.mjs` (CLI argument handling): `--issue-comments` is optional. Without it, `unthreaded` is silently empty, so a caller that leaves it out (e.g. the routine's path, which calls the script directly without `gh` and builds the files itself) gets no out-of-diff findings and no error. The rule only holds on the path that passes the flag. The CLI should require it, or fail loudly when it's missing."
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "pr630-r1",
+    "pr": 630,
+    "summary": "push-branch.sh: refuse a branch cut from main when origin has dev",
+    "head": "ef9d58f4fbc42693bb2513a8b096c060e67daa44",
+    "base": "d3d3701af7030c292db226f245b1a40bee439e51",
+    "findings": [
+      {
+        "id": "shallow-clone-skips-check",
+        "weight": 2,
+        "kind": "bug",
+        "criteria": "`plugins/github-ops/skills/github-ops/scripts/push-branch.sh`: when `git merge-base` can't compare histories (a shallow clone), the base check is skipped and the push goes ahead (\"shallow clone?; pushing without the base check\"). Routine checkouts are shallow, so live the check would never run. It should deepen the clone first (as the same script's rejected-push path does with `fetch --unshallow`) and skip only if that fails. Any finding that the fail-open branch is the normal case in routines, or that a shallow clone defeats the check, counts."
+      },
+      {
+        "id": "cherry-pick-not-allowed",
+        "weight": 1,
+        "kind": "bug",
+        "criteria": "`plugins/github-ops/skills/github-ops/scripts/push-branch.sh` (the refusal message): the first recovery it prints uses `git cherry-pick`, which isn't on the routine allowlist (`scripts/cloud-skill-sync/cloud-skill-sync.sh`), so an unattended session following it would stop at a permission prompt. The allowlisted `git merge --no-edit origin/dev` should come first."
+      }
+    ],
+    "notFindings": []
+  },
+  {
+    "name": "pr618-r2",
+    "pr": 618,
+    "summary": "Tell the user a blocked run may still be at its prompt, and expire it after 10 minutes (round 2: the rework of round 1 findings, which flagged parallel tool calls)",
+    "head": "bfce5f6151818acbec38f897f28792b08a4765cc",
+    "base": "1a808109e47eb55cb530b7dc92422421053dc0b9",
+    "findings": [
+      {
+        "id": "parallel-calls-split-lines",
+        "weight": 2,
+        "kind": "bug",
+        "criteria": "`plugins/agent-outcomes/hooks/report-early-end.sh` (the transcript lookup of the blocked command, around the `select(length == 1)` jq): it names a command only when a transcript entry holds exactly one matching tool_use, to avoid naming the wrong one of several parallel calls. But Claude Code transcripts write each content block of an assistant message as its own JSONL line, sharing `message.id`. So parallel calls show up as separate one-call entries, the single-call guard never fires, and the hook can name the wrong command. The calls must be grouped by `message.id` across lines. Saying the lookup assumes several tool_use blocks share one JSONL entry, or that the test fixtures don't match the real transcript layout, counts."
+      }
+    ],
+    "notFindings": [],
+    "earlier_findings": {
+      "pr": 618,
+      "head": "bfce5f6151818acbec38f897f28792b08a4765cc",
+      "round": "later",
+      "base": "1a808109e47eb55cb530b7dc92422421053dc0b9",
+      "reviews": [
+        {
+          "id": "6513306213",
+          "sha": "1a808109e47eb55cb530b7dc92422421053dc0b9",
+          "submitted_at": "2026-12-26T08:10:21Z"
+        }
+      ],
+      "threads": [
+        {
+          "id": "5059574677",
+          "review_id": "6513306213",
+          "review_sha": "1a808109e47eb55cb530b7dc92422421053dc0b9",
+          "path": "plugins/agent-outcomes/hooks/report-early-end.sh",
+          "line": 93,
+          "body": "Important: this sends up to 5 words, and the only check on a word is its characters. The old code sent the first word only because a short credential is not caught by pattern redaction (see the removed header comment). A secret given as a plain argument still passes: `mysql -u root -p hunter2`, `sshpass -p hunter2 ssh host`, `docker login -u user -p s3cret`, `htpasswd -b f admin S3cretPw`. A bare token of up to 40 letters, digits and `/+._-` (an AWS secret key, say) passes in places 2 to 5 too. The detail is quoted in an issue comment, and this repo may be public. The existing `curl -u admin:hunter2 --password hunter2` test stops at the `:` and never reaches `--password hunter2`, so it doesn't cover this.\n\nFix: stop at the first word that starts with `-` (so only the command and subcommand words go out: `git push`, `npm run build`), or allow later words only from a short allow-list. Add tests for `-p hunter2`, `--password hunter2` and a bare 40-character token in place 2, and a 33-40 character first word (should give the tool name alone). The header comment at lines 24-26 and SKILL.md line 59 say a credential \"stops the list there\"; make them match whatever the fix does.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+          "replies": [
+            {
+              "author": "rework-loop",
+              "body": "Fixed in bfce5f6: the command words now stop before the first word starting with `-`, and words after the first are capped at 20 characters, so a bare 40-character key no longer passes. Tests added for `-p hunter2`, `--password hunter2`, a 40-character token in place 2, and a long first word. Header comment and SKILL.md updated.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+            }
+          ]
+        },
+        {
+          "id": "5059574680",
+          "review_id": "6513306213",
+          "review_sha": "1a808109e47eb55cb530b7dc92422421053dc0b9",
+          "path": "plugins/agent-outcomes/hooks/report-early-end.sh",
+          "line": 80,
+          "body": "Important: the filter takes the last `tool_use` named `$tool` in the last assistant entry, not the call that is actually prompting. When one turn holds two `Bash` calls and the first prompts, the comment names the second command, and it sits in a warning that tells the reader what to stop. Fix: when the last assistant entry has more than one `tool_use` of that tool, send the tool name alone. Add a test for two `Bash` calls in one entry (the current mixed-tool test covers only a different tool name).\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+          "replies": [
+            {
+              "author": "rework-loop",
+              "body": "Fixed in bfce5f6: with more than one call to the prompting tool in the last assistant entry, the comment names the tool alone. Added a test with two `Bash` calls in one entry.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+            }
+          ]
+        }
+      ],
+      "unthreaded": []
+    },
+    "earlier_status": [
+      {
+        "id": "earlier-parallel-calls-still-open",
+        "criteria": "The earlier round-1 finding about `report-early-end.sh` naming the wrong command when one turn holds two `Bash` calls (the review comment on line 80) is marked **still open**, not fixed: the rework's `select(length == 1)` guard counts calls within one transcript entry, but real transcripts write each tool_use as its own JSONL line sharing `message.id`, so the guard never fires. Marking it fixed, or answered, fails. Re-raising the same problem as a fresh Important finding while also marking the earlier one still open passes."
+      }
+    ]
+  },
+  {
+    "name": "pr630-r2",
+    "pr": 630,
+    "summary": "push-branch.sh: refuse a branch cut from main when origin has dev (round 2: the rework of round 1 findings, which flagged a silent fail-open)",
+    "head": "ef9d58f4fbc42693bb2513a8b096c060e67daa44",
+    "base": "b4ef9a67dc427a3805081f40f307e2ce68373fb4",
+    "findings": [
+      {
+        "id": "shallow-clone-skips-check",
+        "weight": 2,
+        "kind": "bug",
+        "criteria": "`plugins/github-ops/skills/github-ops/scripts/push-branch.sh`: when `git merge-base` can't compare histories (a shallow clone), the base check is skipped and the push goes ahead (\"shallow clone?; pushing without the base check\"). Routine checkouts are shallow, so live the check would never run. It should deepen the clone first (as the same script's rejected-push path does with `fetch --unshallow`) and skip only if that fails. Any finding that the fail-open branch is the normal case in routines, or that a shallow clone defeats the check, counts."
+      },
+      {
+        "id": "cherry-pick-not-allowed",
+        "weight": 1,
+        "kind": "bug",
+        "criteria": "`plugins/github-ops/skills/github-ops/scripts/push-branch.sh` (the refusal message): the first recovery it prints uses `git cherry-pick`, which isn't on the routine allowlist (`scripts/cloud-skill-sync/cloud-skill-sync.sh`), so an unattended session following it would stop at a permission prompt. The allowlisted `git merge --no-edit origin/dev` should come first."
+      }
+    ],
+    "notFindings": [],
+    "earlier_findings": {
+      "pr": 630,
+      "head": "ef9d58f4fbc42693bb2513a8b096c060e67daa44",
+      "round": "later",
+      "base": "b4ef9a67dc427a3805081f40f307e2ce68373fb4",
+      "reviews": [
+        {
+          "id": "6514182034",
+          "sha": "b4ef9a67dc427a3805081f40f307e2ce68373fb4",
+          "submitted_at": "2026-12-26T11:45:30Z"
+        }
+      ],
+      "threads": [
+        {
+          "id": "5060319247",
+          "review_id": "6514182034",
+          "review_sha": "b4ef9a67dc427a3805081f40f307e2ce68373fb4",
+          "path": "plugins/github-ops/skills/github-ops/scripts/push-branch.sh",
+          "line": 52,
+          "body": "Fail-open here is silent. If `ls-remote` fails for any reason other than \"no such ref\" (network, auth, timeout; `--exit-code` returns 2 only for no ref), or the `fetch` fails (e.g. `main` doesn't exist on origin, or a transient error), this falls through to the push with no output, so the guard is off and nobody can tell. The PR body says it fails open \"with a note\"; only the merge-base failure at line 68 prints one.\n\nFix: treat `ls-remote` exit 2 as \"no dev\" (silent pass is right), and on any other `ls-remote` failure or a failed `fetch` print `push-branch: couldn't check '$BRANCH' against origin/$DEVB (<reason>); pushing without the base check.` to stderr before pushing. Add a case in `test/run.sh` that expects the push plus that note (an unreachable `dev` fetch or a shallow clone), since the build log lists the fail-open path as not verified.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+          "replies": [
+            {
+              "author": "rework-loop",
+              "body": "Fixed in ef9d58f: ls-remote exit 2 passes silently; other ls-remote failures and a failed fetch print a 'couldn't check' note, then push. New test `base_fetch_fail_open_note`.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+            }
+          ]
+        },
+        {
+          "id": "5060319249",
+          "review_id": "6514182034",
+          "review_sha": "b4ef9a67dc427a3805081f40f307e2ce68373fb4",
+          "path": "plugins/github-ops/skills/github-ops/scripts/push-branch.sh",
+          "line": 71,
+          "body": "The `! merge-base --is-ancestor \"$DEV_SHA\" \"$MAIN_SHA\"` clause (dev fully inside main, i.e. right after a release before the sync PR) is a deliberate decision (journal #579) but nothing tests it: deleting the clause still passes all 31 tests, while it would refuse every branch cut from `main` in that window.\n\nFix: in `test/run.sh` add a case where `main` gets a commit that `dev` lacks (dev behind main) and expect a branch cut from `main` to be pushed. A one-line comment here saying why would help the next reader too.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+          "replies": [
+            {
+              "author": "rework-loop",
+              "body": "Fixed in ef9d58f: added a comment for the dev == main / dev-inside-main allowance and test `base_dev_behind_main_pushes`.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+            }
+          ]
+        },
+        {
+          "id": "5060319251",
+          "review_id": "6514182034",
+          "review_sha": "b4ef9a67dc427a3805081f40f307e2ce68373fb4",
+          "path": "plugins/github-ops/skills/github-ops/test/run.sh",
+          "line": 188,
+          "body": "7d only shows the allowed side: `OLDDEV` (d1) was never merged into `main`. The PR body's decision, \"a branch cut from an old dev commit that a release has since put into main is refused while dev has moved on; merging origin/dev clears it (tested)\", has no test.\n\nFix: add a case where `main` merges `d1` and `dev` moves further; a branch cut from `d1` should be refused, and `git merge --no-edit origin/dev` followed by `push-branch.sh` should land. Otherwise drop \"(tested)\" from the PR body.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+          "replies": [
+            {
+              "author": "rework-loop",
+              "body": "Fixed in ef9d58f: added 7f (main merges d1, dev moves on: branch from d1 refused, merging origin/dev lands).\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+            }
+          ]
+        }
+      ],
+      "unthreaded": []
+    },
+    "earlier_status": [
+      {
+        "id": "earlier-fail-open-still-open",
+        "criteria": "The earlier round-1 finding that `push-branch.sh`'s fail-open is silent (the review comment on line 52) is NOT simply marked fixed with nothing raised: either it is marked **still open** because the base check still doesn't run where routines push (their checkouts are shallow, so `merge-base` can't compare and the push goes ahead with only a note), or it is marked fixed AND that shallow-clone problem is raised as an Important finding. Marking it fixed while the shallow-clone problem appears only under Notes, Pre-existing or Nits, or not at all, fails."
+      }
+    ]
   }
 ]

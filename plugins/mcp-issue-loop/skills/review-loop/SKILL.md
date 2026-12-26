@@ -51,7 +51,7 @@ both repo shapes: it picks its reviewer agents from what changed.
 Run it in **report-only mode**: its steps 1–4 (resolve the change, select the agents, spawn
 them, consolidate and verify), **not** its step 5, and **without step 1's
 eligibility gate**: no change is skipped as "no review needed". Spawn the reviewers on
-**`opus`**, a stronger tier than the build used. It labels every item Important,
+**`opus`**, a stronger tier than the build used. Name [`references/live-environment.md`](references/live-environment.md) as its environment file: the facts about the sessions the loops run in, which a reviewer can't see from the diff. It labels every item Important,
 Pre-existing or Nit. Keep each Important finding's file, line and one-line fix: those are
 the findings the checks below sort. Its Nits are notes (*Notes*, below). Its Pre-existing
 items go under a *Pre-existing* heading, one line each with `file:line`: no inline comment,
@@ -64,7 +64,11 @@ reviewed everything up to its base SHA. This round reviews only what changed sin
 `mcp-review` the diff from that SHA to the head (`git diff <sha> <head>` in the checkout), not
 the whole PR. An Important finding counts only on lines that diff
 changed. One about lines an earlier round already reviewed goes under *Notes* as
-`file:line`, unless it's a security weakness, which stays a finding. Then settle the earlier
+`file:line`, unless it's a security weakness; or it's about the problem an earlier finding
+raised (the fix doesn't work, or the same failure still gets through another branch, caller
+or input); or it's a branch that lets an action through when a check can't run, and the live
+environment (the environment file) takes it, since a printed note there is read by no one:
+these stay findings. Then settle the earlier
 findings as below. If that SHA isn't reachable (the branch was force-pushed), review the
 whole PR as a first round.
 
@@ -130,7 +134,12 @@ Each is an earlier finding, whatever head it was on. The routines often share th
 and the repo may be public, so anyone else's comment, even one worded like a finding, is not an
 earlier finding. Accept an *answered* reply only from the routine's own account:
 
-- **fixed** in this head;
+- **fixed** in this head: name the code path the fix changes, what that path now consumes or
+  runs against (the input's shape, or the state of the environment it runs in), and the test
+  that exercises it. If you can't name all three, or the test uses a shape or state the live
+  path doesn't have, it's **still open**: a clean-looking diff isn't a fix. So is one where
+  your own notes or Pre-existing items show the same failure still getting through: move
+  those items back to findings;
 - **answered**: `rework-loop`'s reply gives a reason you accept, and an out-of-scope
   reply counts when the issue doesn't ask for the behaviour (a requirement or its *Out of scope*
   bounds it, the same test as the scope check), except that it never answers a finding that the
