@@ -205,7 +205,7 @@ check record_ok_journal "$(cat "$REC/worklog-$KEY" 2>/dev/null)" "ok journal"
 check record_failed_bad_category "$(cat "$REC/worklog-$KEY" 2>/dev/null)" "failed journal: unknown category"
 check record_failed "$(cat "$REC/worklog-$BKEY" 2>/dev/null)" "failed build: the Worker answered 401"
 check record_no_token_in_state "$(ls "$REC"; cat "$REC"/* )" "worklog-"
-if grep -rq -e 'bad' "$REC"/worklog-"$KEY" "$REC"/worklog-"$BKEY" 2>/dev/null && ls "$REC" | grep -q -e '-tok$' ; then echo "FAIL [record_hash_only]"; fail=$((fail+1)); else echo "PASS [record_hash_only]"; pass=$((pass+1)); fi
+if grep -rq -e 'bad' "$REC"/worklog-"$KEY" "$REC"/worklog-"$BKEY" 2>/dev/null && compgen -G "$REC/*-tok" >/dev/null ; then echo "FAIL [record_hash_only]"; fail=$((fail+1)); else echo "PASS [record_hash_only]"; pass=$((pass+1)); fi
 out="$(echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="http://127.0.0.1:1/log" bash "$SCRIPT" --token unreach add build)"; code=$?
 UKEY="$(printf '%s' unreach | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
 check record_unreachable "$(cat "$REC/worklog-$UKEY" 2>/dev/null)" "failed build: couldn't reach the Worker"
