@@ -100,8 +100,10 @@ inside a checked-out clone with node/npm installed. Before editing repo files, r
   the branch with **`bash ~/.claude/skills/github-ops/scripts/push-branch.sh`** (`-C <dir>` for another repo): it pushes the
   current branch only, never forces, and refuses `main`/`dev`. In a routine it's the only
   push allowed to run without asking, so use it there rather than `git push`. If the push
-  is rejected, follow the recovery `push-branch.sh` prints (fetch + merge, or a new branch
-  name when the remote branch has unrelated history; or stop when it says it can't tell), then run it again: never `--force` /
+  is rejected, follow the recovery `push-branch.sh` prints. For fetch + merge, or a new branch
+  name when the remote branch has unrelated history, do that and run it again. Stop and ask a
+  person when it says it can't tell, that merging won't help (not a divergence), or that it
+  couldn't fetch: running it again fails the same way. Never `--force` /
   `--force-with-lease`, never `git pull` or a raw `git push`: those stop an unattended run at
   a permission prompt. If the push is refused for no auth, push the edited files with the MCP `push_files` tool instead.
 - **No working tree:** use the MCP content API (`get_file_contents` /
