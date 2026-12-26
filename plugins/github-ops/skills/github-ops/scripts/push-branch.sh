@@ -40,7 +40,7 @@ esac
 # branch (dev, or vN/dev for a vN/... branch). A rule that lives only in skill text gets
 # skipped, so check where the branch came from. Main-only repos (no dev) are unaffected.
 # Fails open (push goes ahead, with a note on stderr) when the comparison can't be made,
-# e.g. unreachable origin or a shallow clone.
+# e.g. unreachable origin, or a shallow clone that can't be deepened.
 DEVB="dev"; MAINB="main"
 case "$BRANCH" in
   v[0-9]*/*)
@@ -59,6 +59,12 @@ if [ "$LSRC" -eq 2 ]; then
 elif [ "$LSRC" -ne 0 ]; then
   echo "push-branch: couldn't check '$BRANCH' against origin/$DEVB (ls-remote failed, exit $LSRC); pushing without the base check." >&2
   CHECK=0
+elif [ "$(git -C "$DIR" rev-parse --is-shallow-repository 2>/dev/null)" = "true" ] \
+  && ! git -C "$DIR" fetch --quiet --unshallow origin "+refs/heads/$DEVB:refs/remotes/origin/$DEVB" "+refs/heads/$MAINB:refs/remotes/origin/$MAINB" 2>/dev/null; then
+  # A shallow clone has no merge base to compare, so deepen it first (as the rejected-push
+  # path below does). Only if that fails is the check skipped.
+  echo "push-branch: couldn't check '$BRANCH' against origin/$DEVB (shallow clone, deepening failed); pushing without the base check." >&2
+  CHECK=0
 elif ! git -C "$DIR" fetch --quiet origin "+refs/heads/$DEVB:refs/remotes/origin/$DEVB" "+refs/heads/$MAINB:refs/remotes/origin/$MAINB" 2>/dev/null; then
   echo "push-branch: couldn't check '$BRANCH' against origin/$DEVB (fetch of $DEVB/$MAINB failed); pushing without the base check." >&2
   CHECK=0
@@ -73,10 +79,10 @@ if [ "$CHECK" -eq 1 ]; then
       if git -C "$DIR" merge-base --is-ancestor "$MB" "$MAIN_SHA" 2>/dev/null; then
         {
           echo "push-branch: won't push '$BRANCH': it was cut from $MAINB, not from $DEVB, and origin has $DEVB. Loop PRs build on $DEVB. Recover, never force:"
-          echo "  git fetch origin $DEVB"
-          echo "  git switch -c <new-branch> origin/$DEVB, then git cherry-pick the commits of this work"
-          echo "  (or, to keep this branch: git merge --no-edit origin/$DEVB, resolve conflicts)"
+          echo "  git fetch origin $DEVB && git merge --no-edit origin/$DEVB, resolve any conflicts"
           echo "  then run push-branch.sh again."
+          echo "  (or start a fresh branch: git switch -c <new-branch> origin/$DEVB, then git cherry-pick the commits of this work."
+          echo "  A routine can't run cherry-pick without asking; that option needs a person.)"
         } >&2
         exit 2
       fi
