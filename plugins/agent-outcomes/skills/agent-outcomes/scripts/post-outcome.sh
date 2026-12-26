@@ -40,7 +40,7 @@
 # For a run whose fire text has log_token=, a build_succeeded, review_passed, review_findings or
 # rework-loop --done (#608) is refused unless log-entry.sh recorded a build entry for this run
 # (`ok build` or `failed build: …` in $STATE/worklog-<hash of the token>, or a recent `failed build` in
-# $STATE/worklog-pretoken-<hash of this run's `route= repo= number=` line> when log-entry.sh couldn't find the token), so a skipped work
+# $STATE/worklog-pretoken-<hash of this run's `route= repo= number=` line> when log-entry.sh couldn't find the token; that file is used once and removed), so a skipped work
 # log can't pass; a write that really failed records `failed build` and still reports. Blocked
 # outcomes and runs without a log_token are not checked.
 #
@@ -161,8 +161,12 @@ check_worklog() {
   # failure is under another key and doesn't count.
   key="$( { printf '%s' "route=$ROUTINE_CTX repo=$OWNER_CTX/$REPO_CTX number=$ISSUE_CTX" | sha256sum 2>/dev/null || printf '%s' "route=$ROUTINE_CTX repo=$OWNER_CTX/$REPO_CTX number=$ISSUE_CTX" | shasum -a 256 2>/dev/null || printf '%s' "route=$ROUTINE_CTX repo=$OWNER_CTX/$REPO_CTX number=$ISSUE_CTX" | cksum; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
   f="$STATE/worklog-pretoken-$key"
-  if [ -f "$f" ] && [ -n "$(find "$f" -mmin -360 2>/dev/null)" ] && grep -q -E '^failed build' "$f"; then return 0; fi
-  die "this run has a log_token but no build entry in the work log — nothing sent. Write it with the work-log skill (log-entry.sh add build). A write that fails (Worker unreachable or refusing, or the token not found in a transcript that names this run) is recorded, and then you can report again, quoting the 'not logged:' line in your summary; a validation error (empty body, bad category) is not recorded, fix it and write again"
+  if [ -f "$f" ] && [ -n "$(find "$f" -mmin -360 2>/dev/null)" ] && grep -q -E '^failed build' "$f"; then
+    # one-shot: a later fire on the same item (same run line) must not reuse it
+    rm -f "$f" 2>/dev/null
+    return 0
+  fi
+  die "this run has a log_token but no build entry in the work log — nothing sent. Write it with the work-log skill (log-entry.sh add build). A write that fails (Worker unreachable or refusing, or the token not found in a transcript that names this run) is recorded, and then you can report again, quoting the 'not logged:' line in your summary (a run with no readable transcript can't be recorded: pass --token or set WORK_LOG_TRANSCRIPT when you write the entry); a validation error (empty body, bad category) is not recorded, fix it and write again"
 }
 
 if [ -n "$CTX" ]; then

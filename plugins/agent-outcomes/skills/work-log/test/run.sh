@@ -213,6 +213,22 @@ jq -cn --arg c "$RUNL" '{type:"user", message:{content:$c}}' >"$WORK/notok.jsonl
 echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/notok.jsonl" bash "$SCRIPT" add build >/dev/null
 RKEY="$(printf '%s' "$RUNL" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
 check record_pretoken "$(cat "$REC/worklog-pretoken-$RKEY" 2>/dev/null)" "failed build: no log_token"
+# a transcript that exists but names no run: nothing is recorded either
+printf '%s\n' '{"type":"user","message":{"content":"hello"}}' >"$WORK/norun.jsonl"
+REC3="$WORK/rec3"; rm -rf "$REC3"
+echo x | run AGENT_OUTCOMES_STATE="$REC3" WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/norun.jsonl" bash "$SCRIPT" add build >/dev/null
+if [ ! -e "$REC3" ] || [ -z "$(ls "$REC3")" ]; then echo "PASS [record_pretoken_transcript_names_no_run]"; pass=$((pass+1)); else echo "FAIL [record_pretoken_transcript_names_no_run]"; fail=$((fail+1)); fi
+# no WORK_LOG_TRANSCRIPT: the newest transcript in the config dir names the run (no token)
+CFG="$WORK/cfg-newest"; rm -rf "$CFG"; mkdir -p "$CFG/projects/x"
+cp "$WORK/notok.jsonl" "$CFG/projects/x/s.jsonl"
+REC4="$WORK/rec4"; rm -rf "$REC4"
+echo x | env -u WORK_LOG_ENDPOINT -u AGENT_OUTCOMES_ENDPOINT -u WORK_LOG_TOKEN -u WORK_LOG_TRANSCRIPT -u AGENT_OUTCOMES_TRANSCRIPT CLAUDE_CONFIG_DIR="$CFG" AGENT_OUTCOMES_STATE="$REC4" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" add build >/dev/null 2>&1
+check record_pretoken_newest_transcript "$(cat "$REC4/worklog-pretoken-$RKEY" 2>/dev/null)" "failed build: no log_token"
+# no jq on PATH: the failure is still recorded (the run line is read with grep)
+REC5="$WORK/rec5"; rm -rf "$REC5"; NOJQ="$WORK/nojq-bin"; rm -rf "$NOJQ"; mkdir -p "$NOJQ"
+for b in bash sh grep sed head cut tr cat mkdir sha256sum shasum cksum printf find ls env dirname date curl; do p="$(command -v $b 2>/dev/null)" && ln -s "$p" "$NOJQ/$b"; done
+echo x | run PATH="$NOJQ" AGENT_OUTCOMES_STATE="$REC5" WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/notok.jsonl" "$NOJQ/bash" "$SCRIPT" add build >/dev/null 2>&1
+check record_pretoken_no_jq "$(cat "$REC5/worklog-pretoken-$RKEY" 2>/dev/null)" "failed build"
 # no transcript at all: nothing names a run, so nothing is recorded
 REC2="$WORK/rec2"; rm -rf "$REC2"
 echo x | run AGENT_OUTCOMES_STATE="$REC2" WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/missing.jsonl" bash "$SCRIPT" add build >/dev/null

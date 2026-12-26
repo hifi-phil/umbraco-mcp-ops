@@ -568,6 +568,8 @@ s.serve_forever()
   # another run's pre-token failure must not open this run's gate
   pre "$WORK/wl-pre-other" "$TOK_O"
   wl_refused worklog_pretoken_other_run_refused "$WORK/wl-pre-other" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  # the pre-token file is one-shot: a second report for the same run line is refused
+  wl_refused worklog_pretoken_used_once "$WORK/wl-pre" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
   # a transcript-less failure names no run, so records nothing and opens nothing
   pre "$WORK/wl-pre-none" "$WORK/none.jsonl"
   wl_refused worklog_pretoken_no_transcript_refused "$WORK/wl-pre-none" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'

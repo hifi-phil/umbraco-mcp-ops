@@ -83,7 +83,8 @@ KIND=""
 [ "$CMD" = "add" ] && KIND="${2:-}"
 
 # record <line>: append to this run's write record (keyed by a hash of the token,
-# never the token). Only once the token is known; never fails the run.
+# never the token). With the token unknown it writes only a "pretoken" failure, to a file keyed
+# by the run line (RUNLINE) when a transcript names the run; never fails the run.
 record() {
   [ "$CMD" = "add" ] || return 0
   case "$KIND" in journal | decision | build) ;; *) return 0 ;; esac
@@ -116,20 +117,18 @@ fail() {
   exit 0
 }
 
-command -v curl >/dev/null 2>&1 || fail "curl not available" pretoken
-command -v jq >/dev/null 2>&1 || fail "jq not available" pretoken
-
+# first_user_entry <transcript>: the first user entry (a compact JSON line). grep, not jq, so a
+# run on a host with no jq can still read its token and run line and record the failure.
+first_user_entry() { grep -m1 -E '"type" *: *"user"' "$1" 2>/dev/null; }
 # first_prompt_token <transcript>: the log_token= in the session's first user
 # entry only (a later tool result that quotes one isn't this run's), as
 # post-outcome.sh finds the route line.
 first_prompt_token() {
-  jq -c 'select(.type == "user")' "$1" 2>/dev/null | head -n1 \
-    | grep -o -m1 -E 'log_token=[A-Za-z0-9_.-]+' | head -n1 | sed 's/^log_token=//'
+  first_user_entry "$1" | grep -o -m1 -E 'log_token=[A-Za-z0-9_.-]+' | head -n1 | sed 's/^log_token=//'
 }
 # first_prompt_runline <transcript>: the `route= repo= number=` line of the first user entry.
 first_prompt_runline() {
-  jq -c 'select(.type == "user")' "$1" 2>/dev/null | head -n1 \
-    | grep -o -m1 -E 'route=[a-z-]+ repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+' | head -n1
+  first_user_entry "$1" | grep -o -m1 -E 'route=[a-z-]+ repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+' | head -n1
 }
 RUNLINE=""
 if [ -z "$TOKEN" ]; then
@@ -158,6 +157,9 @@ if [ -z "$TOKEN" ]; then
   fi
 fi
 [ -n "$TOKEN" ] || fail "no log_token (no --token, WORK_LOG_TOKEN or transcript)" pretoken
+
+command -v curl >/dev/null 2>&1 || fail "curl not available" record
+command -v jq >/dev/null 2>&1 || fail "jq not available" record
 
 ENDPOINT="${WORK_LOG_ENDPOINT:-}"
 if [ -z "$ENDPOINT" ] && [ -n "${AGENT_OUTCOMES_ENDPOINT:-}" ]; then
