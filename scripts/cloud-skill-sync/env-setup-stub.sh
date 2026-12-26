@@ -16,7 +16,8 @@
 #   sqlserver  CI-parity env: also installs Docker + caches the mssql:2022 image (~2.3 GB)
 #              so sessions can run Umbraco on SQL Server exactly as GH Actions does.
 #
-# SKILL CHANGES NEED NOTHING: the setup registers a SessionStart hook (session-refresh.sh)
+# SKILL AND PERMISSION CHANGES NEED NOTHING (bump `rebuild:` only to make a permission
+# change reach an already-built environment at once): the setup registers a SessionStart hook (session-refresh.sh)
 # that pulls main and re-delivers skills, agents, hooks and permissions at each session start.
 #
 # FORCE A REBUILD only for a change to the setup itself (env-setup.sh: SDKs, Docker, images):
