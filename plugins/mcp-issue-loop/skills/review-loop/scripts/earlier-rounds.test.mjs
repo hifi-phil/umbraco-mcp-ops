@@ -181,3 +181,23 @@ test("a review from another account with a missing or bad submitted_at doesn't t
   assert.doesNotThrow(() => earlierRounds(forged, "bot"));
   assert.deepEqual(earlierRounds(forged, "bot"), []);
 });
+
+test("#611: a body-only finding (PR 79's shape) is listed as unthreaded, from the verdict comment's findings count", () => {
+  const rv = [{ id: 2, user: { login: "bot" }, body: `review-loop @ ${A}\n\nOne finding, outside the diff.`, submitted_at: "2026-12-25T23:59:00Z" }];
+  const verdict = (findings, at, login = "bot") => ({ id: at, user: { login }, created_at: at, body: `Review done.\n<!-- agent-outcome:review-loop -->\n\`\`\`json\n{"outcome":"review_findings","findings":${findings}}\n\`\`\`\n` });
+  const r = decide({ pr: 79, head: HEAD, reviews: rv, comments: [], bot: "bot", issueComments: [verdict(1, "2026-12-26T00:00:00Z")] });
+  assert.deepEqual(r.threads, []);
+  assert.deepEqual(r.unthreaded, ["body:2:1"]);
+  assert.match(summary(r, "/tmp/x.json"), /findings with no thread: 1;/);
+  // a threaded finding counts once: 2 findings, 1 thread -> 1 unthreaded
+  const cm = [{ id: 10, pull_request_review_id: 2, path: "a.ts", line: 1, body: "x", user: { login: "bot" } }];
+  assert.deepEqual(decide({ pr: 79, head: HEAD, reviews: rv, comments: cm, bot: "bot", issueComments: [verdict(2, "2026-12-26T00:00:00Z")] }).unthreaded, ["body:2:1"]);
+  assert.deepEqual(decide({ pr: 79, head: HEAD, reviews: rv, comments: cm, bot: "bot", issueComments: [verdict(1, "2026-12-26T00:00:00Z")] }).unthreaded, []);
+  // another account's comment, no comments file, and a verdict before any round all add nothing
+  assert.deepEqual(decide({ pr: 79, head: HEAD, reviews: rv, comments: [], bot: "bot", issueComments: [verdict(1, "2026-12-26T00:00:00Z", "author")] }).unthreaded, []);
+  assert.deepEqual(decide({ pr: 79, head: HEAD, reviews: rv, comments: [], bot: "bot" }).unthreaded, []);
+  assert.deepEqual(decide({ pr: 79, head: HEAD, reviews: rv, comments: [], bot: "bot", issueComments: [verdict(1, "2026-12-25T10:00:00Z")] }).unthreaded, []);
+  // a verdict comment we can't read throws instead of reading as no findings
+  const bad = { id: 3, user: { login: "bot" }, created_at: "2026-12-26T00:00:00Z", body: "<!-- agent-outcome:review-loop -->\n```json\n{nope\n```" };
+  assert.throws(() => decide({ pr: 79, head: HEAD, reviews: rv, comments: [], bot: "bot", issueComments: [bad] }), /doesn't parse/);
+});

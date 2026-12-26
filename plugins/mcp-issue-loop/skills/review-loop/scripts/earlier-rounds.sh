@@ -14,5 +14,6 @@ trap 'rm -rf "$tmp"' EXIT
 # --paginate prints one array per page; jq -s 'add' joins them (and gives [] for none).
 gh api --paginate "repos/${repo}/pulls/${pr}/reviews" | jq -s 'add // []' >"$tmp/reviews.json"
 gh api --paginate "repos/${repo}/pulls/${pr}/comments" | jq -s 'add // []' >"$tmp/comments.json"
+gh api --paginate "repos/${repo}/issues/${pr}/comments" | jq -s 'add // []' >"$tmp/issue-comments.json"
 login="$(gh api user --jq .login)" && [ -n "$login" ] || { echo "earlier-rounds.sh: couldn't read the routine's GitHub login (gh api user); without it any account's marker would count" >&2; exit 1; }
-node "$here/earlier-rounds.mjs" --pr "$pr" --head "$head" --reviews "$tmp/reviews.json" --comments "$tmp/comments.json" --bot "$login" "$@"
+node "$here/earlier-rounds.mjs" --pr "$pr" --head "$head" --reviews "$tmp/reviews.json" --comments "$tmp/comments.json" --bot "$login" --issue-comments "$tmp/issue-comments.json" "$@"

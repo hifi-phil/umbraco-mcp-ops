@@ -10,8 +10,14 @@
 // threads don't say which review opened them, so a thread is tied to the review submitted by the
 // same account at the time its first comment was posted).
 //
+// A finding that can't be an inline thread (a line outside the diff) sits only in the review body,
+// so no thread lists it (#611). Each review-loop verdict comment carries `"findings":N` in its
+// agent-outcome JSON; with --issue-comments, a round whose verdict counts more findings than it has
+// threads gets one `body:<review id>:<i>` id per missing one, in `unthreaded`, and post-outcome.sh
+// wants those settled too. Without the file, or for a round with no verdict comment, none.
+//
 // Usage: node earlier-rounds.mjs --pr <n> --head <sha> --reviews <file> --comments <file>
-//          --bot <login> [--out <file>]
+//          --bot <login> [--issue-comments <file>] [--out <file>]
 // --bot (required): count only `review-loop @` reviews from this account (anyone can write that
 // marker on a public repo). A base that isn't an ancestor of --head (checked with git in the
 // current directory; a commit the clone lacks is fetched once, then counts as not an ancestor (as after
@@ -31,7 +37,7 @@ export const DEFAULT_OUT = "/tmp/review-rounds.json";
 /** @typedef {{ id: number | string, sha: string, login: string, submittedAt: string }} Round */
 /** @typedef {{ author: string, body: string }} Reply */
 /** @typedef {{ id: string, review_sha: string | null, path: string, line: number | null, body: string, replies: Reply[] }} Thread */
-/** @typedef {{ pr: number, head: string, round: "first" | "later", base: string | null, reviews: { id: string, sha: string, submitted_at: string }[], threads: Thread[] }} Rounds */
+/** @typedef {{ pr: number, head: string, round: "first" | "later", base: string | null, reviews: { id: string, sha: string, submitted_at: string }[], threads: Thread[], unthreaded: string[] }} Rounds */
 
 /**
  * Pages (arrays of arrays) or one array, as one flat list. Anything else (an error object, a
@@ -130,12 +136,43 @@ function mcpThreads(threads, rounds) {
   return out;
 }
 
+const OUTCOME_COMMENT = /<!-- agent-outcome:review-loop -->\s*```json\n([\s\S]*?)\n```/;
+
+/**
+ * Per round, the findings its verdict comment counted beyond its threads: ids `body:<review id>:<i>`.
+ * A verdict comment belongs to the latest round submitted at or before it, by the same account.
+ * A review-loop outcome comment from `bot` whose JSON doesn't parse throws (it can't be counted).
+ * @param {unknown} issueComments @param {Round[]} rounds @param {Thread[]} threads @param {string} [bot]
+ * @returns {string[]}
+ */
+export function unthreadedFindings(issueComments, rounds, threads, bot) {
+  /** @type {Map<string, number>} */
+  const counted = new Map();
+  for (const c of flat(issueComments, "issue comments")) {
+    if (bot && login(c) !== bot) continue;
+    const m = OUTCOME_COMMENT.exec(String(c?.body ?? ""));
+    if (!m) continue;
+    /** @type {any} */
+    let o;
+    try { o = JSON.parse(m[1]); } catch { throw new Error(`issue comment ${c?.id}: its review-loop agent-outcome JSON doesn't parse`); }
+    if (!["review_passed", "review_findings"].includes(o?.outcome) || !Number.isInteger(o?.findings) || o.findings < 0) continue;
+    const at = Date.parse(when(c));
+    if (Number.isNaN(at)) throw new Error(`issue comment ${c?.id}: a review-loop verdict comment has no usable created_at`);
+    const round = rounds.filter((r) => Date.parse(r.submittedAt) <= at && r.login === login(c)).pop();
+    if (round) counted.set(String(round.id), o.findings);
+  }
+  return rounds.flatMap((r) => {
+    const n = (counted.get(String(r.id)) ?? 0) - threads.filter((t) => t.review_sha === r.sha).length;
+    return Array.from({ length: Math.max(0, n) }, (_, i) => `body:${r.id}:${i + 1}`);
+  });
+}
+
 /**
  * @param {{ pr: number, head: string, reviews: unknown, comments: unknown, bot?: string,
- *   isAncestor?: (sha: string) => boolean }} input
+ *   issueComments?: unknown, isAncestor?: (sha: string) => boolean }} input
  * @returns {Rounds}
  */
-export function decide({ pr, head, reviews, comments, bot, isAncestor }) {
+export function decide({ pr, head, reviews, comments, bot, issueComments, isAncestor }) {
   const all = earlierRounds(reviews, bot);
   const items = flat(comments, "comments");
   const mcp = items.some((x) => "reviewThreads" in x);
@@ -152,6 +189,7 @@ export function decide({ pr, head, reviews, comments, bot, isAncestor }) {
     base: latest ? latest.sha : null,
     reviews: rounds.map((r) => ({ id: String(r.id), sha: r.sha, submitted_at: r.submittedAt })),
     threads,
+    unthreaded: issueComments === undefined ? [] : unthreadedFindings(issueComments, rounds, threads, bot),
   };
 }
 
@@ -160,7 +198,7 @@ export const summary = (r, out) =>
   (r.round === "first"
     ? `round: first; base: none (review the whole PR)`
     : `round: later; base: ${r.base} (review only \`git diff ${r.base} ${r.head}\`)`) +
-  `; earlier review-loop threads: ${r.threads.length}, in ${out} (read them only once your findings are formed)`;
+  `; earlier findings with no thread: ${r.unthreaded.length}; earlier review-loop threads: ${r.threads.length}, in ${out} (read them only once your findings are formed)`;
 
 /** @param {string[]} args */
 const git = (...args) => spawnSync("git", args, { encoding: "utf8" });
@@ -207,11 +245,12 @@ if (isMain()) {
   const pr = Number(opt("--pr")), head = opt("--head") ?? "", reviewsFile = opt("--reviews"), commentsFile = opt("--comments");
   const bot = opt("--bot");
   const out = opt("--out") ?? DEFAULT_OUT;
+  const issueCommentsFile = opt("--issue-comments");
   if (!pr || !head || !reviewsFile || !commentsFile || !bot) {
-    console.error("usage: node earlier-rounds.mjs --pr <n> --head <sha> --reviews <file> --comments <file> --bot <login> [--out <file>]");
+    console.error("usage: node earlier-rounds.mjs --pr <n> --head <sha> --reviews <file> --comments <file> --bot <login> [--issue-comments <file>] [--out <file>]");
     process.exit(2);
   }
-  const r = decide({ pr, head, bot, isAncestor: gitIsAncestor(head), reviews: JSON.parse(readFileSync(reviewsFile, "utf8")), comments: JSON.parse(readFileSync(commentsFile, "utf8")) });
+  const r = decide({ pr, head, bot, isAncestor: gitIsAncestor(head), issueComments: issueCommentsFile ? JSON.parse(readFileSync(issueCommentsFile, "utf8")) : undefined, reviews: JSON.parse(readFileSync(reviewsFile, "utf8")), comments: JSON.parse(readFileSync(commentsFile, "utf8")) });
   writeFileSync(out, JSON.stringify(r, null, 2) + "\n");
   console.log(summary(r, out));
 }

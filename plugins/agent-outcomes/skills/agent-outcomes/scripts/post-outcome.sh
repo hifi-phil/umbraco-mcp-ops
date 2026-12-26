@@ -33,7 +33,7 @@
 # default /tmp/review-rounds.json): the file must name its PR (.pr) and head (.head); the head and
 # base must be the same, and the PR the run's (known from the explicit transcript or the run the hooks
 # recorded; a scan of recent transcripts only warns), so a file left by an earlier round doesn't pass;
-# and there is one status per thread in it, none "still open" on a pass. Otherwise it exits
+# and there is one status per thread and per `unthreaded` finding (a finding with no inline thread, #611) in it, none "still open" on a pass. Otherwise it exits
 # non-zero and sends nothing. (With no run context the PR can't be compared, the rest still is.)
 #
 # Env: CLAUDE_CONFIG_DIR (default ~/.claude, where the session transcripts are),
@@ -81,8 +81,8 @@ case "$OUTCOME" in
         elif $g.head != $r.head then "rounds.head is \($g.head | tojson), the rounds file is for head \($r.head | tojson) (re-run earlier-rounds on the head you reviewed)"
         elif $g.base != $r.base then "rounds.base is \($g.base | tojson), the rounds file says \($r.base | tojson)"
         elif ($g.settled | type) != "object" then "rounds.settled is not an object of thread id -> status"
-        elif ($g.settled | keys | sort) != ($r.threads | map(.id | tostring) | sort) then
-          "rounds.settled must have exactly the rounds file'"'"'s threads: \($r.threads | map(.id | tostring) | sort | join(", ") | if . == "" then "none" else . end)"
+        elif ($g.settled | keys | sort) != (($r.threads | map(.id | tostring)) + ($r.unthreaded // []) | sort) then
+          "rounds.settled must have exactly the rounds file'"'"'s threads and unthreaded findings: \(($r.threads | map(.id | tostring)) + ($r.unthreaded // []) | sort | join(", ") | if . == "" then "none" else . end)"
         elif ([$g.settled[] | select(. as $s | $ok | index($s) | not)] | length) > 0 then "a status in rounds.settled is not one of: \($ok | join(", "))"
         elif $o.outcome == "review_passed" and ([$g.settled[] | select(. == "still open")] | length) > 0 then "a review_passed can'"'"'t leave an earlier finding still open"
         else empty end' 2>&1)" || die "couldn't read the rounds file $ROUNDS_FILE: $problem — nothing sent"
