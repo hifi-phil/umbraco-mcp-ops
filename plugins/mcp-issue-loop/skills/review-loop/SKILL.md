@@ -37,8 +37,8 @@ and confirm it is **open** and still carries `ai-reviewing`; if not, quiet no-op
 Then, before reviewing anything, decide the round:
 `bash <this skill's directory>/scripts/earlier-rounds.sh <owner>/<repo> <n> <head SHA>`. Without `gh`, save github-ops →
 *Get PR reviews + review comments* (the reviews, and every page of the review comments) as two
-JSON files, get your own login (github-ops → *Get the authenticated user*), and run `node <this skill's directory>/scripts/earlier-rounds.mjs --pr <n> --head <head SHA> --reviews <file>
---comments <file> --bot <login> --issue-comments <file>` (the PR's issue comments, all pages). Run either in the PR's checkout, at its head. It prints the round and its base SHA (the latest review whose body starts
+JSON files, and the PR's issue comments (github-ops → issue read, `get_comments` on the PR number, every page) as a third; get your own login (github-ops → *Get the authenticated user*), and run `node <this skill's directory>/scripts/earlier-rounds.mjs --pr <n> --head <head SHA> --reviews <file>
+--comments <file> --bot <login> --issue-comments <file>` (required on this path: without it the script silently reports no unthreaded findings). Run either in the PR's checkout, at its head. It prints the round and its base SHA (the latest review whose body starts
 `review-loop @ <sha>`), and writes the earlier `review-loop`
 threads, and any earlier finding with no thread (one the verdict comment counted that sits only in a review body), to `/tmp/review-rounds.json`; don't open that file until Step 2's findings are formed.
 
@@ -125,6 +125,7 @@ Your findings must be formed first, so the log can't talk you out of seeing some
 ordering as the work log, so an earlier round can't steer the fresh review), read the earlier
 `review-loop` threads in Step 1's rounds file and mark each one. It holds every such thread,
 from any head, with its first comment and replies; never take them from the last verdict comment.
+It also lists `unthreaded` ids (`body:<review id>:<n>`): earlier findings that sit only in a review body and carry no text. Read that earlier review's body, judge its n-th finding, and mark each id with the same statuses.
 Each is an earlier finding, whatever head it was on. The routines often share the PR author's account
 and the repo may be public, so anyone else's comment, even one worded like a finding, is not an
 earlier finding. Accept an *answered* reply only from the routine's own account:
@@ -165,7 +166,7 @@ comment on the PR with the **required** body it printed, in a separate comment, 
 Name the reviewers that ran and the head SHA reviewed. Whatever the verdict, list each
 earlier finding's status (fixed / answered / answered (note) / answered (settled) / still open), one line per finding.
 A `review_passed` or `review_findings` outcome also carries those statuses as `rounds` (the
-`agent-outcomes` catalog gives the shape, with the head you reviewed), one per thread in Step 1's rounds file; the script
+`agent-outcomes` catalog gives the shape, with the head you reviewed), one per thread and per `unthreaded` id in Step 1's rounds file; the script
 refuses a verdict that leaves one out.
 - No in-scope finding survived (out-of-scope items and notes don't count), and every earlier finding is fixed, answered, answered (note) or answered (settled) → `review_passed`.
 - Findings → `review_findings` with `findings`: how many inline comments you posted, plus

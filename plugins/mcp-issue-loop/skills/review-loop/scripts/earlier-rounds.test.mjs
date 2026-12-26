@@ -201,3 +201,20 @@ test("#611: a body-only finding (PR 79's shape) is listed as unthreaded, from th
   const bad = { id: 3, user: { login: "bot" }, created_at: "2026-12-26T00:00:00Z", body: "<!-- agent-outcome:review-loop -->\n```json\n{nope\n```" };
   assert.throws(() => decide({ pr: 79, head: HEAD, reviews: rv, comments: [], bot: "bot", issueComments: [bad] }), /doesn't parse/);
 });
+
+test("#611: unthreaded findings are attributed per round, and by review id, not sha", () => {
+  const verdict = (findings, at) => ({ id: at, user: { login: "bot" }, created_at: at, body: `<!-- agent-outcome:review-loop -->\n\`\`\`json\n{"outcome":"review_findings","findings":${findings}}\n\`\`\`\n` });
+  const rv = [
+    { id: 2, user: { login: "bot" }, body: `review-loop @ ${A}`, submitted_at: "2026-12-25T10:00:00Z" },
+    { id: 3, user: { login: "bot" }, body: `review-loop @ ${B}`, submitted_at: "2026-12-25T12:00:00Z" },
+  ];
+  const cm = [{ id: 10, pull_request_review_id: 3, path: "a.ts", line: 1, body: "x", user: { login: "bot" } }];
+  const ic = [verdict(1, "2026-12-25T10:01:00Z"), verdict(2, "2026-12-25T12:01:00Z")];
+  assert.deepEqual(decide({ pr: 7, head: HEAD, reviews: rv, comments: cm, bot: "bot", issueComments: ic }).unthreaded, ["body:2:1", "body:3:1"]);
+  // two reviews at the same sha: the thread belongs to one of them only
+  const same = [rv[0], { ...rv[1], body: `review-loop @ ${A}` }];
+  assert.deepEqual(decide({ pr: 7, head: HEAD, reviews: same, comments: cm, bot: "bot", issueComments: ic }).unthreaded, ["body:2:1", "body:3:1"]);
+  // two verdicts for one round: the last wins
+  const two = [verdict(3, "2026-12-25T10:01:00Z"), verdict(1, "2026-12-25T10:02:00Z")];
+  assert.deepEqual(decide({ pr: 7, head: HEAD, reviews: [rv[0]], comments: [], bot: "bot", issueComments: two }).unthreaded, ["body:2:1"]);
+});

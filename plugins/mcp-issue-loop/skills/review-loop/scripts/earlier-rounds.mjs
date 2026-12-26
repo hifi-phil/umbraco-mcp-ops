@@ -24,8 +24,8 @@
 // a force-push) if the fetch succeeded, and throws on any other fetch failure) is skipped, falling back to an earlier round or the first; only those
 // rounds' threads count. Pending reviews (state PENDING, or no state and no submitted_at) are
 // skipped; a submitted one without a usable submitted_at throws. A fetch that fails for another reason throws too.
-// Prints one line (round, base, thread count, file); writes the rounds object (pr, head, round,
-// base, reviews, threads) to --out (default /tmp/review-rounds.json); read it only once the
+// Prints one line (round, base, thread count, unthreaded count, file); writes the rounds object (pr, head, round,
+// base, reviews, threads, unthreaded) to --out (default /tmp/review-rounds.json); read it only once the
 // round's own findings are formed. Other malformed input throws instead of reading as a first round.
 import { readFileSync, writeFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -36,7 +36,7 @@ export const DEFAULT_OUT = "/tmp/review-rounds.json";
 
 /** @typedef {{ id: number | string, sha: string, login: string, submittedAt: string }} Round */
 /** @typedef {{ author: string, body: string }} Reply */
-/** @typedef {{ id: string, review_sha: string | null, path: string, line: number | null, body: string, replies: Reply[] }} Thread */
+/** @typedef {{ id: string, review_id: string, review_sha: string | null, path: string, line: number | null, body: string, replies: Reply[] }} Thread */
 /** @typedef {{ pr: number, head: string, round: "first" | "later", base: string | null, reviews: { id: string, sha: string, submitted_at: string }[], threads: Thread[], unthreaded: string[] }} Rounds */
 
 /**
@@ -90,6 +90,7 @@ function restThreads(comments, rounds) {
     .filter((c) => !c.in_reply_to_id && byReview.has(String(c.pull_request_review_id)))
     .map((c) => ({
       id: String(c.id),
+      review_id: String(c.pull_request_review_id),
       review_sha: /** @type {Round} */ (byReview.get(String(c.pull_request_review_id))).sha,
       path: c.path,
       line: c.line ?? c.original_line ?? null,
@@ -126,6 +127,7 @@ function mcpThreads(threads, rounds) {
     if (!review) continue;
     out.push({
       id: String(t.id),
+      review_id: String(review.id),
       review_sha: review.sha,
       path: first.path,
       line: first.line ?? first.originalLine ?? first.original_line ?? null,
@@ -140,7 +142,9 @@ const OUTCOME_COMMENT = /<!-- agent-outcome:review-loop -->\s*```json\n([\s\S]*?
 
 /**
  * Per round, the findings its verdict comment counted beyond its threads: ids `body:<review id>:<i>`.
- * A verdict comment belongs to the latest round submitted at or before it, by the same account.
+ * A verdict comment belongs to the latest round submitted at or before it, by the same account; the last
+ * verdict comment of a round wins (it overwrites, not sums). Threads are subtracted by review id, so two
+ * reviews at one head don't both subtract the same threads.
  * A review-loop outcome comment from `bot` whose JSON doesn't parse throws (it can't be counted).
  * @param {unknown} issueComments @param {Round[]} rounds @param {Thread[]} threads @param {string} [bot]
  * @returns {string[]}
@@ -162,7 +166,7 @@ export function unthreadedFindings(issueComments, rounds, threads, bot) {
     if (round) counted.set(String(round.id), o.findings);
   }
   return rounds.flatMap((r) => {
-    const n = (counted.get(String(r.id)) ?? 0) - threads.filter((t) => t.review_sha === r.sha).length;
+    const n = (counted.get(String(r.id)) ?? 0) - threads.filter((t) => t.review_id === String(r.id)).length;
     return Array.from({ length: Math.max(0, n) }, (_, i) => `body:${r.id}:${i + 1}`);
   });
 }
