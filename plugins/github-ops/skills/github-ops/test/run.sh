@@ -143,7 +143,7 @@ git -C "$BR" commit -q --allow-empty -m d2 && git -C "$BR" push -q origin dev-wo
 # 7b. cut from main: refused, recovery printed, nothing pushed.
 git -C "$BR" switch -q main && git -C "$BR" switch -q -c fix/frommain && git -C "$BR" commit -q --allow-empty -m w
 out="$(bash "$SCRIPT" -C "$BR" 2>&1)" && no base_main_refused "push went through" || {
-  [ -z "$(rsha fix/frommain)" ] && [[ "$out" == *"git switch -c <new-branch> origin/dev"* ]] && [[ "$out" == *"git fetch origin dev"* ]] && [[ "$out" != *"--force"* ]] && ok base_main_refused || no base_main_refused "$out"
+  [ -z "$(rsha fix/frommain)" ] && [[ "$out" == *"git switch -c <new-branch> origin/dev"* ]] && [[ "$out" == *"git fetch origin dev && git merge --no-edit origin/dev"* ]] && [[ "$out" == *"needs a person"* ]] && [[ "$out" != *"--force"* ]] && ok base_main_refused || no base_main_refused "$out"
   # recovery by merging origin/dev lands
   git -C "$BR" merge -q --no-edit origin/dev && bash "$SCRIPT" -C "$BR" >/dev/null 2>&1 && [ -n "$(rsha fix/frommain)" ] && ok base_main_recovery_lands || no base_main_recovery_lands "merge+push failed"
 }
@@ -183,6 +183,27 @@ git -C "$DR" commit -q --allow-empty -m t0 && git -C "$DR" push -q origin trunk:
 git -C "$DR" switch -q -c fix/nomain && git -C "$DR" commit -q --allow-empty -m w
 out="$(bash "$SCRIPT" -C "$DR" 2>&1)"; code=$?
 [ "$code" -eq 0 ] && [[ "$out" == *"couldn't check 'fix/nomain' against origin/dev"* ]] && [ -n "$(git -C "$D/o.git" rev-parse --verify --quiet refs/heads/fix/nomain)" ] && ok base_fetch_fail_open_note || no base_fetch_fail_open_note "code=$code out=$out"
+
+# 7i. shallow clone of a branch cut from main (dev ahead): deepened, then refused; merge recovers.
+S="$WORK/shal"
+git -C "$B/r" switch -q main && git -C "$B/r" switch -q -c fix/shallowmain && git -C "$B/r" commit -q --allow-empty -m w && git -C "$B/r" push -q origin fix/shallowmain
+git clone -q --depth 1 --branch fix/shallowmain "file://$B/o.git" "$S" 2>/dev/null
+git -C "$S" commit -q --allow-empty -m w2
+[ "$(git -C "$S" rev-parse --is-shallow-repository)" = "true" ] || no base_shallow_setup "clone not shallow"
+git -C "$B/r" switch -q -c fix/shallowrefused main && git -C "$B/r" commit -q --allow-empty -m w
+git -C "$S" switch -q -c fix/shallowrefused
+out="$(bash "$SCRIPT" -C "$S" 2>&1)" && no base_shallow_refused "push went through: $out" || {
+  [ -z "$(rsha fix/shallowrefused)" ] && [[ "$out" == *"cut from main"* ]] && ok base_shallow_refused || no base_shallow_refused "$out"
+  git -C "$S" merge -q --no-edit origin/dev && bash "$SCRIPT" -C "$S" >/dev/null 2>&1 && [ -n "$(rsha fix/shallowrefused)" ] && ok base_shallow_recovery_lands || no base_shallow_recovery_lands "merge+push failed"
+}
+# 7j. shallow clone where deepening fails: pushed with the note.
+S2="$WORK/shal2"; git clone -q --depth 1 --branch main "file://$B/o.git" "$S2" 2>/dev/null
+git -C "$S2" switch -q -c fix/shallowfail && git -C "$S2" commit -q --allow-empty -m w
+# a git wrapper that fails any fetch --unshallow
+mkdir -p "$WORK/fakebin"; REALGIT="$(command -v git)"
+printf '#!/bin/sh\ncase " $* " in *" --unshallow "*) exit 1;; esac\nexec %s "$@"\n' "$REALGIT" > "$WORK/fakebin/git"; chmod +x "$WORK/fakebin/git"
+out="$(PATH="$WORK/fakebin:$PATH" bash "$SCRIPT" -C "$S2" 2>&1)"; code=$?
+[[ "$out" == *"deepening failed"* ]] && ok base_shallow_deepen_fail_note || no base_shallow_deepen_fail_note "code=$code out=$out"
 
 echo "push-branch tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
