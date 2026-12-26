@@ -7,8 +7,9 @@ description: >-
   about), and a build entry of what it verified. When to write each, templates, the four
   categories, good and bad examples, what never goes in an entry, and the log-entry.sh
   calls. Load it in any run whose fire text carries a log_token
-  (issue-build-loop, review-loop, rework-loop). Best effort: a failed write never stops
-  the run.
+  (issue-build-loop, review-loop, rework-loop). The entries are required there: only a
+  write that fails (`not logged: …`) may be skipped, and post-outcome.sh refuses the
+  outcome without a build entry.
 ---
 
 # work-log
@@ -200,6 +201,10 @@ bash ~/.claude/skills/work-log/scripts/log-entry.sh read 412
 
 The script needs `curl` and `jq`, and finds the Worker from `WORK_LOG_ENDPOINT`, else from
 `AGENT_OUTCOMES_ENDPOINT`. It always exits 0: on a failure it prints `not logged: <why>`
-and you carry on. A run never stops, retries in a loop, or reports a different outcome
-because of the log. No `log_token=` in the fire text: skip this
+and the failure is recorded. The entries are required whenever the fire text has `log_token=`:
+only a write that fails may be skipped, and you quote its `not logged:` line in your summary.
+`post-outcome.sh` refuses `build_succeeded`, `review_passed`, `review_findings` and a rework's
+`--done` until a build entry (written, or recorded as failed) exists; blocked outcomes are
+exempt. A run never retries in a loop or reports a different outcome because the log is down.
+No `log_token=` in the fire text: skip this
 skill. `--token` and `WORK_LOG_TOKEN` exist only as overrides.

@@ -192,5 +192,24 @@ for args in "--token t --help" "--token t -h" "--token t add --help" "--token t 
 done
 [ "$before" = "$(requests)" ] && { echo "PASS [help_sends_nothing]"; pass=$((pass+1)); } || { echo "FAIL [help_sends_nothing]"; fail=$((fail+1)); }
 
+# 10. The write record (#608): ok / failed lines keyed by a hash of the token, never the token.
+REC="$WORK/rec"; rm -rf "$REC"
+echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" --token tok add build >/dev/null
+echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" --token bad add build >/dev/null
+echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" --token tok add journal judgment-call >/dev/null
+echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" bash "$SCRIPT" --token tok add journal nonsense >/dev/null
+KEY="$(printf '%s' tok | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
+BKEY="$(printf '%s' bad | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
+check record_ok "$(cat "$REC/worklog-$KEY" 2>/dev/null)" "ok build"
+check record_ok_journal "$(cat "$REC/worklog-$KEY" 2>/dev/null)" "ok journal"
+check record_failed_bad_category "$(cat "$REC/worklog-$KEY" 2>/dev/null)" "failed journal: unknown category"
+check record_failed "$(cat "$REC/worklog-$BKEY" 2>/dev/null)" "failed build: the Worker answered 401"
+check record_no_token_in_state "$(ls "$REC"; cat "$REC"/* )" "worklog-"
+if grep -rq -e 'bad' "$REC"/worklog-"$KEY" "$REC"/worklog-"$BKEY" 2>/dev/null && ls "$REC" | grep -q -e '-tok$' ; then echo "FAIL [record_hash_only]"; fail=$((fail+1)); else echo "PASS [record_hash_only]"; pass=$((pass+1)); fi
+out="$(echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="http://127.0.0.1:1/log" bash "$SCRIPT" --token unreach add build)"; code=$?
+UKEY="$(printf '%s' unreach | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
+check record_unreachable "$(cat "$REC/worklog-$UKEY" 2>/dev/null)" "failed build: couldn't reach the Worker"
+[ "$code" -eq 0 ] && { echo "PASS [record_exit0]"; pass=$((pass+1)); } || { echo "FAIL [record_exit0]"; fail=$((fail+1)); }
+
 echo "work-log tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

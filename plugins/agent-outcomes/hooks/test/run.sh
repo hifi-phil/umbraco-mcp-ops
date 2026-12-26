@@ -502,6 +502,48 @@ s.serve_forever()
   esignal ended_after_failed_post "$(with_transcript "$(end_event)" "$TRANSCRIPT" f1)" "$WORK/s22"
   expect_last ended_after_failed_post_sends '.body.signal.kind == "ended" and .body.signal.issue == 412'
 
+  # 22c. Work-log check (#608): a run whose fire text has log_token= needs a build entry
+  TOK_T="$WORK/tok-build.jsonl"; TOK_R="$WORK/tok-rework.jsonl"
+  jq -cn '{type:"user", message:{content:"route=issue-build-loop repo=hifi-phil/umbraco-mcp-ops number=412 log_token=abc.def-1"}}' >"$TOK_T"
+  jq -cn '{type:"user", message:{content:"route=rework-loop repo=hifi-phil/umbraco-mcp-ops number=412 log_token=abc.def-1"}}' >"$TOK_R"
+  wkey() { { printf '%s' "abc.def-1" | sha256sum 2>/dev/null || printf '%s' "abc.def-1" | shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_'; }
+  wpost() { # <state> <transcript> <args...>
+    local st="$1" tr="$2"; shift 2
+    env -u WORK_LOG_TOKEN AGENT_OUTCOMES_LOG="$WORK/wl.log" AGENT_OUTCOMES_STATE="$st" AGENT_OUTCOMES_TRANSCRIPT="$tr" \
+      AGENT_OUTCOMES_ENDPOINT="http://127.0.0.1:${PORT}/routine-signal" AGENT_OUTCOMES_TOKEN="tok" \
+      REVIEW_ROUNDS_FILE="$WORK/wl-rounds.json" bash "$POST_OUTCOME" "$@" 2>"$WORK/wl.err"
+  }
+  printf '%s' '{"pr":412,"head":"c3d4e5f","round":"first","base":null,"threads":[]}' >"$WORK/wl-rounds.json"
+  RJ='{"outcome":"review_passed","rounds":{"head":"c3d4e5f","base":null,"settled":{}}}'
+  FJ='{"outcome":"review_findings","rounds":{"head":"c3d4e5f","base":null,"settled":{}}}'
+  wl_refused() { # <name> <state> <transcript> <args...>
+    local n="$1" st="$2" tr="$3"; shift 3
+    : >"$SERVER_LOG"; wpost "$st" "$tr" "$@" >/dev/null; local rc=$?
+    if [ "$rc" -ne 0 ] && grep -q 'no build entry' "$WORK/wl.err" && [ ! -s "$SERVER_LOG" ]; then echo "PASS [$n]"; pass=$((pass+1)); else echo "FAIL [$n]: rc=$rc"; fail=$((fail+1)); fi
+  }
+  wl_allowed() {
+    local n="$1" st="$2" tr="$3"; shift 3
+    wpost "$st" "$tr" "$@" >/dev/null; local rc=$?
+    if [ "$rc" -eq 0 ]; then echo "PASS [$n]"; pass=$((pass+1)); else echo "FAIL [$n]: rc=$rc $(cat "$WORK/wl.err")"; fail=$((fail+1)); fi
+  }
+  WS="$WORK/wl-empty"
+  wl_refused worklog_build_refused "$WS" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  wl_refused worklog_review_passed_refused "$WS" "$TOK_T" review_passed "$RJ"
+  wl_refused worklog_review_findings_refused "$WS" "$TOK_T" review_findings "$FJ"
+  wl_refused worklog_rework_done_refused "$WS" "$TOK_R" --done
+  wl_allowed worklog_blocked_exempt "$WS" "$TOK_T" build_blocked '{"outcome":"build_blocked","reason":"x"}'
+  wl_allowed worklog_no_token_unchanged "$WS" "$TRANSCRIPT" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  wl_allowed worklog_other_done_exempt "$WS" "$TRANSCRIPT" --done
+  # only a build entry counts: a journal entry alone doesn't
+  mkdir -p "$WORK/wl-j"; echo "ok journal" >"$WORK/wl-j/worklog-$(wkey)"
+  wl_refused worklog_journal_not_enough "$WORK/wl-j" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  mkdir -p "$WORK/wl-ok"; echo "ok build" >"$WORK/wl-ok/worklog-$(wkey)"
+  wl_allowed worklog_ok_build_sent "$WORK/wl-ok" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  wl_allowed worklog_ok_build_review "$WORK/wl-ok" "$TOK_T" review_passed "$RJ"
+  wl_allowed worklog_ok_build_rework "$WORK/wl-ok" "$TOK_R" --done
+  mkdir -p "$WORK/wl-failed"; echo "failed build: the Worker answered 401" >"$WORK/wl-failed/worklog-$(wkey)"
+  wl_allowed worklog_failed_build_sent "$WORK/wl-failed" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+
   # 23. A review verdict must settle every thread in review-loop's rounds file (#591)
   R23="$WORK/rounds.json"
   printf '%s' '{"pr":412,"head":"c3d4e5f","round":"later","base":"a1b2c3d","threads":[{"id":"10"},{"id":"13"}]}' >"$R23"

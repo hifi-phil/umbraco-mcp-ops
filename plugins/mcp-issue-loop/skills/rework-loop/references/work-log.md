@@ -1,8 +1,7 @@
 # The rework's work log
 
 Only when the fire text has a `log_token=` (each run's token is its own; never retype it, `log-entry.sh` finds it). Load the `work-log` skill: it has the
-templates, the categories and the `log-entry.sh` calls. A failed read or write never stops
-the run.
+templates, the categories and the `log-entry.sh` calls. The entries are required: only a write that fails (`not logged: …`) may be skipped, quoting that line in the summary; `post-outcome.sh --done` is refused without the build entry (a rework that pushed nothing included). A failed read never stops the run.
 
 ## Before changing anything (Step 1)
 

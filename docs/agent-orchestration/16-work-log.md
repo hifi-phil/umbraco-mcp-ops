@@ -154,8 +154,13 @@ make an HTTP call can write, whatever the agent harness.
   Entries are capped at a few KB. A routine that has read hostile text in
   an issue or a PR comment can, at worst, add short entries to its own
   issue.
-- **Best effort.** A routine never stops because the Worker can't be
-  reached.
+- **Required, but never blocking on an outage.** A run with a `log_token`
+  must write its entries: `log-entry.sh` records each write (`ok` or
+  `failed <why>`) under a hash of the token, and `post-outcome.sh` refuses
+  `build_succeeded`, `review_passed`, `review_findings` and a rework's
+  `--done` until a build entry exists. A write that fails (Worker
+  unreachable, 401) is recorded as failed and the run reports anyway;
+  blocked outcomes are exempt.
 
 ## What people see
 

@@ -16,9 +16,12 @@
 # names the repo, the issue or PR, and the routine, so an add goes to that item only;
 # a read may name any item in the same repo.
 #
-# Best effort, always: every path exits 0. A failed add prints
-# "not logged: <why>"; a failed read prints "(log unavailable: <why>)". A run
-# never stops because of the log.
+# Every path exits 0. A failed add prints "not logged: <why>"; a failed read
+# prints "(log unavailable: <why>)". A run never stops because the log is down,
+# but a run with a log_token must still write its entries: only a write that
+# fails may be skipped. Each add (once the token is known) appends `ok <kind>` or
+# `failed <kind>: <why>` to $AGENT_OUTCOMES_STATE/worklog-<hash of the token>, which
+# post-outcome.sh checks before it accepts a build, review or rework outcome.
 #
 # Env knobs:
 #   WORK_LOG_TOKEN           the token, instead of --token.
@@ -72,8 +75,22 @@ done
 TOKEN="${WORK_LOG_TOKEN:-}"
 if [ "${1:-}" = "--token" ]; then TOKEN="${2:-}"; shift 2 || true; fi
 CMD="${1:-}"
+KIND=""
+[ "$CMD" = "add" ] && KIND="${2:-}"
+
+# record <line>: append to this run's write record (keyed by a hash of the token,
+# never the token). Only once the token is known; never fails the run.
+record() {
+  [ "$CMD" = "add" ] && [ -n "${TOKEN:-}" ] || return 0
+  case "$KIND" in journal | decision | build) ;; *) return 0 ;; esac
+  local state="${AGENT_OUTCOMES_STATE:-${HOME}/.cache/agent-outcomes}" key
+  key="$( { printf '%s' "$TOKEN" | sha256sum 2>/dev/null || printf '%s' "$TOKEN" | shasum -a 256 2>/dev/null || printf '%s' "$TOKEN" | cksum; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
+  mkdir -p "$state" 2>/dev/null || return 0
+  printf '%s\n' "$1" >>"$state/worklog-$key" 2>/dev/null || true
+}
 
 fail() {
+  record "failed $KIND: $1"
   if [ "$CMD" = "read" ]; then echo "(log unavailable: $1)"; else echo "not logged: $1"; fi
   exit 0
 }
@@ -153,6 +170,7 @@ case "$CMD" in
       STATUS="${RESPONSE##*$'\n'}"
       BODY_OUT="${RESPONSE%$'\n'*}"
       if [ "$STATUS" = "200" ] || [ "$STATUS" = "201" ]; then
+        record "ok $KIND"
         echo "logged: $KIND$( [ -n "$CATEGORY" ] && echo " ($CATEGORY)") #$(printf '%s' "$BODY_OUT" | jq -r '.id // "?"' 2>/dev/null)"
       else
         fail "the Worker answered $STATUS: $(printf '%s' "$BODY_OUT" | head -c 200)"

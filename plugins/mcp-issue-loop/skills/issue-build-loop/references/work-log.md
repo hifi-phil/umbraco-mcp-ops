@@ -1,7 +1,7 @@
 # The build's work log
 
 Only when the fire text has a `log_token=` (each run's token is its own; never retype it; `log-entry.sh` looks for it itself). Load the `work-log` skill: it has the
-templates, the categories and the `log-entry.sh` calls. A failed write never stops the run.
+templates, the categories and the `log-entry.sh` calls. The entries are required: only a write that fails (`not logged: …`) may be skipped, quoting that line in the summary; `post-outcome.sh` refuses `build_succeeded` without the build entry.
 
 1. **The build subagent's journal.** Add this to its prompt, after the playbook (the one
    place it's said, for both playbooks): "Load the `work-log` skill. Don't type any token: `log-entry.sh` finds it itself, best effort (from the newest transcript). If it says `not logged: no log_token`, set `WORK_LOG_TRANSCRIPT` to this session's transcript.

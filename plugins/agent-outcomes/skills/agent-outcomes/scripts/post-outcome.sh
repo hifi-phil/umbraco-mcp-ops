@@ -36,6 +36,12 @@
 # and there is one status per thread in it, none "still open" on a pass. Otherwise it exits
 # non-zero and sends nothing. (With no run context the PR can't be compared, the rest still is.)
 #
+# For a run whose fire text has log_token=, a build_succeeded, review_passed, review_findings or
+# rework-loop --done (#608) is refused unless log-entry.sh recorded a build entry for this run
+# (`ok build` or `failed build: …` in $STATE/worklog-<hash of the token>), so a skipped work
+# log can't pass; a write that really failed records `failed build` and still reports. Blocked
+# outcomes and runs without a log_token are not checked.
+#
 # Env: CLAUDE_CONFIG_DIR (default ~/.claude, where the session transcripts are),
 # AGENT_OUTCOMES_ENDPOINT, AGENT_OUTCOMES_TOKEN, AGENT_OUTCOMES_STATE
 # (default ~/.cache/agent-outcomes), AGENT_OUTCOMES_LOG, AGENT_OUTCOMES_TRANSCRIPT
@@ -127,6 +133,36 @@ if [ -z "$CTX" ]; then
     line="$(first_prompt_line "$t")"
     [ -n "$line" ] && { CTX="$(parse_line "$line")"; SOURCE="a recent session transcript"; break; }
   done
+fi
+# check_worklog <routine>: refuse (exit 1) when this run's fire text has a log_token and the
+# write record has no build entry. The token is read from the first prompt of the explicit
+# transcript, else of the newest transcript whose run line is this run's.
+check_worklog() {
+  local tok="${WORK_LOG_TOKEN:-}" t key f
+  if [ -z "$tok" ] && [ -n "${AGENT_OUTCOMES_TRANSCRIPT:-}" ] && [ -f "$AGENT_OUTCOMES_TRANSCRIPT" ]; then
+    tok="$(jq -c 'select(.type == "user")' "$AGENT_OUTCOMES_TRANSCRIPT" 2>/dev/null | head -n1 | grep -o -m1 -E 'log_token=[A-Za-z0-9_.-]+' | head -n1 | sed 's/^log_token=//')"
+  elif [ -z "$tok" ]; then
+    # shellcheck disable=SC2012
+    for t in $(ls -t "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/*.jsonl 2>/dev/null | head -n 5); do
+      [ -n "$(find "$t" -mmin -360 2>/dev/null)" ] || continue
+      [ "$(first_prompt_line "$t")" = "route=$ROUTINE_CTX repo=$OWNER_CTX/$REPO_CTX number=$ISSUE_CTX" ] || continue
+      tok="$(jq -c 'select(.type == "user")' "$t" 2>/dev/null | head -n1 | grep -o -m1 -E 'log_token=[A-Za-z0-9_.-]+' | head -n1 | sed 's/^log_token=//')"
+      break
+    done
+  fi
+  [ -n "$tok" ] || return 0
+  key="$( { printf '%s' "$tok" | sha256sum 2>/dev/null || printf '%s' "$tok" | shasum -a 256 2>/dev/null || printf '%s' "$tok" | cksum; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
+  f="$STATE/worklog-$key"
+  if [ -f "$f" ] && grep -q -E '^(ok|failed) build' "$f"; then return 0; fi
+  die "this run has a log_token but no build entry in the work log — nothing sent. Write it with the work-log skill (log-entry.sh add build); if the write fails, that failure is recorded and you can report again, quoting the 'not logged:' line in your summary"
+}
+
+if [ -n "$CTX" ]; then
+  read -r ROUTINE_CTX OWNER_CTX REPO_CTX ISSUE_CTX <<<"$CTX"
+  case "$OUTCOME" in
+    build_succeeded|review_passed|review_findings) check_worklog ;;
+    done) [ "$ROUTINE_CTX" = "rework-loop" ] && check_worklog ;;
+  esac
 fi
 if [ "$DONE" -eq 1 ]; then
   [ -n "$CTX" ] || { echo "post-outcome.sh: no run context found; nothing recorded" >&2; exit 0; }
