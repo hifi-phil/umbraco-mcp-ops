@@ -74,7 +74,7 @@ export async function lastActivityAt(db: D1Database, owner: string, repo: string
 
 /** Which of these issues an orchestrated build finished (a logged
  * build_succeeded): the ones whose PR should come with a work log. One
- * indexed read (idx_transitions_issue_number). */
+ * indexed read (idx_transitions_issue). */
 export async function builtByLoop(db: D1Database, owner: string, repo: string, issues: number[]): Promise<number[]> {
   if (issues.length === 0) return [];
   const { results } = await db

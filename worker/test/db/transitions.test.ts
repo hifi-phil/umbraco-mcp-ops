@@ -70,10 +70,10 @@ describe("db/transitions — the log, against real SQLite", () => {
     expect(rows.map((r) => r.to_effect)).toEqual(['{"control":"sweep","enabled":true}', '{"control":"sweep","enabled":false}']);
   });
 
-  it("reads go through the issue_number index, never a scan of the whole log", () => {
+  it("reads go through an issue index, never a scan of the whole log", () => {
     const db = testDb();
     const perIssue = db.queryPlan(
-      "SELECT MAX(created_at) FROM transitions WHERE LOWER(owner) = LOWER(?) AND LOWER(repo) = LOWER(?) AND issue_number = ? AND NOT (event = 'reconcile_refire' AND mode = 'shadow')",
+      "SELECT MAX(created_at) FROM transitions WHERE owner = ? AND repo = ? AND issue_number = ? AND NOT (event = 'reconcile_refire' AND mode = 'shadow')",
       "o", "r", 1,
     );
     // Without table statistics SQLite may pick either issue index for this one
@@ -144,7 +144,7 @@ describe("db/transitions.builtByLoop — the issues an orchestrated build finish
     expect(await transitions.builtByLoop(db, "hifi-phil", "umbraco-mcp-ops", [])).toEqual([]);
   });
 
-  it("reads through the issue_number index, not a scan", () => {
+  it("reads through an issue index, not a scan", () => {
     const db = testDb();
     const plan = db.queryPlan(
       `SELECT DISTINCT issue_number FROM transitions WHERE issue_number IN (?, ?) AND owner = ? AND repo = ? AND event = 'build_succeeded'`,
