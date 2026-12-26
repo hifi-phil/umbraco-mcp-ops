@@ -60,7 +60,7 @@ expect provider-missing-value 1 "needs a value" template --provider
 # --- cloud-skill-sync.sh's permissions merge: removes 2.5.0's git push/pull/rebase deny rules (#619), no npm allow ---
 sync="$(cd "$(dirname "$script")" && pwd)/cloud-skill-sync.sh"
 ops="$(cd "$(dirname "$script")/../.." && pwd)"
-h="$tmp/home"; mkdir -p "$h/.claude"; echo '{"permissions":{"allow":["Bash(git push:*)","Bash(ls:*)"],"deny":["Bash(rm:*)","Bash(git push:*)","Bash(git pull:*)","Bash(git rebase:*)"]}}' > "$h/.claude/settings.json"
+h="$tmp/home"; mkdir -p "$h/.claude"; echo '{"model":"x","permissions":{"defaultMode":"auto","allow":["Bash(git push:*)","Bash(ls:*)"],"deny":["Bash(rm:*)","Bash(git push:*)","Bash(git pull:*)","Bash(git rebase:*)"]}}' > "$h/.claude/settings.json"
 for _ in 1 2; do HOME="$h" OPS_SRC="$ops" SKILL_SYNC_LOG="$tmp/sync.log" timeout 120 bash "$sync" >>"$tmp/sync.out" 2>&1; done
 s="$h/.claude/settings.json"
 jqt() { jq -e "$1" "$s" >/dev/null 2>&1; }
@@ -69,7 +69,7 @@ jqt '.permissions.deny | length == 1' && echo "ok   sync-deny-idempotent" || { e
 jqt '.permissions.allow | ((index("Bash(npm ci:*)") == null) and (index("Bash(npm pack:*)") == null) and index("Bash(bash ~/.claude/skills/github-ops/scripts/push-branch.sh:*)") and index("Bash(ls:*)"))' && echo "ok   sync-allows-push-branch-not-npm" || { echo "FAIL sync-allows-push-branch-not-npm"; tail -20 "$tmp/sync.out" | sed "s/^/     /"; fail=1; }
 jqt '.permissions.allow | index("Bash(git push:*)") | not' && echo "ok   sync-drops-git-push-allow" || { echo "FAIL sync-drops-git-push-allow"; fail=1; }
 jqt '.permissions.denyInsteadOfPrompting == true' && echo "ok   sync-sets-deny-instead-of-prompting" || { echo "FAIL sync-sets-deny-instead-of-prompting"; fail=1; }
-jqt '.permissions.allow | index("Bash(ls:*)")' && jqt '.permissions.deny == ["Bash(rm:*)"]' && echo "ok   sync-deny-key-keeps-others" || { echo "FAIL sync-deny-key-keeps-others"; fail=1; }
+jqt '.permissions.allow | index("Bash(ls:*)")' && jqt '.model == "x" and .permissions.defaultMode == "auto"' && echo "ok   sync-deny-key-keeps-others" || { echo "FAIL sync-deny-key-keeps-others"; fail=1; }
 before_s="$(cksum < "$s")"
 HOME="$h" OPS_SRC="$ops" SKILL_SYNC_LOG="$tmp/sync.log" timeout 120 bash "$sync" >>"$tmp/sync.out" 2>&1
 [ "$(cksum < "$s")" = "$before_s" ] && echo "ok   sync-third-run-unchanged" || { echo "FAIL sync-third-run-unchanged"; fail=1; }
