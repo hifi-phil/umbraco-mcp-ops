@@ -173,7 +173,7 @@ s.serve_forever()
   esignal blocked "$(with_transcript "$PROMPT" "$TRANSCRIPT" b1)" "$WORK/s13"
   expect_last permission_blocked '.auth == "Bearer tok" and .body.signal.kind == "blocked"
     and .body.signal.routine == "issue-build-loop" and .body.signal.issue == 412
-    and .body.signal.detail == "Bash: git"'
+    and .body.signal.detail == "Bash: git reset --hard"'
 
   # 13b. A session with no route line -> an end sends nothing either
   : >"$SERVER_LOG"
@@ -201,7 +201,7 @@ s.serve_forever()
   : >"$SERVER_LOG"
   ARGS="$(jq -n '{hook_event_name:"Notification", notification_type:"permission_prompt", tool_name:"Bash", tool_input:{command:"curl -u admin:hunter2 --password hunter2 https://x.io/"}}')"
   esignal args "$(with_transcript "$ARGS" "$TRANSCRIPT" b3)" "$WORK/s13h"
-  expect_last args_not_sent '.body.signal.detail == "Bash: curl"'
+  expect_last args_not_sent '.body.signal.detail == "Bash: curl -u"'
   # ...nor an inline VAR=secret standing as the first word
   : >"$SERVER_LOG"
   ENVW="$(jq -n '{hook_event_name:"Notification", notification_type:"permission_prompt", tool_name:"Bash", tool_input:{command:"TOKEN=hunter2 make deploy"}}')"
@@ -239,6 +239,49 @@ s.serve_forever()
   NO_TYPE="$(jq -n '{hook_event_name:"Notification", message:"Claude needs your permission to use Edit"}')"
   esignal blocked_no_type "$(with_transcript "$NO_TYPE" "$TRANSCRIPT" b5)" "$WORK/s13g"
   expect_last blocked_without_type '.body.signal.kind == "blocked" and .body.signal.detail == "Edit"'
+
+  # 13j. The production prompt has no tool_input: the command is the last assistant entry's tool_use
+  #      in the transcript, redacted (first word, up to 4 more plain words, 80 characters).
+  # tool_transcript <name> <input-json> [tool]: the route line, then an assistant entry with one tool_use.
+  tool_transcript() {
+    local f="$WORK/tt-$1.jsonl"
+    cp "$TRANSCRIPT" "$f"
+    jq -cn --argjson i "$2" --arg n "${3:-Bash}" \
+      '{type:"assistant", message:{role:"assistant", content:[{type:"text", text:"Pushing."}, {type:"tool_use", id:"toolu_1", name:$n, input:$i}]}}' >>"$f"
+    printf '%s' "$f"
+  }
+  blocked_from_transcript() { # <name> <command> <expected detail>
+    : >"$SERVER_LOG"
+    local tp ev
+    tp="$(tool_transcript "$1" "$(jq -cn --arg c "$2" '{command:$c, description:"d"}')")"
+    ev="$(jq -n '{hook_event_name:"Notification", notification_type:"permission_prompt", message:"Claude needs your permission to use Bash"}')"
+    esignal "t_$1" "$(with_transcript "$ev" "$tp" "t$1")" "$WORK/s13t$1"
+    expect_last "transcript_$1" ".body.signal.kind == \"blocked\" and .body.signal.detail == $(jq -n --arg w "$3" '$w')"
+  }
+  blocked_from_transcript safe 'git push --force-with-lease origin claude/zealous-x' 'Bash: git push --force-with-lease origin claude/zealous-x'
+  blocked_from_transcript five_words 'npm run build --workspace worker extra more' 'Bash: npm run build --workspace worker'
+  blocked_from_transcript var_stops 'git push origin FOO=bar main' 'Bash: git push origin'
+  blocked_from_transcript url_stops 'curl -fsSL https://example.com/x.sh' 'Bash: curl -fsSL'
+  blocked_from_transcript quote_stops 'echo hello "secret word" tail' 'Bash: echo hello'
+  blocked_from_transcript at_stops 'ssh user@host ls' 'Bash: ssh'
+  blocked_from_transcript first_word_odd 'TOKEN=hunter2 make deploy' 'Bash'
+  LONG4="$(printf 'a%.0s' $(seq 1 40))"
+  blocked_from_transcript cut_80 "git $LONG4 $LONG4 $LONG4 y" "Bash: git $LONG4 ${LONG4:0:35}"
+    # ...the last assistant entry only, and only a call to the prompting tool
+  : >"$SERVER_LOG"
+  MIXED="$WORK/tt-mixed.jsonl"; cp "$TRANSCRIPT" "$MIXED"
+  jq -cn '{type:"assistant", message:{content:[{type:"tool_use", id:"a", name:"Bash", input:{command:"rm old"}}]}}' >>"$MIXED"
+  jq -cn '{type:"assistant", message:{content:[{type:"tool_use", id:"b", name:"Edit", input:{file_path:"/x"}}]}}' >>"$MIXED"
+  esignal t_mixed "$(with_transcript "$REAL_PROMPT" "$MIXED" tmixed)" "$WORK/s13tmixed"
+  expect_last transcript_other_tool_not_used '.body.signal.detail == "Bash"'
+  # ...a prompt that does carry tool_input.command wins over the transcript
+  : >"$SERVER_LOG"
+  esignal t_wins "$(with_transcript "$PROMPT" "$(tool_transcript wins '{"command":"ls -la"}')" twins)" "$WORK/s13twins"
+  expect_last tool_input_command_wins '.body.signal.detail == "Bash: git reset --hard"'
+  # ...no tool_use in the transcript -> the tool name alone
+  : >"$SERVER_LOG"
+  esignal t_none "$(with_transcript "$REAL_PROMPT" "$TRANSCRIPT" tnone)" "$WORK/s13tnone"
+  expect_last no_command_tool_alone '.body.signal.detail == "Bash"'
 
   # 14. Any other notification (an idle prompt) -> nothing
   : >"$SERVER_LOG"

@@ -7,7 +7,7 @@
 #
 # - Notification, for a permission prompt (matcher: permission_prompt): the
 #   session is waiting on an answer nobody will give.
-#   {kind:"blocked", detail:"<tool>[: <the command's first word, if a plain name>]"}
+#   {kind:"blocked", detail:"<tool>[: <the command's first words, redacted>]"}
 # - SessionEnd: the session ended. (Not Stop: that fires whenever the main thread ends a turn,
 #   e.g. to wait on a background subagent, with the run still going.)
 #   {kind:"ended", detail:"<reason>"}
@@ -21,8 +21,9 @@
 #
 # Which run this is comes from the session's own first prompt (signal-lib.sh,
 # no fallback to another session's run); a session the Worker didn't fire sends nothing. The detail is quoted on GitHub,
-# so it never carries more than the tool's name and a command's first word, never
-# its arguments (a short credential, `-u user:pass`, is not caught by pattern redaction).
+# so it never carries more than the tool's name and a command's first words: at most 5,
+# plain words only, cut at 80 characters, ending at the first word with `=`, `:`, `@`, a quote or any
+# other odd character (a short credential like `-u user:pass` stops the list there).
 #
 # Env: AGENT_OUTCOMES_ENDPOINT / _TOKEN / _STATE / _LOG, as report-completion.sh.
 set -uo pipefail
@@ -56,7 +57,7 @@ one_line() { tr -s '[:space:]' ' ' | cut -c "1-$1" | sed -E 's/^ +| +$//g'; }
 case "$(printf '%s' "$EVENT" | jq -r '.hook_event_name // empty' 2>/dev/null)" in
   Notification)
     # A permission prompt reads "Claude needs your permission to use <tool>";
-    # the tool and a command's first word are all that goes out.
+    # the tool and a command's first plain words are all that goes out.
     NTYPE="$(printf '%s' "$EVENT" | jq -r '.notification_type // empty' 2>/dev/null)"
     MSG="$(printf '%s' "$EVENT" | jq -r '.message // empty' 2>/dev/null)"
     case "$NTYPE" in
@@ -68,9 +69,31 @@ case "$(printf '%s' "$EVENT" | jq -r '.hook_event_name // empty' 2>/dev/null)" i
     if [ -z "$TOOL" ]; then
       TOOL="$(printf '%s' "$MSG" | sed -nE 's/.*permission to (use|run) ([^ ]+).*/\2/p' | head -n1)"
     fi
-    # Only a plain command name as the first word (letters, digits, `._+/-`, up to 32); anything else
-    # (an inline VAR=secret, a URL, a token, glued operators, `@`) is dropped, as is a non-string command.
-    CMD="$(printf '%s' "$EVENT" | jq -r '(.tool_input // {}) | (.command // empty) | select(type == "string")' 2>/dev/null | one_line 200 | awk '{print $1}' | grep -E '^[A-Za-z0-9._+/-]{1,32}$')"
+    # The Notification event usually has no tool_input: the command is then the pending tool_use in
+    # the transcript (the last assistant entry's call to this tool), as the Stop branch reads it.
+    RAW="$(printf '%s' "$EVENT" | jq -r '(.tool_input // {}) | (.command // empty) | select(type == "string")' 2>/dev/null)"
+    TP="$(printf '%s' "$EVENT" | jq -r '.transcript_path // empty' 2>/dev/null)"
+    if [ -z "$RAW" ] && [ -n "$TOOL" ] && [ -n "$TP" ] && [ -f "$TP" ]; then
+      RAW="$(jq -rs --arg tool "$TOOL" '
+        [.[] | select(.type == "assistant")] | last // {}
+        | [(.message.content? // []) | arrays | .[] | select(.type == "tool_use" and .name == $tool)] | last // {}
+        | .input.command? // empty | select(type == "string")' "$TP" 2>/dev/null)"
+    fi
+    # Redacted: the first word, then up to 4 more, each only letters, digits and `._+/-` (up to 40, the first up to 32);
+    # the list stops at the first word with anything else (an inline VAR=secret, a URL, a quote, `@`, a
+    # glued operator). A non-string command is dropped. Cut at 80 characters.
+    CMD=""
+    N=0
+    set -f
+    for W in $(printf '%s' "$RAW" | one_line 200); do
+      # A command name is short (32), which also keeps a bare 40-character token out of the first place.
+      printf '%s' "$W" | grep -qE "^[A-Za-z0-9._+/-]{1,$([ "$N" -eq 0 ] && echo 32 || echo 40)}$" || break
+      CMD="${CMD:+$CMD }$W"
+      N=$((N+1))
+      [ "$N" -ge 5 ] && break
+    done
+    set +f
+    CMD="$(printf '%s' "$CMD" | cut -c 1-80)"
     DETAIL="${TOOL:-a tool}${CMD:+: $CMD}"
     SIGNAL="$(jq -cn --arg routine "$ROUTINE" --argjson issue "$ISSUE" --arg detail "$DETAIL" \
       '{kind:"blocked", routine:$routine, issue:$issue, detail:$detail}')"

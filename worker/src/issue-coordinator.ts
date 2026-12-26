@@ -263,7 +263,8 @@ export class IssueCoordinator {
       },
       setPendingFire: async (info: PendingFire) => {
         await this.ctx.storage.delete(COMPLETED_KEY); // a new fire (or heartbeat): not finished
-        const dueAt = info.deferUntil ?? Date.now() + watchdogMinutes(info.run) * 60_000;
+        // A blocked fire keeps the (shorter) due time noteBlocked set: heartbeats don't push it out.
+        const dueAt = info.deferUntil ?? (info.blocked && info.dueAt !== undefined ? info.dueAt : Date.now() + watchdogMinutes(info.run) * 60_000);
         await this.ctx.storage.put(PENDING_FIRE_KEY, { ...info, dueAt, firedAt: info.firedAt ?? Date.now() });
         await this.ctx.storage.setAlarm(dueAt);
       },
