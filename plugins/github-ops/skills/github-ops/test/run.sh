@@ -53,7 +53,7 @@ out="$(bash "$SCRIPT" -C "$R" 2>&1)" && no recovery_nonff "push should have been
     && [ "$(remote_sha fix/thing)" = "$(git -C "$R" rev-parse HEAD)" ] && ok recovery_nonff_lands || no recovery_nonff_lands "merge+push failed"
 }
 
-# 3c. A stale tracking ref (origin moved, we never fetched): same recovery, and it lands.
+# 3c. Origin moved again while the tracking ref is stale: same recovery, and it lands.
 git -C "$WORK/other" pull -q origin fix/thing 2>/dev/null
 git -C "$WORK/other" commit -q --allow-empty -m moved && git -C "$WORK/other" push -q origin fix/thing
 git -C "$R" commit -q --allow-empty -m stale-local
@@ -73,8 +73,27 @@ out="$(bash "$SCRIPT" -C "$R" 2>&1)" && no recovery_unrelated "push should have 
 git -C "$R" switch -q fix/thing
 git -C "$R" reset -q --hard "$(remote_sha fix/thing)"
 
+# 3e. Rejected while origin is NOT ahead (a pre-receive hook): no merge advice.
+git -C "$R" switch -q fix/thing && git -C "$R" reset -q --hard "$(remote_sha fix/thing)" && git -C "$R" commit -q --allow-empty -m hooked
+printf '#!/bin/sh\necho nope >&2\nexit 1\n' > "$WORK/origin.git/hooks/pre-receive" && chmod +x "$WORK/origin.git/hooks/pre-receive"
+out="$(bash "$SCRIPT" -C "$R" 2>&1)" && no recovery_hook "push should have been rejected" || {
+  [[ "$out" == *"isn't a divergence"* ]] && [[ "$out" != *"git merge --no-edit"* ]] && ok recovery_not_ahead_message || no recovery_not_ahead_message "$out"
+}
+rm -f "$WORK/origin.git/hooks/pre-receive"
+git -C "$R" reset -q --hard "$(remote_sha fix/thing)"
+
+# 3f. Shallow clone with related history: never called "unrelated".
+git clone -q --depth 1 --branch fix/thing "file://$WORK/origin.git" "$WORK/shallow" 2>/dev/null
+git -C "$WORK/shallow" commit -q --allow-empty -m shallow-local
+git -C "$WORK/other" switch -q fix/thing 2>/dev/null; git -C "$WORK/other" pull -q --no-edit origin fix/thing 2>/dev/null
+git -C "$WORK/other" commit -q --allow-empty -m ahead && git -C "$WORK/other" push -q origin fix/thing
+out="$(bash "$SCRIPT" -C "$WORK/shallow" 2>&1)" && no recovery_shallow "push should have been rejected" || {
+  [[ "$out" != *"unrelated history"* ]] && [[ "$out" == *"git merge --no-edit FETCH_HEAD"* ]] && ok recovery_shallow_related || no recovery_shallow_related "$out"
+}
+
 # 3b. A failed push (origin gone): non-zero, a reason, and no "pushed" line. Reset onto
 # origin first so the push would otherwise be a plain fast-forward.
+git -C "$R" fetch -q origin fix/thing
 git -C "$R" reset -q --hard "$(remote_sha fix/thing)" && git -C "$R" commit -q --allow-empty -m three
 mv "$WORK/origin.git" "$WORK/origin.gone"
 out="$(bash "$SCRIPT" -C "$R" 2>&1)"; code=$?
