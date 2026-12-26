@@ -39,7 +39,8 @@ esac
 # Refuse a branch that was cut from the default branch when origin has an integration
 # branch (dev, or vN/dev for a vN/... branch). A rule that lives only in skill text gets
 # skipped, so check where the branch came from. Main-only repos (no dev) are unaffected.
-# Fails open (push goes ahead) when the comparison can't be made, e.g. a shallow clone.
+# Fails open (push goes ahead, with a note on stderr) when the comparison can't be made,
+# e.g. unreachable origin or a shallow clone.
 DEVB="dev"; MAINB="main"
 case "$BRANCH" in
   v[0-9]*/*)
@@ -48,10 +49,25 @@ case "$BRANCH" in
     if git -C "$DIR" ls-remote --exit-code --heads origin "$VL/main" >/dev/null 2>&1; then MAINB="$VL/main"; fi
     ;;
 esac
-if git -C "$DIR" ls-remote --exit-code --heads origin "$DEVB" >/dev/null 2>&1 \
-  && git -C "$DIR" fetch --quiet origin "+refs/heads/$DEVB:refs/remotes/origin/$DEVB" "+refs/heads/$MAINB:refs/remotes/origin/$MAINB" 2>/dev/null; then
+# ls-remote --exit-code returns 2 only for "no such ref": that is a repo without that
+# integration branch, a silent pass. Any other failure (network, auth) or a failed fetch
+# leaves the check undone: say so on stderr, then push (fail open).
+git -C "$DIR" ls-remote --exit-code --heads origin "$DEVB" >/dev/null 2>&1; LSRC=$?
+CHECK=1
+if [ "$LSRC" -eq 2 ]; then
+  CHECK=0
+elif [ "$LSRC" -ne 0 ]; then
+  echo "push-branch: couldn't check '$BRANCH' against origin/$DEVB (ls-remote failed, exit $LSRC); pushing without the base check." >&2
+  CHECK=0
+elif ! git -C "$DIR" fetch --quiet origin "+refs/heads/$DEVB:refs/remotes/origin/$DEVB" "+refs/heads/$MAINB:refs/remotes/origin/$MAINB" 2>/dev/null; then
+  echo "push-branch: couldn't check '$BRANCH' against origin/$DEVB (fetch of $DEVB/$MAINB failed); pushing without the base check." >&2
+  CHECK=0
+fi
+if [ "$CHECK" -eq 1 ]; then
   DEV_SHA="$(git -C "$DIR" rev-parse "refs/remotes/origin/$DEVB")"
   MAIN_SHA="$(git -C "$DIR" rev-parse "refs/remotes/origin/$MAINB")"
+  # dev == main, or dev fully inside main (dev behind after a release, before the sync PR):
+  # a branch cut from main then differs from dev only by the merge commit, so don't refuse.
   if [ "$DEV_SHA" != "$MAIN_SHA" ] && ! git -C "$DIR" merge-base --is-ancestor "$DEV_SHA" "$MAIN_SHA" 2>/dev/null; then
     if MB="$(git -C "$DIR" merge-base HEAD "$DEV_SHA" 2>/dev/null)"; then
       if git -C "$DIR" merge-base --is-ancestor "$MB" "$MAIN_SHA" 2>/dev/null; then

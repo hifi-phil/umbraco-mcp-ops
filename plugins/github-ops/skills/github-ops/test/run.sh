@@ -161,5 +161,28 @@ out="$(bash "$SCRIPT" -C "$BR" 2>&1)" && no base_v18_refused "push went through"
 git -C "$BR" switch -q -c v18/fromdev origin/v18/dev && git -C "$BR" commit -q --allow-empty -m w
 bash "$SCRIPT" -C "$BR" >/dev/null 2>&1 && [ -n "$(rsha v18/fromdev)" ] && ok base_v18_from_dev_pushes || no base_v18_from_dev_pushes "not pushed"
 
+# 7f. released dev commit: main merges d1, dev moves on. A branch cut from d1 is refused;
+# merging origin/dev clears it.
+git -C "$BR" switch -q -c rel main && git -C "$BR" merge -q --no-edit "$OLDDEV" && git -C "$BR" push -q origin rel:main
+git -C "$BR" switch -q -c fix/released "$OLDDEV" && git -C "$BR" commit -q --allow-empty -m w
+out="$(bash "$SCRIPT" -C "$BR" 2>&1)" && no base_released_dev_refused "push went through" || {
+  [ -z "$(rsha fix/released)" ] && [[ "$out" == *"origin/dev"* ]] && ok base_released_dev_refused || no base_released_dev_refused "$out"
+  git -C "$BR" merge -q --no-edit origin/dev && bash "$SCRIPT" -C "$BR" >/dev/null 2>&1 && [ -n "$(rsha fix/released)" ] && ok base_released_dev_recovery_lands || no base_released_dev_recovery_lands "merge+push failed"
+}
+# 7g. dev behind main (fully inside it): a branch cut from main is pushed.
+C="$WORK/behind"; mkdir -p "$C"; git init -q --bare "$C/o.git"; git init -q -b main "$C/r"; CR="$C/r"
+git -C "$CR" remote add origin "$C/o.git"
+git -C "$CR" commit -q --allow-empty -m m0 && git -C "$CR" push -q origin main && git -C "$CR" push -q origin main:dev
+git -C "$CR" commit -q --allow-empty -m m1 && git -C "$CR" push -q origin main
+git -C "$CR" switch -q -c fix/behind && git -C "$CR" commit -q --allow-empty -m w
+bash "$SCRIPT" -C "$CR" >/dev/null 2>&1 && [ -n "$(git -C "$C/o.git" rev-parse --verify --quiet refs/heads/fix/behind)" ] && ok base_dev_behind_main_pushes || no base_dev_behind_main_pushes "not pushed"
+# 7h. fail open with a note: dev exists but main cannot be fetched (deleted on origin after dev was seen).
+D="$WORK/failopen"; mkdir -p "$D"; git init -q --bare "$D/o.git"; git init -q -b trunk "$D/r"; DR="$D/r"
+git -C "$DR" remote add origin "$D/o.git"
+git -C "$DR" commit -q --allow-empty -m t0 && git -C "$DR" push -q origin trunk:dev
+git -C "$DR" switch -q -c fix/nomain && git -C "$DR" commit -q --allow-empty -m w
+out="$(bash "$SCRIPT" -C "$DR" 2>&1)"; code=$?
+[ "$code" -eq 0 ] && [[ "$out" == *"couldn't check 'fix/nomain' against origin/dev"* ]] && [ -n "$(git -C "$D/o.git" rev-parse --verify --quiet refs/heads/fix/nomain)" ] && ok base_fetch_fail_open_note || no base_fetch_fail_open_note "code=$code out=$out"
+
 echo "push-branch tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
