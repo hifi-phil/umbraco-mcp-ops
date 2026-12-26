@@ -24,7 +24,7 @@
 # so it never carries more than the tool's name and a command's first words: at most 5,
 # plain words only, cut at 80 characters, ending before the first flag (a word starting with `-`, which
 # is where a plain-word credential like `-p hunter2` begins) and at the first word with `=`, `:`, `@`, a
-# quote or any other odd character. With several calls to the tool in one turn, the tool's name alone.
+# quote or any other odd character. With several calls to the tool in one assistant message (its blocks are separate transcript lines sharing message.id), the tool's name alone.
 #
 # Env: AGENT_OUTCOMES_ENDPOINT / _TOKEN / _STATE / _LOG, as report-completion.sh.
 set -uo pipefail
@@ -71,14 +71,17 @@ case "$(printf '%s' "$EVENT" | jq -r '.hook_event_name // empty' 2>/dev/null)" i
       TOOL="$(printf '%s' "$MSG" | sed -nE 's/.*permission to (use|run) ([^ ]+).*/\2/p' | head -n1)"
     fi
     # The Notification event usually has no tool_input: the command is then the pending tool_use in
-    # the transcript (the last assistant entry's call to this tool). With more than one such call in that
-    # entry we can't tell which one is prompting, so no command is sent.
+    # the transcript. Claude Code writes each content block of a message as its own line, all sharing message.id, so
+    # the calls of the last message are gathered across lines. With more than one such call in that
+    # message we can't tell which one is prompting, so no command is sent.
     RAW="$(printf '%s' "$EVENT" | jq -r '(.tool_input // {}) | (.command // empty) | select(type == "string")' 2>/dev/null)"
     TP="$(printf '%s' "$EVENT" | jq -r '.transcript_path // empty' 2>/dev/null)"
     if [ -z "$RAW" ] && [ -n "$TOOL" ] && [ -n "$TP" ] && [ -f "$TP" ]; then
       RAW="$(jq -rs --arg tool "$TOOL" '
-        [.[] | select(.type == "assistant")] | last // {}
-        | [(.message.content? // []) | arrays | .[] | select(.type == "tool_use" and .name == $tool)]
+        [.[] | select(.type == "assistant")] as $a
+        | ($a | last // {} | .message.id? // null) as $id
+        | (if $id == null then ($a | last // {} | [.]) else [$a[] | select(.message.id? == $id)] end)
+        | [.[] | (.message.content? // []) | arrays | .[] | select(.type == "tool_use" and .name == $tool)]
         | select(length == 1) | .[0] | .input.command? // empty | select(type == "string")' "$TP" 2>/dev/null)"
     fi
     # Redacted: the first word, then up to 4 more, each only letters, digits and `._+/-` (up to 20, the first up to 32, so a 40-character key never passes);

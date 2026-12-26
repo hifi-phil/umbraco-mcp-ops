@@ -281,6 +281,20 @@ s.serve_forever()
   jq -cn '{type:"assistant", message:{content:[{type:"tool_use", id:"a", name:"Bash", input:{command:"rm old"}}, {type:"tool_use", id:"b", name:"Bash", input:{command:"ls"}}]}}' >>"$TWO"
   esignal t_two "$(with_transcript "$REAL_PROMPT" "$TWO" ttwo)" "$WORK/s13ttwo"
   expect_last two_calls_tool_name_only '.body.signal.detail == "Bash"'
+  # ...real transcripts write each content block of a message as its own line, sharing message.id:
+  #    two Bash calls in one message -> tool name alone; one call (an earlier message's call is not counted) -> the command
+  : >"$SERVER_LOG"
+  PAR="$WORK/tt-par.jsonl"; cp "$TRANSCRIPT" "$PAR"
+  jq -cn '{type:"assistant", message:{id:"msg_1", content:[{type:"tool_use", id:"a", name:"Bash", input:{command:"git status"}}]}}' >>"$PAR"
+  jq -cn '{type:"assistant", message:{id:"msg_1", content:[{type:"tool_use", id:"b", name:"Bash", input:{command:"git push origin x"}}]}}' >>"$PAR"
+  esignal t_par "$(with_transcript "$REAL_PROMPT" "$PAR" tpar)" "$WORK/s13tpar"
+  expect_last parallel_lines_tool_name_only '.body.signal.detail == "Bash"'
+  : >"$SERVER_LOG"
+  ONE="$WORK/tt-one.jsonl"; cp "$TRANSCRIPT" "$ONE"
+  jq -cn '{type:"assistant", message:{id:"msg_1", content:[{type:"tool_use", id:"a", name:"Bash", input:{command:"git status"}}]}}' >>"$ONE"
+  jq -cn '{type:"assistant", message:{id:"msg_2", content:[{type:"tool_use", id:"b", name:"Bash", input:{command:"git push origin x"}}]}}' >>"$ONE"
+  esignal t_one "$(with_transcript "$REAL_PROMPT" "$ONE" tone)" "$WORK/s13tone"
+  expect_last one_line_per_message_command '.body.signal.detail == "Bash: git push origin x"'
   : >"$SERVER_LOG"
   esignal t_mixed "$(with_transcript "$REAL_PROMPT" "$MIXED" tmixed)" "$WORK/s13tmixed"
   expect_last transcript_other_tool_not_used '.body.signal.detail == "Bash"'
