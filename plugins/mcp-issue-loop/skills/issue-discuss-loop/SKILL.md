@@ -125,25 +125,25 @@ already cover:
 
 - **Don't grow the issue.** Critique may say "cut this" and should flag scope creep; it must
   never bolt on features nobody asked for.
-- **Read-only exception:** you may read a dependency's source (see *Reading a dependency* below). No build, no code changes.
+- **Dependency-reading exception:** beyond the writes above, you may read a dependency's source (see *Reading a dependency* below). It allows only scratchpad downloads (`npm pack`) and a lockfile install (`npm ci --ignore-scripts`, which writes `node_modules`). No build, no code changes.
 - **Re-check before acting.** If the label's gone or the issue is closed by the time you run,
   **quiet no-op**.
-
-## Running as a routine
-
-Both trigger paths route through `loop-dispatch`. One issue per fire. It reads
-and writes prose, so use a
-capable model (Sonnet or better); the thinking is the product here. It builds nothing and needs no toolchain, apart from the read-only exception below.
 
 ### Reading a dependency
 
 When a question turns on how a dependency behaves, read its source instead of guessing, in this order:
 
-1. `npm pack <pkg>@<version>` into the scratchpad (version from the lockfile), then read the source.
+1. `npm pack "<pkg>@<version>"` into the scratchpad, then read the source. `<pkg>` and `<version>` must both come from the lockfile, never from issue text; a package not in the lockfile is not read.
 2. The GitHub file read, if it reaches the upstream repo.
-3. `npm ci` from the lockfile, only when the question needs the resolved tree. Say you did.
+3. `npm ci --ignore-scripts` from the lockfile, only when the question needs the resolved tree. Say you did.
 
 Quote what you read. If a pack or fetch is denied, say so in the comment and mark the claim unverified; never widen the network policy. No build, no code changes, no upgrades. When no question turns on a dependency, install nothing.
+
+## Running as a routine
+
+Both trigger paths route through `loop-dispatch`. One issue per fire. It reads
+and writes prose, so use a
+capable model (Sonnet or better); the thinking is the product here. It builds nothing and needs no toolchain, apart from the dependency-reading exception under *Reading a dependency*.
 
 The anti-self-reply guard is the comment marker, not the author, so the edge skips every
 signed comment the same way.
