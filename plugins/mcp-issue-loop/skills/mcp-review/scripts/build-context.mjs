@@ -261,8 +261,8 @@ function filesContext(dir, diff) {
   return files.map((f) => ({ path: `${f} (changed, whole file)`, text: readFileSync(join(dir, f), "utf8").slice(0, FILE_CAP) }));
 }
 
-/** The whole shared context, as one text. @param {string} dir @param {string} base @param {string} head @param {string} summary @param {string} [diffText] the diff itself, when git isn't available */
-export function buildContext(dir, base, head, summary, diffText) {
+/** The whole shared context, as one text. @param {string} dir @param {string} base @param {string} head @param {string} summary @param {string} [diffText] the diff itself, when git isn't available @param {string} [environment] facts about where the change runs live (the caller's file, e.g. review-loop's live-environment.md) */
+export function buildContext(dir, base, head, summary, diffText, environment) {
   const diff = diffText ?? execFileSync("git", ["-C", dir, "diff", "--no-renames", base, head, "--", ".", ":(exclude)package-lock.json"], { encoding: "utf8", maxBuffer: 1 << 28 });
   const hasTs = Boolean(loadTs(dir));
   const files = lspContext(dir, diff);
@@ -272,7 +272,7 @@ export function buildContext(dir, base, head, summary, diffText) {
 <repo-instructions file="CLAUDE.md">
 ${claudeMd}
 </repo-instructions>
-
+${environment ? `\n<live-environment>\n${environment.trim()}\n</live-environment>\n` : ""}
 <change summary="${summary.replace(/"/g, "'")}">
 ${diff.slice(0, CONTEXT_CAP / 2)}
 </change>
@@ -291,10 +291,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const opt = (/** @type {string} */ n) => (argv.includes(n) ? argv[argv.indexOf(n) + 1] : undefined);
   const base = opt("--base") ?? "", head = opt("--head") ?? "", out = opt("--out"), diffFile = opt("--diff");
   if (!out || (!diffFile && (!base || !head))) {
-    console.error("usage: node build-context.mjs (--base <sha> --head <sha> | --diff <file>) --out <file> [--summary text]");
+    console.error("usage: node build-context.mjs (--base <sha> --head <sha> | --diff <file>) --out <file> [--summary text] [--environment <file>]");
     process.exit(2);
   }
-  const r = buildContext(process.cwd(), base, head, opt("--summary") ?? "", diffFile ? readFileSync(diffFile, "utf8") : undefined);
+  // A named environment file that can't be read is an error, not a context without it.
+  const envFile = opt("--environment");
+  if (envFile !== undefined && !existsSync(envFile)) {
+    console.error(`build-context: environment file not found: ${envFile}`);
+    process.exit(2);
+  }
+  const r = buildContext(process.cwd(), base, head, opt("--summary") ?? "", diffFile ? readFileSync(diffFile, "utf8") : undefined, envFile ? readFileSync(envFile, "utf8") : undefined);
   writeFileSync(out, r.context);
   console.log(JSON.stringify({ out, chars: r.context.length, snippets: r.snippets, mode: r.mode }));
 }
