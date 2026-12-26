@@ -106,8 +106,8 @@ inside a checked-out clone with node/npm installed. Before editing repo files, r
   name when the remote branch has unrelated history, do that and run it again. Stop and ask a
   person when it says it can't tell, that merging won't help (not a divergence), or that it
   couldn't fetch: running it again fails the same way. Never `--force` /
-  `--force-with-lease`, never `git pull` or a raw `git push`: in a routine they are denied
-  and fail at once.
+  `--force-with-lease`, never `git pull` or a raw `git push`: those stop an unattended run at
+  a permission prompt.
 - **No working tree:** use the MCP content API (`get_file_contents` /
   `create_or_update_file` / `push_files`). This only works for small files. A token-limit
   error on `get_file_contents` (lockfiles, generated code) means stop and re-check the
