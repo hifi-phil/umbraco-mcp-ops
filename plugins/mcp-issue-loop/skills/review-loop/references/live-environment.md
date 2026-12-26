@@ -14,7 +14,7 @@ repo's own `CLAUDE.md`.
 - **No `gh`.** GitHub is reached through the GitHub MCP server's tools. A script that needs
   `gh` can't run; the skill has to fetch the data with those tools and pass it in as files.
 - **Shallow checkouts.** The repo is cloned shallow (`git rev-parse --is-shallow-repository`
-  prints `true`). Anything that needs history (`merge-base`, `--is-ancestor`, `git log` over a
-  range) fails or gives a truncated answer unless the clone is deepened first.
+  prints `true`). Anything that needs history (`git merge-base`, its `--is-ancestor`, `git log`
+  over a range) fails or gives a truncated answer unless the clone is deepened first.
 - **Skills refresh at session start** from the ops repo; permission and hook changes reach the
   routines only after their environment is rebuilt.
