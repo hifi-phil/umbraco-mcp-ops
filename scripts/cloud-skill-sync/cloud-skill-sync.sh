@@ -32,7 +32,7 @@
 # session); the environment *build* log is not visible to the session.
 set -u
 
-VERSION="40"                                  # log marker only: busting the env cache is the stub's `rebuild:`
+VERSION="41"                                  # log marker only: busting the env cache is the stub's `rebuild:`
 REPO="https://github.com/hifi-phil/umbraco-mcp-ops"
 SKILLS_DEST="$HOME/.claude/skills"
 AGENTS_DEST="$HOME/.claude/agents"
@@ -94,7 +94,13 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
     # No deny rules (#619 tried them in 2.5.0): routines run in auto mode, whose checker reads a
     # `git push` deny rule and refuses to start any build subagent whose job includes pushing,
     # push-branch.sh or not, so every build ended build_blocked. This removes those three rules
-    # from settings an earlier sync wrote. npm ci / npm pack are deliberately not allowed:
+    # from settings an earlier sync wrote.
+    # denyInsteadOfPrompting: nothing answers a prompt in a routine, and the mode can't be changed
+    # (no permission-mode setting on a routine; cloud sessions ignore dontAsk). Auto mode falls
+    # back to a prompt for a blocked action, so the session stalled at "Needs permissions". With
+    # this key (user scope) such a call is denied and the turn carries on. Side effect: the
+    # AskUserQuestion, EnterPlanMode and ExitPlanMode tools are removed (no loop skill or
+    # subagent prompt names them). npm ci / npm pack are deliberately not allowed:
     # they run package lifecycle scripts unattended.
     if command -v jq >/dev/null 2>&1; then
       [ -f "$SETTINGS" ] || echo '{}' > "$SETTINGS"
@@ -110,6 +116,7 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
             --arg i "Bash(node ~/.claude/skills/review-loop/scripts/earlier-rounds.mjs:*)" \
             --arg j "Bash(node $SKILLS_DEST/review-loop/scripts/earlier-rounds.mjs:*)" '
             .permissions = (.permissions // {})
+            | .permissions.denyInsteadOfPrompting = true
             | .permissions.allow = (((.permissions.allow // []) - ["Bash(git push:*)"] + [$a, $b, $c, $d, $e, $f, $g, $h, $i, $j,
                 "Bash(git add:*)", "Bash(git commit:*)", "Bash(git fetch:*)",
                 "Bash(git ls-remote:*)", "Bash(git switch:*)", "Bash(git checkout:*)",
