@@ -203,7 +203,7 @@ git -C "$S2" switch -q -c fix/shallowfail && git -C "$S2" commit -q --allow-empt
 mkdir -p "$WORK/fakebin"; REALGIT="$(command -v git)"
 printf '#!/bin/sh\ncase " $* " in *" --unshallow "*) exit 1;; esac\nexec %s "$@"\n' "$REALGIT" > "$WORK/fakebin/git"; chmod +x "$WORK/fakebin/git"
 out="$(PATH="$WORK/fakebin:$PATH" bash "$SCRIPT" -C "$S2" 2>&1)"; code=$?
-[[ "$out" == *"deepening failed"* ]] && ok base_shallow_deepen_fail_note || no base_shallow_deepen_fail_note "code=$code out=$out"
+[ "$code" -eq 0 ] && [[ "$out" == *"deepening failed"* ]] && [ -n "$(rsha fix/shallowfail)" ] && ok base_shallow_deepen_fail_note || no base_shallow_deepen_fail_note "code=$code out=$out"
 
 echo "push-branch tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
