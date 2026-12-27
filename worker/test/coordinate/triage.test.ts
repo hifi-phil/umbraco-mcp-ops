@@ -130,3 +130,39 @@ describe("the Worker's rules", () => {
     expect((skill as { re: RegExp; tier: string }[]).map(shape)).toEqual(worker.map(shape));
   });
 });
+
+describe("Dependabot PRs", () => {
+  const opened = () =>
+    input({ deliveryId: "d-opened", payload: { action: "pull_request.opened", sender: { login: "dependabot[bot]", type: "Bot" } } });
+  const dependabotPull = vi.fn(async () => ({ headRef: "dependabot/npm_and_yarn/x-1.2.3", headSha: HEAD, baseRef: "dev", defaultBranch: "main", merged: false, open: true, author: "dependabot[bot]" }));
+
+  it("triage on: opened goes to AI_REVIEWING, and green CI fires dependabot-review, not review-loop", async () => {
+    const d = fakeDeps({ getLabels: vi.fn(async () => []), triageControls: controls(true), getPullDetails: dependabotPull });
+    await coordinateWebhook(d, opened());
+    expect(d.addLabel).toHaveBeenCalledWith(OWNER, REPO, PR, LABELS.AI_REVIEWING);
+    expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, PR, ROUTINES.DEPENDABOT_REVIEW);
+    expect(d.fireRoutine).not.toHaveBeenCalledWith(OWNER, REPO, PR, ROUTINES.REVIEW_LOOP);
+  });
+
+  it("triage off: a Dependabot PR is left alone", async () => {
+    const d = fakeDeps({ getLabels: vi.fn(async () => []), getPullDetails: dependabotPull });
+    expect(await coordinateWebhook(d, opened())).toMatchObject({ outcome: "no_event" });
+    expect(d.addLabel).not.toHaveBeenCalled();
+  });
+
+  it("a PR someone else opened is not a Dependabot hand-off", async () => {
+    const d = fakeDeps({ getLabels: vi.fn(async () => []), triageControls: controls(true) });
+    await coordinateWebhook(d, input({ payload: { action: "pull_request.opened", sender: { login: "hifi-phil", type: "User" } } }));
+    expect(d.addLabel).not.toHaveBeenCalled();
+  });
+
+  it("dependabot_passed goes on to triage; dependabot_held waits for a person", async () => {
+    const reviewing = (over: Partial<Deps> = {}) => fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_REVIEWING]), triageControls: controls(true), ...over });
+    let d = reviewing();
+    expect(await coordinateWebhook(d, outcome("dependabot-review", { outcome: "dependabot_passed" }))).toMatchObject({ event: EVENTS.REVIEW_PASSED_TRIAGE });
+    expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, PR, ROUTINES.TRIAGE_LOOP);
+    d = reviewing();
+    expect(await coordinateWebhook(d, outcome("dependabot-review", { outcome: "dependabot_held", reason: "major bump drops Node 18" }))).toMatchObject({ event: EVENTS.REVIEW_BLOCKED });
+    expect(d.addLabel).toHaveBeenCalledWith(OWNER, REPO, PR, LABELS.AI_BLOCKED);
+  });
+});
