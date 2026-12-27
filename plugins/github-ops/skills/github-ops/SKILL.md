@@ -102,15 +102,15 @@ inside a checked-out clone with node/npm installed. Before editing repo files, r
   (`npm version`, `npm install --package-lock-only`, formatters, tests). Commit, then push
   the branch with **`bash ~/.claude/skills/github-ops/scripts/push-branch.sh`** (`-C <dir>` for another repo): it pushes the
   current branch only, never forces, and refuses `main`/`dev`. When origin has `dev` (`vN/dev` for a `vN/...` branch) it also refuses a branch cut from `main` (`vN/main`) and prints how to recover (cut from `origin/dev`, or merge `origin/dev` in). In a routine it's the only
-  push allowed to run without asking, so use it there rather than `git push`. If git's reason
+  push that goes through: a pre-push guard refuses a raw `git push` to the remote. If git's reason
   is missing auth, ignore the printed recovery and push the edited files with the MCP
   `push_files` tool instead. Otherwise, if the push
   is rejected, follow the recovery `push-branch.sh` prints. For fetch + merge, or a new branch
   name when the remote branch has unrelated history, do that and run it again. Stop and ask a
   person when it says it can't tell, that merging won't help (not a divergence), or that it
   couldn't fetch: running it again fails the same way. Never `--force` /
-  `--force-with-lease`, never `git pull` or a raw `git push`: those stop an unattended run at
-  a permission prompt.
+  `--force-with-lease`, never `git pull` or a raw `git push`: those are refused or
+  stop an unattended run at a permission prompt.
 - **No working tree** (Claude web): use the MCP content API (`get_file_contents` /
   `create_or_update_file` / `push_files`). This only works for small files. A token-limit
   error on `get_file_contents` (lockfiles, generated code) means stop and re-check the
