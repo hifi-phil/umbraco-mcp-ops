@@ -293,6 +293,15 @@ export const rules: Rule[] = [
     verifiedBy: "deterministic", // the Worker's own re-fetched check runs
   },
   {
+    // A Dependabot PR: its own reviewer, whose outcomes map onto the review's
+    // (dependabot_passed is review_passed, dependabot_held review_blocked).
+    from: LABELS.AI_REVIEWING,
+    on: EVENTS.REVIEW_CI_PASSED_DEPENDABOT,
+    to: noop,
+    run: ROUTINES.DEPENDABOT_REVIEW,
+    verifiedBy: "deterministic", // the Worker's own check runs and the PR's author
+  },
+  {
     // CI red before the review: rework-loop fixes it first (capped, like
     // LABELS.AUTO_MERGING's CI fixes, at MAX_CI_FIX_ATTEMPTS).
     from: LABELS.AI_REVIEWING,

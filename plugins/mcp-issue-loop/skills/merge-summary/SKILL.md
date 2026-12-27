@@ -22,7 +22,7 @@ It's the record of what merged without a person, so a person can read it in one 
    - **The tier and why:** from the orchestrator's `🤖 Triage: tier X (…)` comment.
    - **Jev:** the triage-loop's outcome comment text, which carries the script's one-line
      summary (requests, and anything Jev raised).
-   - **The review that passed it:** `review-loop`, from the outcome
+   - **The review that passed it:** `review-loop` or `dependabot-review`, from the outcome
      marker on its verdict comment.
    - **CI:** the check conclusions on the merged commit, or on the head if it didn't merge.
 2. **Post one message** to `#mcp-ops-pr-releases` with the Slack MCP tools:

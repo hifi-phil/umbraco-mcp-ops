@@ -46,6 +46,15 @@ The PR's tier is its riskiest file's tier.
    Anything else gives `ready-for-review`, with a comment saying why. A triage run that never
    reports also goes to `ready-for-review`, not `ai-stuck`.
 
+**Dependabot PRs.** On a repo with triage on, a PR Dependabot opens is handed a review the way
+a build's PR is: `ai-reviewing`, then the CI gate. On green it fires `dependabot-review`, not
+`review-loop`. That agent checks the bump: dev or runtime, the changelog between the two
+versions against what the repo uses, and whether the lockfile moved only what the bump needs.
+- `dependabot_passed` is a passed review, so the PR goes on to triage. A dev bump is tier d.
+- `dependabot_held` is a blocked review: the PR goes to `ai-blocked` for a person.
+- Red CI goes to rework-loop as for any PR. Its push then makes the PR code, which triage rates
+  above d.
+
 **The daily summary.** The Scheduler DO's alarm also runs the summary. With `SUMMARY_REPO`
 set (terraform `summary_repo`, default the ops repo when it has a routine), the alarm is never
 set later than 08:00 Europe/Copenhagen. Once that time has passed:
@@ -119,7 +128,6 @@ test files. Sonnet cost about $0.01–0.05 a PR through the CLI.
 
 ## Still to do
 
-- Dependabot PRs: their own review agent, feeding triage (a separate PR).
 - The release gate: a smoke test of every tool on stdio and hosted, run in each MCP repo's CI,
   so a bad self-merge to `dev` can't reach a release.
 - Switch `triage` and `auto_merge_d` on per repo, then run the two-week live comparison before
