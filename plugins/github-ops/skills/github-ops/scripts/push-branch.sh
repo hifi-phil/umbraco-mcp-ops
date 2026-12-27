@@ -3,8 +3,9 @@
 # Pushes the current branch to the branch of the same name on origin, and nothing else:
 # no force, no refspec, no deletion, no mirror, and never main or dev. It's the one push a
 # loop needs (its own work branch), in a form a routine's settings can allow to run
-# without asking: cloud-skill-sync allows this script and NOT `git push`, so every other
-# push form still needs a person's approval, which an unattended run doesn't get.
+# without asking: cloud-skill-sync allows this script and NOT `git push`, and installs
+# pre-push-guard.sh, which refuses any push to the remote this script didn't make (it marks
+# its own with PUSH_BRANCH_SH=1).
 #
 #   push-branch.sh            push the current branch (sets its upstream)
 #   push-branch.sh -C <dir>   the same, for the repo at <dir>
@@ -93,7 +94,7 @@ if [ "$CHECK" -eq 1 ]; then
 fi
 
 # Refuse rather than force. A rejected push prints the allowed recovery (below), never a force.
-git -C "$DIR" push --no-force-with-lease --set-upstream origin "refs/heads/$BRANCH:refs/heads/$BRANCH"
+PUSH_BRANCH_SH=1 git -C "$DIR" push --no-force-with-lease --set-upstream origin "refs/heads/$BRANCH:refs/heads/$BRANCH"
 rc=$?
 if [ "$rc" -ne 0 ]; then
   echo "push-branch: push of '$BRANCH' failed (git's reason is above)" >&2
