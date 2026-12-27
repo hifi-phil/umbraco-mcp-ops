@@ -166,6 +166,41 @@ describe("coordinateWebhook — no event / no rule", () => {
     expect(deps.fireRoutine).not.toHaveBeenCalled();
   });
 
+  it(`a comment made before ${LABELS.AI_DISCUSSING} was added (snapshot lacks it, live labels have it) fires nothing`, async () => {
+    const deps = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_DISCUSSING]) });
+    const result = await coordinateWebhook(
+      deps,
+      input({
+        payload: {
+          action: "issue_comment.created",
+          comment: { body: "More context", author_association: "OWNER", user_type: "User" },
+          issue: { state: "open", is_pr: false },
+          labels: [],
+        },
+      }),
+    );
+    expect(result).toMatchObject({ outcome: "ignored", event: EVENTS.DISCUSSION_REPLY });
+    expect(deps.logTransition).not.toHaveBeenCalled();
+    expect(deps.fireRoutine).not.toHaveBeenCalled();
+  });
+
+  it(`a comment whose snapshot carries ${LABELS.AI_DISCUSSING} fires one round`, async () => {
+    const deps = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_DISCUSSING]) });
+    const result = await coordinateWebhook(
+      deps,
+      input({
+        payload: {
+          action: "issue_comment.created",
+          comment: { body: "Option B", author_association: "OWNER", user_type: "User" },
+          issue: { state: "open", is_pr: false },
+          labels: [LABELS.AI_DISCUSSING],
+        },
+      }),
+    );
+    expect(result).toMatchObject({ outcome: "applied", event: EVENTS.DISCUSSION_REPLY });
+    expect(deps.fireRoutine).toHaveBeenCalledTimes(1);
+  });
+
   it("watchdog timeout is per routine: releases 60, builds 60, others the 30 default", () => {
     expect(watchdogMinutesFor(ROUTINES.AUTO_RELEASE_LOOP)).toBe(60);
     expect(watchdogMinutesFor(ROUTINES.ISSUE_BUILD_LOOP)).toBe(60);
