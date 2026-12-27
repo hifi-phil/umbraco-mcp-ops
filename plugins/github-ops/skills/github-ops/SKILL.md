@@ -24,15 +24,17 @@ loop skill has to repeat it.
   ops and Forms routines, 26-12-2026). `gh pr`, `gh issue`, `gh api graphql` and
   `gh auth status` are refused there (GraphQL is blocked from these sessions, and
   `gh auth status` reports a failed login even though `gh api` works), so don't use them:
-  reach every operation through its REST endpoint, `gh api repos/<repo>/…`. The
-  `gh api` rows of [`references/gh-cli.md`](references/gh-cli.md) work as written. Don't
-  count on the `mcp__github__*` tools here: the ops routine has none.
+  reach every operation through its REST endpoint, using the "In a routine: REST forms"
+  table in [`references/gh-cli.md`](references/gh-cli.md). Don't count on the
+  `mcp__github__*` tools here: the ops routine has none.
 - **Claude web:** `gh` is **not** installed (`command -v gh` fails); the **GitHub MCP
   server** is → use [`references/github-mcp.md`](references/github-mcp.md). Auth is
   the MCP server's connected GitHub App (no token to paste).
 
-Detect with `command -v gh`; where it succeeds in a routine, one `gh api` read confirms
-the REST path.
+Detect with `command -v gh`: it fails only on Claude web. A routine is a session a scheduled
+task started (the Worker's fire, through `loop-dispatch`); a dev machine is one a person runs.
+If a `gh pr` or `gh issue` call answers `GitHub GraphQL is not available`, you're in a routine:
+switch to the REST forms.
 
 **Plugin scripts under `plugins/*/scripts/` are not a third path** — they're the local path,
 scripted. They shell out to `gh`, so they inherit your login and need no token, and they only
@@ -109,7 +111,7 @@ inside a checked-out clone with node/npm installed. Before editing repo files, r
   couldn't fetch: running it again fails the same way. Never `--force` /
   `--force-with-lease`, never `git pull` or a raw `git push`: those stop an unattended run at
   a permission prompt.
-- **No working tree:** use the MCP content API (`get_file_contents` /
+- **No working tree** (Claude web): use the MCP content API (`get_file_contents` /
   `create_or_update_file` / `push_files`). This only works for small files. A token-limit
   error on `get_file_contents` (lockfiles, generated code) means stop and re-check the
   environment. Don't hand-edit the error's saved output.

@@ -1,7 +1,8 @@
 # GitHub operations — local (`gh` CLI + `git`)
 
 Use these when `gh` is available (a dev machine). Auth is your `gh` login. In a scheduled
-routine only the `gh api` forms work (see `SKILL.md`). `<repo>`
+routine only `gh api` works (see `SKILL.md`): use [the REST forms](#in-a-routine-rest-forms)
+below for anything the tables do with `gh pr`, `gh issue` or `gh run`. `<repo>`
 is `owner/name`. Mirror of [`github-mcp.md`](github-mcp.md) — keep both in sync.
 
 ## Issues
@@ -55,6 +56,28 @@ gh pr create --base <base> --head chore/<slug> --title "<t>" --body "<b>"
 | **Get repo metadata** (`default_branch`, `delete_branch_on_merge`, `archived`) | `gh api repos/<repo> --jq '{default_branch, delete_branch_on_merge, archived}'` |
 | **Get the authenticated user** (own login) | `gh api user --jq .login` |
 | **Delete a remote branch** | `gh api -X DELETE repos/<repo>/git/refs/heads/<branch>` (404 = already gone). **Local only** — see [`github-mcp.md`](github-mcp.md) Notes; there is no MCP equivalent. |
+
+## In a routine: REST forms
+
+The same operations as the tables above, through `gh api` only. Add `--paginate` to a list
+call that can run past one page, and `--jq` to trim the output.
+
+| Operation | Command |
+|-----------|---------|
+| Read an issue / a PR's issue fields | `gh api repos/<repo>/issues/<n>` |
+| Read an issue's or PR's comments | `gh api repos/<repo>/issues/<n>/comments --paginate` |
+| Comment on an issue or PR | `gh api repos/<repo>/issues/<n>/comments -f body="<b>"` |
+| Create an issue | `gh api repos/<repo>/issues -f title="<t>" -f body="<b>"` |
+| Edit an issue's body / close it | `gh api -X PATCH repos/<repo>/issues/<n> -f body="<b>"` / `-f state=closed` |
+| List issues by label | `gh api "repos/<repo>/issues?labels=<label>&state=open" --paginate` (PRs show up too, with a `pull_request` key) |
+| List PRs | `gh api "repos/<repo>/pulls?state=open" --paginate` |
+| Read a PR (base, head, mergeable) | `gh api repos/<repo>/pulls/<n>` |
+| Reviews / inline review comments | `gh api repos/<repo>/pulls/<n>/reviews --paginate` / `gh api repos/<repo>/pulls/<n>/comments --paginate` |
+| Create a PR | `gh api repos/<repo>/pulls -f title="<t>" -f head=<branch> -f base=<base> -f body="<b>"` |
+| Update a PR's body / close it | `gh api -X PATCH repos/<repo>/pulls/<n> -f body="<b>"` / `-f state=closed` |
+| Merge a PR | `gh api -X PUT repos/<repo>/pulls/<n>/merge -f merge_method=squash` (or `merge`, per convention) |
+| CI / check-run status | `gh api repos/<repo>/commits/<sha>/check-runs --paginate` and `gh api repos/<repo>/commits/<sha>/status` |
+| A failing job's log | `gh api repos/<repo>/actions/jobs/<job id>/logs` (the job id is the check run's `id`) |
 
 ## Base branch
 
