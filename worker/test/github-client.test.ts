@@ -64,6 +64,9 @@ describe("getLabels", () => {
 });
 
 describe("getLabelAddedAt", () => {
+  // Fixtures follow GitHub's issue-events REST response (GET /repos/{o}/{r}/issues/{n}/events):
+  // a `labeled` event is `{ event, created_at, label: { name, color } }`, checked against issue #649's events.
+  // `color` is left out because the code doesn't read it.
   const ev = (event: string, name: string, created_at: string) => ({ event, label: { name }, created_at });
   it("returns the newest labeled event for the label, ignoring other labels, other events and unlabeled", async () => {
     const fetchMock = vi.fn(
