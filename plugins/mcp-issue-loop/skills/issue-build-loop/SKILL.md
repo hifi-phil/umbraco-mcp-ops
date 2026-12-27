@@ -98,6 +98,10 @@ They catch what most reviews send back for:
    (Sonnet tier, nothing else in its prompt) and ask it to follow them as a session would and
    list contradictions and steps it couldn't carry out unambiguously. Fix what's real. Agents
    follow skill text literally, so this is where review findings on skill PRs come from.
+5. **The issue's requirements.** Load `jev-check` and run its `requirements` command on the
+   PR, once, before fixing. For each `not met`, read that requirement against the diff
+   yourself: if it really is missing, it's a finding of this check; if it's there, say why in
+   the build entry. `can't tell` items need nothing here.
 
 Fix what they find, re-run the local tests, push, then report. A check you can't satisfy
 (say, no test harness for the code) doesn't block the build: say which and why in the issue
@@ -106,10 +110,6 @@ comment.
 **The work log** (only when the fire text has a `log_token=`; each run's token is its own): the subagent's journal,
 yours, the decision list by a fresh subagent, and the build entry, as
 [`references/work-log.md`](references/work-log.md) says.
-
-**The Jev requirement check** (shadow; only with a `log_token`): after the last push, load
-`jev-check` and run its `requirements` command on the PR. Act on nothing it says: its line goes
-in the build entry.
 
 **Then report and stop.** Report `build_succeeded` (`pr` = the PR's number) with the
 `agent-outcomes` script, then comment the PR link on the triggering issue with the body it

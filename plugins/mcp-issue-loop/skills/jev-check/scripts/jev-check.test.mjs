@@ -196,10 +196,13 @@ test("typesafeJudge retries 5xx, returns answers, and never puts the key in an e
   /** @type {any} */
   const ok = async () => {
     calls++;
-    return calls === 1 ? { ok: false, status: 503, text: async () => "" } : { ok: true, status: 200, json: async () => ({ answers: { met: { noul: 0.8 } } }) };
+    return calls === 1 ? { ok: false, status: 503, text: async () => "" } : { ok: true, status: 200, json: async () => ({ answers: { met: { noul: 0.8 } }, usage: { input_tokens: 1200 } }) };
   };
-  assert.deepEqual(await typesafeJudge("k-secret", ok)({}, {}), { met: { noul: 0.8 } });
+  const meter = { requests: 0, tokens: 0 };
+  assert.deepEqual(await typesafeJudge("k-secret", ok, meter)({}, {}), { met: { noul: 0.8 } });
   assert.equal(calls, 2);
+  assert.deepEqual(meter, { requests: 1, tokens: 1200 });
+  assert.match(summary("settle", { skipped: "x" }, "f", { ...meter, ms: 2400 }), /skipped: x Jev: 1 requests, 1200 input tokens, 2 s\.$/);
   /** @type {any} */
   const denied = async () => ({ ok: false, status: 401, text: async () => "bad key k-secret" });
   await assert.rejects(typesafeJudge("k-secret", denied)({}, {}), (e) => e instanceof Error && e.message === "TypeSafe 401");
@@ -220,5 +223,8 @@ test("CLI: usage error exits 2; no key skips and exits 0", () => {
   const env = { ...process.env, TYPESAFE_API: "", TYPESAFE_API_KEY: "" };
   const r = spawnSync(process.execPath, [SCRIPT, "requirements", "--repo", "o/r", "--pr", "1", "--out", join(dir, "o.json")], { encoding: "utf8", env, cwd: dir });
   assert.equal(r.status, 0);
-  assert.equal(r.stdout.trim(), "jev-check requirements (shadow): skipped: no TypeSafe key (TYPESAFE_API)");
+  assert.equal(r.stdout.trim(), "jev-check requirements: skipped: no TypeSafe key (TYPESAFE_API)");
+  const off = spawnSync(process.execPath, [SCRIPT, "requirements", "--repo", "o/r", "--pr", "1", "--out", join(dir, "o.json")], { encoding: "utf8", env: { ...env, JEV_CHECK: "off", TYPESAFE_API: "would-be-used" }, cwd: dir });
+  assert.equal(off.status, 0);
+  assert.equal(off.stdout.trim(), "jev-check requirements: off (JEV_CHECK=off)");
 });

@@ -1,13 +1,12 @@
 ---
 name: jev-check
 description: >-
-  Narrow Jev (TypeSafe System One) checks inside the loops, in shadow: does the PR meet each
-  requirement of the issue it closes, is each earlier review-loop finding fixed, and does a
-  new finding repeat an earlier one. One script, jev-check.mjs, with two commands
-  (requirements, settle); it prints one line for the work log's build entry. Shadow only: the
-  loop logs the line and never changes a fix, a finding, a status or a verdict because of it.
-  Fails open (no key, a repo that isn't public, a TypeSafe error: `skipped`). Load it where
-  issue-build-loop or review-loop says to.
+  Narrow Jev (TypeSafe System One) checks inside the loops: does the PR meet each requirement
+  of the issue it closes, is each earlier review-loop finding fixed, and does a new finding
+  repeat an earlier one. One script, jev-check.mjs, with two commands (requirements, settle);
+  it prints one line for the work log's build entry. The loop re-checks what it flags and
+  decides itself. Off with JEV_CHECK=off; fails open (no key, a repo that isn't public, a
+  TypeSafe error: `skipped`). Load it where issue-build-loop or review-loop says to.
 ---
 
 # jev-check
@@ -18,14 +17,16 @@ spikes in `scripts/jev-spikes/` (umbraco-mcp-ops) found it good at three of them
 - whether a later diff fixes one review finding (AUC 0.97);
 - whether two findings describe the same problem (AUC 0.95).
 
-This is the **shadow trial**: run the check, put its line in the build entry, and act on
-nothing it says. Your own reading still decides everything. After about 10 PRs the lines are
-compared with the reviews' verdicts to decide whether it should act.
+It points; you check. The loop that runs it says what a flag leads to. Every flag is re-read
+against the diff before anything changes, because Jev is sometimes wrong (3–5% false alarms
+on met requirements).
 
 ## The commands
 
 Run them in the PR's checkout. Each prints one line: copy it, whole, into the run's
-**build** entry (the `work-log` skill). The full result goes to `/tmp/jev-check-<command>.json`.
+**build** entry (the `work-log` skill), with what you did about each item it flagged. The
+line ends with Jev's requests, input tokens and seconds, which is how its cost is measured. The
+full result goes to `/tmp/jev-check-<command>.json`.
 
 ```
 node ~/.claude/skills/jev-check/scripts/jev-check.mjs requirements --repo <owner/repo> --pr <n>
@@ -49,13 +50,14 @@ on the same file, and a likely repeat is listed.
 
 ## Rules
 
-- **Shadow.** Run it only after your own work is done: the PR pushed (build), or your
-  findings, statuses and verdict formed (review). Never change any of them because of the
-  line, and don't quote it anywhere but the build entry.
-- **Only with a `log_token`**, since the build entry is where the line goes.
-- **It never blocks.** A `skipped: …` line is a result: log it as it is. If it exits non-zero
-  without a line, log `jev-check <command> (shadow): not run:` and the first line of its error.
-  Don't retry, and don't run it on another repo.
+- **Run it once, where the loop says.** Not again after fixes.
+- **Never act on its word alone.** A flag is a reason to look, not a finding, a fix or a
+  status.
+- **Off and skipped are results.** `off (JEV_CHECK=off)` means the routine has it switched off
+  (to compare runs with and without it): carry on as if the step weren't there. A `skipped: …`
+  line means it couldn't run: log it as it is. If it exits non-zero without a line, log
+  `jev-check <command>: not run:` and the first line of its error. Never retry, and never block
+  the run on it.
 - The key comes from the environment (`TYPESAFE_API`); never type or print it.
 - It sends the issue, the PR and its review threads to api.typesafe.ai, and it checks first
   that the repo is public.

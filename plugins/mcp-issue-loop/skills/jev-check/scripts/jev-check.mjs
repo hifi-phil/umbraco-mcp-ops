@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// jev-check: narrow Jev (TypeSafe System One) judgments inside the loops, in shadow. The loop
-// gathers the evidence, Jev judges one claim at a time, and the loop logs the result in its work
-// log without acting on it. The questions and thresholds come from the spikes in
-// scripts/jev-spikes/ (requirement-check, fix-verification, finding-triage).
+// jev-check: narrow Jev (TypeSafe System One) judgments inside the loops. The loop gathers the
+// evidence, Jev judges one claim at a time, and the loop re-checks what Jev flags before acting
+// on it. The questions and thresholds come from the spikes in scripts/jev-spikes/
+// (requirement-check, fix-verification, finding-triage).
 //
 //   requirements: each bullet under the closed issue's Requirements and How to verify headings,
 //     against the PR's diff and description: met, not_met or cant_tell.
@@ -10,6 +10,8 @@
 //     commit it was raised on to the head: likely_fixed, unsure or likely_open. With --findings,
 //     also each new finding against each earlier thread on the same file: repeat or not.
 //
+// Off switch: JEV_CHECK=off in the environment (the routine's) prints `off` and sends nothing,
+// so runs with and without it can be compared.
 // Fails open: no key, a repo that isn't public, a missing issue or a TypeSafe error prints
 // `skipped: <reason>` and exits 0. It never blocks a run. Usage errors exit 2.
 // Sends issue, PR and review text to api.typesafe.ai, so only for public repos (16-12-2026).
@@ -21,7 +23,8 @@
 // --findings: a JSON array of the round's fresh findings, [{ "path", "line", "body" }].
 // Run settle in the PR's checkout at its head (it reads diffs and files with git).
 // Key: TYPESAFE_API (the routine environment's name) or TYPESAFE_API_KEY, else the repo's .env.
-// Prints one summary line for the work log; writes the full result to --out
+// Prints one summary line (with Jev's requests, input tokens and seconds) for the work log;
+// writes the full result to --out
 // (default /tmp/jev-check-<command>.json).
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -163,11 +166,14 @@ export function repeatQuestion(c) {
   };
 }
 
+/** @typedef {{ requests: number, tokens: number }} Meter */
+
 /**
- * Jev over HTTP. Retries 429 and 5xx; one request at most 60 s.
- * @param {string} key @param {typeof fetch} [fetchImpl] @returns {Judge}
+ * Jev over HTTP. Retries 429 and 5xx; one request at most 60 s. Counts answered requests and
+ * their input tokens in `meter`.
+ * @param {string} key @param {typeof fetch} [fetchImpl] @param {Meter} [meter] @returns {Judge}
  */
-export function typesafeJudge(key, fetchImpl = fetch) {
+export function typesafeJudge(key, fetchImpl = fetch, meter = { requests: 0, tokens: 0 }) {
   return async (state, questions) => {
     const body = JSON.stringify({ model: process.env.JEV_MODEL || "jev-latest", state, questions });
     for (let attempt = 0; ; attempt++) {
@@ -177,7 +183,12 @@ export function typesafeJudge(key, fetchImpl = fetch) {
         body,
         signal: AbortSignal.timeout(60_000),
       });
-      if (res.ok) return /** @type {any} */ (await res.json()).answers ?? {};
+      if (res.ok) {
+        const json = /** @type {any} */ (await res.json());
+        meter.requests++;
+        meter.tokens += Number(json.usage?.input_tokens) || 0;
+        return json.answers ?? {};
+      }
       if ((res.status === 429 || res.status >= 500) && attempt < 3) {
         await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
         continue;
@@ -308,14 +319,24 @@ export async function settle(io, { head, rounds, findings = [] }) {
   return { threads: settled, repeats };
 }
 
-/** One line for the work log's build entry. @param {string} cmd @param {any} r @param {string} out */
-export function summary(cmd, r, out) {
-  if (r.skipped) return `jev-check ${cmd} (shadow): skipped: ${r.skipped}`;
+/**
+ * One line for the work log's build entry, with what Jev cost when it ran.
+ * @param {string} cmd @param {any} r @param {string} out @param {Meter & { ms: number }} [cost]
+ */
+export function summary(cmd, r, out, cost) {
+  if (r.off) return `jev-check ${cmd}: off (JEV_CHECK=off)`;
+  const tail = cost && cost.requests ? ` Jev: ${cost.requests} requests, ${cost.tokens} input tokens, ${Math.round(cost.ms / 1000)} s.` : "";
+  return line(cmd, r, out) + tail;
+}
+
+/** @param {string} cmd @param {any} r @param {string} out */
+function line(cmd, r, out) {
+  if (r.skipped) return `jev-check ${cmd}: skipped: ${r.skipped}`;
   if (cmd === "requirements") {
     /** @type {RequirementResult[]} */
     const items = r.items;
     const list = (/** @type {string} */ s) => items.filter((i) => i.status === s).map((i) => `${i.key} ${fmt(i.p_met)}`).join(", ") || "none";
-    return `jev-check requirements (shadow), issue #${r.issue}: not met: ${list("not_met")}; can't tell: ${list("cant_tell")}; met: ${items.filter((i) => i.status === "met").length}; errors: ${items.filter((i) => i.status === "error").length}. File: ${out}`;
+    return `jev-check requirements, issue #${r.issue}: not met: ${list("not_met")}; can't tell: ${list("cant_tell")}; met: ${items.filter((i) => i.status === "met").length}; errors: ${items.filter((i) => i.status === "error").length}. File: ${out}`;
   }
   /** @type {SettleResult[]} */
   const t = r.threads;
@@ -323,7 +344,7 @@ export function summary(cmd, r, out) {
   const rep = r.repeats;
   const list = (/** @type {string} */ s) => t.filter((x) => x.status === s).map((x) => `${x.id} ${fmt(x.p_fixed)}`).join(", ") || "none";
   const flagged = rep.filter((x) => x.repeat).map((x) => `finding ${x.finding} ~ ${x.thread} ${fmt(x.p_repeat)}`).join(", ") || "none";
-  return `jev-check settle (shadow): likely fixed: ${list("likely_fixed")}; unsure: ${list("unsure")}; likely open: ${list("likely_open")}; errors: ${t.filter((x) => x.status === "error").length}; repeats: ${flagged}. File: ${out}`;
+  return `jev-check settle: likely fixed: ${list("likely_fixed")}; unsure: ${list("unsure")}; likely open: ${list("likely_open")}; errors: ${t.filter((x) => x.status === "error").length}; repeats: ${flagged}. File: ${out}`;
 }
 
 /** The key from the environment, else the repo's .env. @param {(args: string[]) => string} git */
@@ -366,13 +387,19 @@ if (isMain()) {
     execFileSync("gh", ["api", path, ...(accept ? ["-H", `Accept: ${accept}`] : [])], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
   /** @type {any} */
   let result;
+  const meter = { requests: 0, tokens: 0 };
+  const started = Date.now();
+  if (process.env.JEV_CHECK === "off") {
+    console.log(summary(cmd, { off: true }, out));
+    process.exit(0);
+  }
   try {
     const key = findKey(git);
     const pub = key ? isPublic({ gh, git, judge: async () => ({}) }, repo) : null;
     if (!key) result = { skipped: "no TypeSafe key (TYPESAFE_API)" };
     else if (pub !== true) result = { skipped: pub === false ? `${repo} isn't public: nothing sent to TypeSafe` : `couldn't read ${repo}'s visibility` };
     else {
-      const io = { gh, git, judge: typesafeJudge(key) };
+      const io = { gh, git, judge: typesafeJudge(key, fetch, meter) };
       if (cmd === "requirements") result = await requirements(io, { repo, pr });
       else {
         const roundsFile = opt("--rounds") ?? "/tmp/review-rounds.json";
@@ -385,11 +412,11 @@ if (isMain()) {
   } catch (e) {
     result = { skipped: `error: ${why(e)}` };
   }
-  const full = { command: cmd, repo, pr, head: head || null, at: new Date().toISOString(), ...result };
+  const full = { command: cmd, repo, pr, head: head || null, at: new Date().toISOString(), jev: { ...meter, ms: Date.now() - started }, ...result };
   try {
     writeFileSync(out, `${JSON.stringify(full, null, 2)}\n`);
   } catch {
     /* the summary line still goes out */
   }
-  console.log(summary(cmd, result, out));
+  console.log(summary(cmd, result, out, { ...meter, ms: Date.now() - started }));
 }
