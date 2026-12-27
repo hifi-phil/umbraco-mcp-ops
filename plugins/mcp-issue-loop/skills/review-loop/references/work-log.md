@@ -23,7 +23,7 @@ seeing something. Check each finding against the journal:
 
 The head SHA reviewed, the reviewers that ran, the verdict, how many findings, which journal
 entries were challenged, and which you relied on to drop or shape a finding
-(`Journal used: #7, #9`, or `none`).
+(`Journal used: #7, #9`, or `none`), and the `jev-check` lines with what you did about each item they flagged.
 
 ## Decisions to check (Step 4, on a pass)
 

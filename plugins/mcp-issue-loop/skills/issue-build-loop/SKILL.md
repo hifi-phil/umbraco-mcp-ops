@@ -98,6 +98,10 @@ They catch what most reviews send back for:
    (Sonnet tier, nothing else in its prompt) and ask it to follow them as a session would and
    list contradictions and steps it couldn't carry out unambiguously. Fix what's real. Agents
    follow skill text literally, so this is where review findings on skill PRs come from.
+5. **The issue's requirements.** Load `jev-check` and run its `requirements` command on the
+   PR, once, before fixing. For each `not met`, read that requirement against the diff
+   yourself: if it really is missing, it's a finding of this check; if it's there, say why in
+   the build entry. `can't tell` items need nothing here.
 
 Fix what they find, re-run the local tests, push, then report. A check you can't satisfy
 (say, no test harness for the code) doesn't block the build: say which and why in the issue
