@@ -2,7 +2,8 @@
 # here was checked by hand: placeholder tokens (ghp_0123456789…) in the credential-redaction
 # tests and the eval recordings of PR #432, a fake log token, a secret's env-var name, and an
 # RSA key the test generates at run time, and the review eval's cases.json, which quotes real
-# review threads that name example passwords (`curl -u admin:hunter2`).
+# review threads that name example passwords (`curl -u admin:hunter2`). The triage backtest's
+# labels: PR identifiers (owner_repo-n) once held in a field named `key`, plus file paths.
 [extend]
 useDefault = true
 
@@ -15,4 +16,5 @@ paths = [
   '''^e2e/stub/test/index\.test\.ts$''',
   '''^e2e/driver/hook\.ts$''',
   '''^worker/test/github-app\.test\.ts$''',
+  '''^scripts/triage-backtest/labels/''',
 ]
