@@ -1,6 +1,7 @@
 # GitHub operations — local (`gh` CLI + `git`)
 
-Use these when `gh` is available (a dev machine). Auth is your `gh` login. `<repo>`
+Use these when `gh` is available (a dev machine). Auth is your `gh` login. In a scheduled
+routine only the `gh api` forms work (see `SKILL.md`). `<repo>`
 is `owner/name`. Mirror of [`github-mcp.md`](github-mcp.md) — keep both in sync.
 
 ## Issues

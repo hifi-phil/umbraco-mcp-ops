@@ -211,9 +211,9 @@ environment offers:
 
 - **Locally:** the `gh` CLI + `git` — your `gh` login covers everything, nothing to
   configure.
-- **Claude web / scheduled routines:** the **GitHub MCP server** (`mcp__github__*`) —
-  `gh` is not available there. Auth is the MCP server's connected GitHub App; no token
-  to paste.
+- **Scheduled routines:** `gh api` (REST only; see `github-ops`).
+- **Claude web:** the **GitHub MCP server** (`mcp__github__*`) — `gh` is not installed
+  there. Auth is the MCP server's connected GitHub App; no token to paste.
 
 For the scheduled routines to act, that **connected app must grant, across both
 `hifi-phil/umbraco-mcp-ops` and the `umbraco/*` repos:**

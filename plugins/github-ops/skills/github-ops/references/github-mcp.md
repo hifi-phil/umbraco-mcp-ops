@@ -1,6 +1,7 @@
 # GitHub operations — web / routines (GitHub MCP server)
 
-Use these when `gh` is **not** available (Claude web, scheduled routines). All
+Use these when `gh` is **not** installed (Claude web; a routine uses `gh api`, see
+`SKILL.md`). All
 GitHub work goes through the **GitHub MCP server** tools, prefixed `mcp__github__`.
 Auth is the MCP server's connected GitHub App — no token to paste. Mirror of
 [`gh-cli.md`](gh-cli.md) — keep both in sync.
@@ -82,7 +83,7 @@ Defer to `release-and-branching` for gitflow vs main-only. To inspect: `list_bra
   merged branches at merge time; or leave the branch for the weekly local
   `branch-housekeeping` run, whose `reap.sh` deletes it with `gh`. Either way, a cloud
   routine leaving a merged branch behind is expected, not a bug.
-- **No `gh`:** `gh` isn't installed here, so GitHub *API* operations (issues, PRs,
+- **No `gh`:** on this path `gh` isn't installed, so GitHub *API* operations (issues, PRs,
   merges, CI) all go through `mcp__github__*`. **`git` is separate:** if a clone exists,
   local git works for edits and commits. Push with `bash ~/.claude/skills/github-ops/scripts/push-branch.sh`, and fall back
   to `push_files` only if the push is refused.
