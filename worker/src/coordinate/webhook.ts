@@ -123,7 +123,7 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   let currentLabels = await deps.getLabels(input.owner, input.repo, input.issueNumber);
   // A comment counts only if the issue carried the label when it was made: the
   // live labels already hold a label added straight after the comment, which
-  // would start a second round alongside the label's own (umbraco-mcp-ops#649).
+  // would start a second round alongside the label's own (umbraco-mcp-ops#649, fixed by #655).
   // Without the payload's snapshot, the live labels stand.
   if (event === EVENTS.DISCUSSION_REPLY && input.payload.labels) currentLabels = input.payload.labels;
 

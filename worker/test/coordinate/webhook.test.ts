@@ -201,6 +201,35 @@ describe("coordinateWebhook — no event / no rule", () => {
     expect(deps.fireRoutine).toHaveBeenCalledTimes(1);
   });
 
+  it(`a discussion reply with no label snapshot falls back to the live labels: one round`, async () => {
+    const deps = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_DISCUSSING]) });
+    const result = await coordinateWebhook(
+      deps,
+      input({
+        payload: {
+          action: "issue_comment.created",
+          comment: { body: "No snapshot here", author_association: "OWNER", user_type: "User" },
+          issue: { state: "open", is_pr: false },
+        },
+      }),
+    );
+    expect(result).toMatchObject({ outcome: "applied", event: EVENTS.DISCUSSION_REPLY });
+    expect(deps.fireRoutine).toHaveBeenCalledTimes(1);
+  });
+
+  it("another event reads the live labels, whatever its payload snapshot says", async () => {
+    // Live labels: this event's own AI_READY plus a pre-existing AI_DISCUSSING, which has no
+    // rule for labelled_ai_ready, so it is dropped. A snapshot of [] would hide AI_DISCUSSING
+    // and let the build fire; only the live labels give the right answer.
+    const deps = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_READY, LABELS.AI_DISCUSSING]) });
+    const result = await coordinateWebhook(
+      deps,
+      input({ payload: { action: "issues.labeled", label: { name: LABELS.AI_READY }, labels: [] } }),
+    );
+    expect(result).toEqual({ outcome: "dropped_no_rule", from: LABELS.AI_DISCUSSING, event: EVENTS.LABELLED_AI_READY });
+    expect(deps.fireRoutine).not.toHaveBeenCalled();
+  });
+
   it("watchdog timeout is per routine: releases 60, builds 60, others the 30 default", () => {
     expect(watchdogMinutesFor(ROUTINES.AUTO_RELEASE_LOOP)).toBe(60);
     expect(watchdogMinutesFor(ROUTINES.ISSUE_BUILD_LOOP)).toBe(60);
