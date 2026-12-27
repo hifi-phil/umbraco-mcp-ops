@@ -70,6 +70,7 @@ jqt '.permissions.allow | ((index("Bash(npm ci:*)") == null) and (index("Bash(np
 jqt '.permissions.allow | index("Bash(git push:*)") | not' && echo "ok   sync-drops-git-push-allow" || { echo "FAIL sync-drops-git-push-allow"; fail=1; }
 jqt '.permissions.allow | index("Bash(node ~/.claude/skills/jev-check/scripts/jev-check.mjs:*)")' && [ -f "$h/.claude/skills/jev-check/scripts/jev-check.mjs" ] && echo "ok   sync-installs-and-allows-jev-check" || { echo "FAIL sync-installs-and-allows-jev-check"; fail=1; }
 jqt '.permissions.allow | index("Bash(node ~/.claude/skills/triage-loop/scripts/triage.mjs:*)")' && [ -f "$h/.claude/skills/triage-loop/scripts/triage.mjs" ] && echo "ok   sync-installs-and-allows-triage" || { echo "FAIL sync-installs-and-allows-triage"; fail=1; }
+jqt '.permissions.allow | index("Bash(node ~/.claude/skills/auto-release-loop/scripts/smoke-mcp.mjs:*)")' && [ -f "$h/.claude/skills/auto-release-loop/scripts/smoke-mcp.mjs" ] && echo "ok   sync-installs-and-allows-smoke" || { echo "FAIL sync-installs-and-allows-smoke"; fail=1; }
 jqt '.permissions.denyInsteadOfPrompting == true' && echo "ok   sync-sets-deny-instead-of-prompting" || { echo "FAIL sync-sets-deny-instead-of-prompting"; fail=1; }
 jqt '.permissions.allow | index("Bash(ls:*)")' && jqt '.model == "x" and .permissions.defaultMode == "auto"' && echo "ok   sync-deny-key-keeps-others" || { echo "FAIL sync-deny-key-keeps-others"; fail=1; }
 before_s="$(cksum < "$s")"
