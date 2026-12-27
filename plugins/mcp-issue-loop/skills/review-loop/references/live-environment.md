@@ -11,8 +11,8 @@ repo's own `CLAUDE.md`.
   need a permission prompt is denied, not asked. A command that isn't on the routine allowlist
   (`scripts/cloud-skill-sync/cloud-skill-sync.sh`) can be denied, so a recovery step built on
   one can stop the session.
-- **No `gh`.** GitHub is reached through the GitHub MCP server's tools. A script that needs
-  `gh` can't run; the skill has to fetch the data with those tools and pass it in as files.
+- **GitHub access.** `gh api` (REST) works; `gh pr`, `gh issue`, GraphQL and `gh auth status`
+  don't. The `github-ops` skill states it ("Pick the mechanism by environment").
 - **Shallow checkouts.** The repo is cloned shallow (`git rev-parse --is-shallow-repository`
   prints `true`). Anything that needs history (`git merge-base`, its `--is-ancestor`, `git log`
   over a range) fails or gives a truncated answer unless the clone is deepened first.
