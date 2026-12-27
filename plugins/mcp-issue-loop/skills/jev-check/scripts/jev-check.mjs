@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // jev-check: narrow Jev (TypeSafe System One) judgments inside the loops. The loop gathers the
 // evidence, Jev judges one claim at a time, and the loop re-checks what Jev flags before acting
-// on it. The questions and thresholds come from the spikes in scripts/jev-spikes/
+// on it. The questions and thresholds come from the spikes in PR #667
 // (requirement-check, fix-verification, finding-triage).
 //
 //   requirements: each bullet under the closed issue's Requirements and How to verify headings,

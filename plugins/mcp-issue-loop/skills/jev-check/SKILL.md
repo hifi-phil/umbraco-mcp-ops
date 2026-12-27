@@ -12,7 +12,7 @@ description: >-
 # jev-check
 
 Jev answers one narrow question over evidence the loop already has, with a probability. The
-spikes in `scripts/jev-spikes/` (umbraco-mcp-ops) found it good at three of them:
+spikes (umbraco-mcp-ops PR #667) found it good at three of them:
 - whether a diff meets one requirement of the issue (AUC 0.94–0.96);
 - whether a later diff fixes one review finding (AUC 0.97);
 - whether two findings describe the same problem (AUC 0.95).
