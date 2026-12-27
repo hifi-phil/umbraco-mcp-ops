@@ -610,12 +610,22 @@ fewer on average, measured with `scripts/review-metrics/`.
 
 ## Targets
 
-| Measure | October (21–23-10) | 2.3.21 (24–31-10) | Target |
-|---|---|---|---|
-| Reviews per PR | 3.79 | 2.39 | ≤ 1.5 |
-| Passed first review | 4 of 24 | 9 of 23 | ≥ 60% |
-| Reviews per skill-text PR | 3–4 (late October) | — | ≤ 2 |
-| Real bugs missed | — | — | none that review caught before |
+| Measure | October (21–23-10) | 2.3.21 (24–31-10) | 2.5.4–2.5.6 (26–27-12) | Target |
+|---|---|---|---|---|
+| Reviews per PR | 3.79 | 2.39 | 1.17 | ≤ 1.5 |
+| Passed first review | 4 of 24 | 9 of 23 | 12 of 12 | ≥ 60% |
+| Reviews per skill-text PR | 3–4 (late October) | — | — (none in the sample) | ≤ 2 |
+| Real bugs missed | — | — | 2 of 12 | none that review caught before |
+
+**26–27-12-2026: the loop is stable.** The sample is the 12 loop PRs built after 2.5.4: the
+Forms test repo's #98–#107 and #109, and this repo's #656. `scripts/review-metrics/` gives
+14 reviews. Two of those PRs passed loop review but went back after a local review: Forms #102
+(a `CLAUDE.md` line the issue asked to keep accurate) and #656 (two tested requirements and an
+e2e case from #655; the `mutation (changed lines)` warning on #656 pointed at the same gap). Both
+were the same miss: the PR didn't do everything its issue required. Each passed review once
+reworked. The same script over 26–27-12 across both repos gives 27 PRs, 1.81 reviews per PR
+and 15 of 27 passing first; that range also holds this repo's #614–#643, built before the
+2.5.4 fixes. Cost per round is still unmeasured: GitHub doesn't record it.
 
 ## Not in this plan
 
