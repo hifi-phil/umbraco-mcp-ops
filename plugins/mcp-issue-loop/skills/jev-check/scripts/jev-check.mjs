@@ -389,11 +389,8 @@ if (isMain()) {
   let result;
   const meter = { requests: 0, tokens: 0 };
   const started = Date.now();
-  if (process.env.JEV_CHECK === "off") {
-    console.log(summary(cmd, { off: true }, out));
-    process.exit(0);
-  }
-  try {
+  if (process.env.JEV_CHECK === "off") result = { off: true };
+  else try {
     const key = findKey(git);
     const pub = key ? isPublic({ gh, git, judge: async () => ({}) }, repo) : null;
     if (!key) result = { skipped: "no TypeSafe key (TYPESAFE_API)" };
@@ -412,6 +409,7 @@ if (isMain()) {
   } catch (e) {
     result = { skipped: `error: ${why(e)}` };
   }
+  // Written in every case, off and skipped included: post-outcome.sh checks it exists for the PR.
   const full = { command: cmd, repo, pr, head: head || null, at: new Date().toISOString(), jev: { ...meter, ms: Date.now() - started }, ...result };
   try {
     writeFileSync(out, `${JSON.stringify(full, null, 2)}\n`);

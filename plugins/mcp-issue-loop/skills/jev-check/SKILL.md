@@ -50,7 +50,8 @@ on the same file, and a likely repeat is listed.
 
 ## Rules
 
-- **Run it once, where the loop says.** Not again after fixes.
+- **Run it once, where the loop says.** Not again after fixes. It can't be left out:
+  `post-outcome.sh` refuses a build or review verdict without its result file for the PR.
 - **Never act on its word alone.** A flag is a reason to look, not a finding, a fix or a
   status.
 - **Off and skipped are results.** `off (JEV_CHECK=off)` means the routine has it switched off
