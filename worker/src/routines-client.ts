@@ -79,8 +79,28 @@ export async function fireRoutine(
   logToken?: string,
   sha?: string,
 ): Promise<void> {
+  await postFire(env, owner, repo, `route=${route}`, dispatchText(route, owner, repo, issueNumber, logToken, sha));
+}
+
+/**
+ * The daily merge summary's fire (scheduler.ts): `scheduled=merge-summary`, the window and
+ * the PRs triage sent to merge-flow in it. No `route= repo= number=` line, so the run's
+ * outcome and early-end hooks, which key on one, leave it alone: it reports to Slack only.
+ */
+export function summaryText(since: string, prs: readonly string[]): string {
+  return (
+    `loop-dispatch (cloud worker, scheduled): scheduled=merge-summary since=${since} prs=${prs.join(",")}. ` +
+    `Run the loop-dispatch skill and dispatch this to merge-summary. Read GitHub only; post the summary to Slack.`
+  );
+}
+
+export async function fireSummary(env: RoutinesEnv, owner: string, repo: string, since: string, prs: readonly string[]): Promise<void> {
+  await postFire(env, owner, repo, "scheduled=merge-summary", summaryText(since, prs));
+}
+
+async function postFire(env: RoutinesEnv, owner: string, repo: string, what: string, text: string): Promise<void> {
   const target = routineTargetFor(env, owner, repo);
-  const body = JSON.stringify({ text: dispatchText(route, owner, repo, issueNumber, logToken, sha) });
+  const body = JSON.stringify({ text });
 
   // Same retry policy as the workflow's curl (--retry 3 on any 5xx or
   // network error). A retried fire is safe: loop-dispatch re-checks the
@@ -103,7 +123,7 @@ export async function fireRoutine(
       lastError = `${res.status} ${text}`;
       if (res.status === 429) {
         const wait = (retryAfterMs(text) ?? DEFAULT_RATE_LIMIT_WAIT_MS) + RATE_LIMIT_SLACK_MS;
-        throw new FireRateLimited(`Routine fire rate-limited for ${owner}/${repo} (route=${route}): ${lastError}`, Date.now() + wait);
+        throw new FireRateLimited(`Routine fire rate-limited for ${owner}/${repo} (${what}): ${lastError}`, Date.now() + wait);
       }
       if (res.status < 500) break; // a 4xx won't fix itself
     } catch (e) {
@@ -112,5 +132,5 @@ export async function fireRoutine(
     }
     if (attempt < MAX_ATTEMPTS) await new Promise((r) => setTimeout(r, RETRY_DELAY_MS * attempt));
   }
-  throw new Error(`Routine fire failed for ${owner}/${repo} (route=${route}): ${lastError}`);
+  throw new Error(`Routine fire failed for ${owner}/${repo} (${what}): ${lastError}`);
 }

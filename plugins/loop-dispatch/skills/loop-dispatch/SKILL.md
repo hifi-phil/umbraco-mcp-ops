@@ -65,6 +65,8 @@ Your turn contains the decision the **edge already made** — e.g.
 `route=merge-flow repo=umbraco/… number=269`. The caller workflow ran `route-event.sh`
 and only fired you because it matched, so **take that route as given; don't re-derive it.**
 (If a fire ever arrives with no resolved route, **quiet no-op** — never go looking for work.)
+The one exception is the Worker's daily `scheduled=merge-summary since=… prs=…` fire. It names
+no issue: run **`/merge-summary`** with those values and skip the re-check below.
 The fire may also come from the agent-orchestration Worker instead of the caller workflow,
 on a repo that has handed dispatch over to it; the route line is identical, so handle it the
 same way.

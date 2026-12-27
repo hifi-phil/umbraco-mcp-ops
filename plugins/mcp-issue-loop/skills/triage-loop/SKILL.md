@@ -57,7 +57,9 @@ The fire names the PR (`route=triage-loop … number=<n>`). Check it's still ope
    {"outcome":"triage_tiered","tier":"<a|b|c|d>","head":"<the full head SHA the script rated>","driver":"<file: why>"}
    ```
 
-   Take `head` from `/tmp/triage.json`. The orchestrator merges only that commit.
+   Take `head` from `/tmp/triage.json`. The orchestrator merges only that commit. In the
+   comment text, put the script's one-line summary and any raise you made: the daily merge
+   summary quotes them.
 
 The orchestrator decides from there. It re-checks the guardrail list and the path rules
 itself: a single guardrail file makes the PR tier a, and no file can be rated below its path

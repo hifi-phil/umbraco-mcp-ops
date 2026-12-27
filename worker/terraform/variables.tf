@@ -141,6 +141,12 @@ variable "repo_routines" {
   description = "Each repo's loop-dispatch routine, keyed \"owner/repo\": its Fire URL (Routines UI → Call via API) and token, the same pair as that repo's LOOP_DISPATCH_FIRE_URL / LOOP_DISPATCH_TOKEN secrets. Only used when an enforced transition fires; shadow never does, so it can stay empty until then."
 }
 
+variable "summary_repo" {
+  type        = string
+  default     = "umbraco-mcp-ops"
+  description = "Repo (under github_owner) whose loop-dispatch routine posts the daily merge summary to Slack at 08:00 Europe/Copenhagen (src/scheduler.ts). It needs an entry in repo_routines; without one, or set to \"\", there's no summary. Nothing is posted on a day nothing merged itself."
+}
+
 variable "e2e_repo" {
   type        = string
   default     = null

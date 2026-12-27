@@ -179,6 +179,11 @@ resource "cloudflare_workers_script" "worker" {
       { type = "secret_text", name = "SESSION_SECRET", text = random_password.session_secret.result },
       { type = "plain_text", name = "SIGN_IN_DOMAINS", text = var.sign_in_domains },
     ] : [],
+    # The daily merge summary (src/scheduler.ts): fired to this repo's routine,
+    # so only when it has one.
+    var.summary_repo != "" && nonsensitive(contains(keys(var.repo_routines), "${var.github_owner}/${var.summary_repo}")) ? [
+      { type = "plain_text", name = "SUMMARY_REPO", text = "${var.github_owner}/${var.summary_repo}" },
+    ] : [],
     # GET /transitions, the e2e suite's read of the D1 log, for the sandbox
     # only. Without e2e_repo there's no LOG_READ_SECRET, so the route is off.
     local.e2e ? [
