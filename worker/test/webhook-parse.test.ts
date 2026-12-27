@@ -146,6 +146,12 @@ describe("an issue_comment.created delivery (GitHub's documented shape)", () => 
     expect(toWebhookPayload(delivery, "issue_comment").labels).toEqual([LABELS.AI_DISCUSSING]);
   });
 
+  it("the comment's created_at comes through; a delivery without one leaves it undefined", () => {
+    const withTime = { ...delivery, comment: { ...delivery.comment, created_at: "2026-12-26T21:34:14Z" } };
+    expect(toWebhookPayload(withTime, "issue_comment").comment?.created_at).toBe("2026-12-26T21:34:14Z");
+    expect(toWebhookPayload(delivery, "issue_comment").comment?.created_at).toBeUndefined();
+  });
+
   it("a delivery whose issue had no labels gives an empty snapshot, not a missing one", () => {
     expect(toWebhookPayload({ ...delivery, issue: { ...delivery.issue, labels: [] } }, "issue_comment").labels).toEqual([]);
   });

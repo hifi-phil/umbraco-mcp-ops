@@ -103,6 +103,31 @@ export async function getLabels(
   return labels.map((l) => l.name);
 }
 
+/**
+ * When `label` was last added to the issue or PR: the newest `labeled` event
+ * for it in the issue events API, as an ISO time; null if there is none. Reads
+ * up to 10 pages of 100 events (oldest first), so a very long history still
+ * finds it; a failed read throws.
+ */
+export async function getLabelAddedAt(
+  env: GitHubEnv,
+  owner: string,
+  repo: string,
+  issueNumber: number,
+  label: string,
+): Promise<string | null> {
+  let newest: string | null = null;
+  for (let page = 1; page <= 10; page++) {
+    const res = await gh(env, "GET", `/repos/${owner}/${repo}/issues/${issueNumber}/events?per_page=100&page=${page}`);
+    const events = (await res.json()) as Array<{ event?: string; created_at?: string; label?: { name?: string } }>;
+    for (const e of events) {
+      if (e.event === "labeled" && e.label?.name === label && e.created_at && (newest === null || e.created_at > newest)) newest = e.created_at;
+    }
+    if (events.length < 100) break;
+  }
+  return newest;
+}
+
 /** An issue or PR (GitHub's issues API covers both), or null if it's gone. */
 export async function getIssue(env: GitHubEnv, owner: string, repo: string, issueNumber: number): Promise<Record<string, unknown> | null> {
   const res = await gh(env, "GET", `/repos/${owner}/${repo}/issues/${issueNumber}`, undefined, { allow404: true });

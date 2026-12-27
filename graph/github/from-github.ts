@@ -61,7 +61,7 @@ export type WebhookPayload = {
   // person's quick remove-then-add is read as each event saw it, not as the
   // live labels that already hold both changes.
   labels?: string[];
-  comment?: { body: string; author_association?: string; user_type?: "Bot" | "User" };
+  comment?: { body: string; author_association?: string; user_type?: "Bot" | "User"; created_at?: string };
   issue?: { state?: "open" | "closed"; is_pr?: boolean };
   review?: { state: "approved" | "changes_requested" | "commented" };
   // head_sha: the PR's head as of this event. The Worker pins merges to the head

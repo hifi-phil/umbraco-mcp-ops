@@ -40,6 +40,7 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
   const appliedOutcomes = new Map<string, AppliedOutcome>();
   return {
     getLabels: vi.fn(async () => []),
+    getLabelAddedAt: vi.fn(async () => null),
     addLabel: vi.fn(async () => {}),
     removeLabel: vi.fn(async () => {}),
     closeIssue: vi.fn(async () => {}),

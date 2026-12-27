@@ -200,6 +200,9 @@ export type AppliedOutcome = { run: string; firedAt: number | null; outcome: str
 
 export type Deps = {
   getLabels(owner: string, repo: string, issueNumber: number): Promise<string[]>;
+  // When `label` was last added to the issue (its newest `labeled` event), as an
+  // ISO time, or null if the events show none.
+  getLabelAddedAt(owner: string, repo: string, issueNumber: number, label: string): Promise<string | null>;
   addLabel(owner: string, repo: string, issueNumber: number, label: string): Promise<void>;
   removeLabel(owner: string, repo: string, issueNumber: number, label: string): Promise<void>;
   closeIssue(owner: string, repo: string, issueNumber: number): Promise<void>;
