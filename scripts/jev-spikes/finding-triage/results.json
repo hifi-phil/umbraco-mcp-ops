@@ -1,0 +1,303 @@
+{
+  "date": "2026-12-27",
+  "data": {
+    "items": 350,
+    "byLabel": {
+      "finding": 150,
+      "note": 150,
+      "out_of_scope": 50
+    },
+    "poolBeforeSampling": {
+      "finding": 406,
+      "note": 528,
+      "out_of_scope": 50
+    },
+    "pairsLabelled": 105
+  },
+  "triage": {
+    "choice": {
+      "confusion": {
+        "rows_truth_cols_pred": {
+          "finding": {
+            "finding": 146,
+            "note": 1,
+            "out_of_scope": 3
+          },
+          "note": {
+            "finding": 91,
+            "note": 49,
+            "out_of_scope": 10
+          },
+          "out_of_scope": {
+            "finding": 35,
+            "note": 8,
+            "out_of_scope": 7
+          }
+        },
+        "accuracy": 0.577,
+        "n": 350
+      },
+      "aucOneVsRest": {
+        "finding": 0.833,
+        "note": 0.862,
+        "out_of_scope": 0.651
+      },
+      "findingVsNoteAuc": 0.849
+    },
+    "nouls": {
+      "inScopeAuc": 0.596,
+      "mattersAuc": 0.832,
+      "combined": {
+        "rows_truth_cols_pred": {
+          "finding": {
+            "finding": 114,
+            "note": 6,
+            "out_of_scope": 30
+          },
+          "note": {
+            "finding": 67,
+            "note": 42,
+            "out_of_scope": 41
+          },
+          "out_of_scope": {
+            "finding": 32,
+            "note": 5,
+            "out_of_scope": 13
+          }
+        },
+        "accuracy": 0.483,
+        "n": 350
+      }
+    },
+    "oldKindRule": {
+      "confusion": {
+        "rows_truth_cols_pred": {
+          "finding": {
+            "finding": 142,
+            "note": 8
+          },
+          "note": {
+            "finding": 75,
+            "note": 75
+          }
+        },
+        "accuracy": 0.723,
+        "n": 300
+      },
+      "kindsOnOutOfScope": {
+        "agent_instructions": 5,
+        "bug": 24,
+        "test_gap": 9,
+        "security": 2,
+        "stale_text": 8,
+        "wording": 2
+      },
+      "kindByLabel": {
+        "finding": {
+          "bug": 50,
+          "agent_instructions": 59,
+          "security": 8,
+          "test_gap": 25,
+          "stale_text": 8
+        },
+        "note": {
+          "stale_text": 59,
+          "agent_instructions": 25,
+          "bug": 30,
+          "wording": 16,
+          "test_gap": 19,
+          "security": 1
+        },
+        "out_of_scope": {
+          "agent_instructions": 5,
+          "bug": 24,
+          "test_gap": 9,
+          "security": 2,
+          "stale_text": 8,
+          "wording": 2
+        }
+      }
+    },
+    "confident": [
+      {
+        "cut": 0.8,
+        "decided": 204,
+        "share": 0.583,
+        "accuracy": 0.657,
+        "byPredicted": {
+          "finding": {
+            "decided": 188,
+            "right": 120
+          },
+          "note": {
+            "decided": 16,
+            "right": 14
+          }
+        }
+      },
+      {
+        "cut": 0.9,
+        "decided": 137,
+        "share": 0.391,
+        "accuracy": 0.766,
+        "byPredicted": {
+          "finding": {
+            "decided": 131,
+            "right": 99
+          },
+          "note": {
+            "decided": 6,
+            "right": 6
+          }
+        }
+      },
+      {
+        "cut": 0.95,
+        "decided": 86,
+        "share": 0.246,
+        "accuracy": 0.826,
+        "byPredicted": {
+          "finding": {
+            "decided": 85,
+            "right": 70
+          },
+          "note": {
+            "decided": 1,
+            "right": 1
+          }
+        }
+      },
+      {
+        "cut": 0.99,
+        "decided": 27,
+        "share": 0.077,
+        "accuracy": 0.926,
+        "byPredicted": {
+          "finding": {
+            "decided": 27,
+            "right": 25
+          }
+        }
+      }
+    ],
+    "dropOnly": [
+      {
+        "cut": 0.9,
+        "cleared": 6,
+        "share": 0.017,
+        "findingsWronglyCleared": 0,
+        "ofFindings": 150
+      },
+      {
+        "cut": 0.95,
+        "cleared": 1,
+        "share": 0.003,
+        "findingsWronglyCleared": 0,
+        "ofFindings": 150
+      },
+      {
+        "cut": 0.99,
+        "cleared": 0,
+        "share": 0,
+        "findingsWronglyCleared": 0,
+        "ofFindings": 150
+      }
+    ],
+    "clearByFindingProb": [
+      {
+        "t": 0.05,
+        "cleared": 8,
+        "share": 0.023,
+        "notesOrOos": 8,
+        "findingsLost": 0
+      },
+      {
+        "t": 0.1,
+        "cleared": 18,
+        "share": 0.051,
+        "notesOrOos": 18,
+        "findingsLost": 0
+      },
+      {
+        "t": 0.2,
+        "cleared": 33,
+        "share": 0.094,
+        "notesOrOos": 33,
+        "findingsLost": 0
+      },
+      {
+        "t": 0.3,
+        "cleared": 50,
+        "share": 0.143,
+        "notesOrOos": 50,
+        "findingsLost": 0
+      },
+      {
+        "t": 0.4,
+        "cleared": 67,
+        "share": 0.191,
+        "notesOrOos": 63,
+        "findingsLost": 4
+      },
+      {
+        "t": 0.5,
+        "cleared": 90,
+        "share": 0.257,
+        "notesOrOos": 82,
+        "findingsLost": 8
+      }
+    ],
+    "byRound": [
+      {
+        "round": "1",
+        "findingVsNoteAuc": 0.863
+      },
+      {
+        "round": "2+",
+        "findingVsNoteAuc": 0.843
+      }
+    ]
+  },
+  "repeats": {
+    "n": 105,
+    "positives": 24,
+    "auc_all": 0.951,
+    "auc_random_same_file": 0.987,
+    "auc_unmarked": 0.947,
+    "unmarked_positives": 21,
+    "auc_similar_only": 0.765,
+    "thresholds": [
+      {
+        "t": 0.3,
+        "recall": 0.8333333333333334,
+        "fpr": 0.14814814814814814
+      },
+      {
+        "t": 0.5,
+        "recall": 0.625,
+        "fpr": 0.012345679012345678
+      },
+      {
+        "t": 0.7,
+        "recall": 0.375,
+        "fpr": 0
+      },
+      {
+        "t": 0.9,
+        "recall": 0.08333333333333333,
+        "fpr": 0
+      }
+    ],
+    "confident": {
+      "below_0_1": 49,
+      "above_0_9": 2,
+      "wrong_below_0_1": 0,
+      "wrong_above_0_9": 0
+    }
+  },
+  "tokens": {
+    "triagePerItem": 1197,
+    "kindPerItem": 716,
+    "pairPerPair": 779
+  }
+}

@@ -1,0 +1,2246 @@
+{
+  "summary": {
+    "from": "2026-10-21",
+    "to": "2026-12-27",
+    "repos": [
+      "hifi-phil/umbraco-mcp-ops"
+    ],
+    "prs": 89,
+    "reviews": 246,
+    "reviewsPerPr": 2.76,
+    "passedFirstReview": "25 of 89",
+    "findings": 428
+  },
+  "prs": [
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 663,
+      "title": "fix(worker): a comment then ai-discussing starts one round, not two",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "bb651528030976cfcb6b5a4c8bc0a5a4d88ed051",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-27T10:35:05Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "rounds": {
+            "head": "77b624faf82de0e14d9207c6b3ed2c6fd0698fe7",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-27T10:56:40Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "1b125999cf942305d35790ff848194febbb95524",
+            "base": "77b624faf82de0e14d9207c6b3ed2c6fd0698fe7",
+            "settled": {
+              "5065881795": "fixed"
+            }
+          },
+          "at": "2026-12-27T10:59:58Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 656,
+      "title": "fix(worker): comment then ai-discussing starts one discussion round, not two",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "fbd888b75d55c33ed07fcb97feb2cb44462b2044",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-27T09:29:24Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "e26864c5915de30f35f3a631a22b995a427765c2",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-27T09:48:05Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 643,
+      "title": "docs: give auto-reworking label its current colour",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "c938311e96c151976dd35dbd2d635e5399988377",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T13:23:20Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 638,
+      "title": "fix: deny instead of prompting in routine sessions",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "rounds": {
+            "head": "19327bc59245fbc0faab4bf70764d8b4b26dfc5d",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T12:31:23Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "2d2f0cbe4c396ac6d44374c37e8c4448ca1c1f3d",
+            "base": "19327bc59245fbc0faab4bf70764d8b4b26dfc5d",
+            "settled": {
+              "5060488848": "fixed"
+            }
+          },
+          "at": "2026-12-26T12:34:05Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 635,
+      "title": "push-branch: deepen shallow clones before the base check",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "rounds": {
+            "head": "b61b59d3a51e7d2a03ebce96fcc69a7a0f3a5620",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T12:15:54Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "e47d2fa26f645c90f42db25e195e083ee8dfdab1",
+            "base": "b61b59d3a51e7d2a03ebce96fcc69a7a0f3a5620",
+            "settled": {
+              "5060425366": "fixed"
+            }
+          },
+          "at": "2026-12-26T12:18:50Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 630,
+      "title": "push-branch.sh: refuse a branch cut from main when origin has dev",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "rounds": {
+            "head": "b4ef9a67dc427a3805081f40f307e2ce68373fb4",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T11:45:44Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "ef9d58f4fbc42693bb2513a8b096c060e67daa44",
+            "base": "b4ef9a67dc427a3805081f40f307e2ce68373fb4",
+            "settled": {
+              "5060319247": "fixed",
+              "5060319249": "fixed",
+              "5060319251": "fixed"
+            }
+          },
+          "at": "2026-12-26T11:49:08Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 621,
+      "title": "fix(review-loop): settle earlier findings that have no inline thread",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "rounds": {
+            "head": "59439472fc21d98cb01336695d6544dead19a255",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T09:34:15Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "rounds": {
+            "head": "4a7d04fca6478ae3c9fb4cf8db334f87a4d3309b",
+            "base": "59439472fc21d98cb01336695d6544dead19a255",
+            "settled": {
+              "5059864367": "fixed",
+              "5059864371": "fixed",
+              "5059864374": "fixed"
+            }
+          },
+          "at": "2026-12-26T09:38:25Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "28ec7635ca470e6904a39c89b9a7e0d67d923c15",
+            "base": "4a7d04fca6478ae3c9fb4cf8db334f87a4d3309b",
+            "settled": {
+              "5059864367": "fixed",
+              "5059864371": "fixed",
+              "5059864374": "fixed",
+              "5059879474": "fixed",
+              "5059879476": "fixed"
+            }
+          },
+          "at": "2026-12-26T09:41:21Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "1110a0dd71003e22b4de31df86b33a965b724a72",
+            "base": "4a7d04fca6478ae3c9fb4cf8db334f87a4d3309b",
+            "settled": {
+              "5059864367": "fixed",
+              "5059864371": "fixed",
+              "5059864374": "fixed",
+              "5059879474": "fixed",
+              "5059879476": "fixed"
+            }
+          },
+          "at": "2026-12-26T10:12:13Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 620,
+      "title": "fix(cloud-skill-sync): deny git push/pull/rebase in routines, allow npm ci/pack",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "rounds": {
+            "head": "d5c2943a90608a598f72a5bd45a390d8cd5f10ff",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T09:34:57Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "838f3bcf5e300dd4d491041b2a29326ebeee9b34",
+            "base": "d5c2943a90608a598f72a5bd45a390d8cd5f10ff",
+            "settled": {
+              "5059867418": "fixed",
+              "5059867423": "fixed"
+            }
+          },
+          "at": "2026-12-26T09:37:51Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 618,
+      "title": "Tell the user a blocked run may still be at its prompt, and expire it after 10 minutes",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "rounds": {
+            "head": "1a808109e47eb55cb530b7dc92422421053dc0b9",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T08:10:34Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "bfce5f6151818acbec38f897f28792b08a4765cc",
+            "base": "1a808109e47eb55cb530b7dc92422421053dc0b9",
+            "settled": {
+              "5059574677": "fixed",
+              "5059574680": "fixed"
+            }
+          },
+          "at": "2026-12-26T08:57:34Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "rounds": {
+            "head": "75bc15c3aac2cc38fa4323d1394db18d4db0cd61",
+            "base": "1a808109e47eb55cb530b7dc92422421053dc0b9",
+            "settled": {
+              "5059574677": "fixed",
+              "5059574680": "fixed"
+            }
+          },
+          "at": "2026-12-26T09:33:09Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "9b9278ff8a67e82e076c06435292d10790fea7d8",
+            "base": "75bc15c3aac2cc38fa4323d1394db18d4db0cd61",
+            "settled": {
+              "5059574677": "fixed",
+              "5059574680": "fixed",
+              "5059861442": "fixed"
+            }
+          },
+          "at": "2026-12-26T09:35:50Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 617,
+      "title": "Install deps before rework tests; let discuss read dependency source",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "rounds": {
+            "head": "79540e677132d8ae44546908ae5bf5ab8b04f89b",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T08:07:17Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 616,
+      "title": "feat(work-log): require entries when a run has a log_token, refuse the outcome without them",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "rounds": {
+            "head": "fe10822875bc0007dd3e48be53ca85d3f31f539a",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T08:09:34Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "rounds": {
+            "head": "ea42b269ab5dbdff64eed7ed8a2e80139f773da3",
+            "base": "fe10822875bc0007dd3e48be53ca85d3f31f539a",
+            "settled": {
+              "5059571190": "fixed",
+              "5059571191": "fixed",
+              "5059571193": "fixed"
+            }
+          },
+          "at": "2026-12-26T08:58:27Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "rounds": {
+            "head": "fde4aecf886b2d7a9921f9f6ac1bbd4361d719f6",
+            "base": "ea42b269ab5dbdff64eed7ed8a2e80139f773da3",
+            "settled": {
+              "5059571190": "fixed",
+              "5059571191": "fixed",
+              "5059571193": "fixed",
+              "5059739846": "fixed"
+            }
+          },
+          "at": "2026-12-26T09:03:37Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "rounds": {
+            "head": "c5cd704e5d259239bc0b51e17b1959cbb656bea2",
+            "base": "fde4aecf886b2d7a9921f9f6ac1bbd4361d719f6",
+            "settled": {
+              "5059571190": "fixed",
+              "5059571191": "fixed",
+              "5059571193": "fixed",
+              "5059739846": "fixed",
+              "5059757244": "fixed",
+              "5059757249": "fixed",
+              "5059757253": "fixed"
+            }
+          },
+          "at": "2026-12-26T09:08:37Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "6a84061f7975548b528a1a1d7b4672212a93e1f4",
+            "base": "c5cd704e5d259239bc0b51e17b1959cbb656bea2",
+            "settled": {
+              "5059571190": "fixed",
+              "5059571191": "fixed",
+              "5059571193": "fixed",
+              "5059739846": "fixed",
+              "5059757244": "fixed",
+              "5059757249": "fixed",
+              "5059757253": "fixed",
+              "5059774943": "fixed",
+              "5059774947": "fixed"
+            }
+          },
+          "at": "2026-12-26T09:31:32Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 615,
+      "title": "Store transitions owner/repo lowercase (#613)",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "rounds": {
+            "head": "a6952a0c55a1f264aeb828186394374269779f9c",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T08:03:14Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "d27ea5dc56a8e5e97b59c0948fd0998674349d32",
+            "base": "a6952a0c55a1f264aeb828186394374269779f9c",
+            "settled": {
+              "5059550905": "fixed"
+            }
+          },
+          "at": "2026-12-26T08:06:08Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 614,
+      "title": "fix(github-ops): push-branch.sh prints a recovery on a rejected push",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "rounds": {
+            "head": "dcbf3e85e5ea53cd725d676576f97cf28fa31c36",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T07:59:04Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "rounds": {
+            "head": "1f2e86d4be749bc91780d20ffd3ddf9a13fa0955",
+            "base": "dcbf3e85e5ea53cd725d676576f97cf28fa31c36",
+            "settled": {
+              "5059537224": "fixed",
+              "5059537227": "fixed"
+            }
+          },
+          "at": "2026-12-26T08:03:04Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "rounds": {
+            "head": "58cf7312bceac029aafc8f64553e2f8796cb9604",
+            "base": "1f2e86d4be749bc91780d20ffd3ddf9a13fa0955",
+            "settled": {
+              "5059537224": "fixed",
+              "5059537227": "fixed",
+              "5059550345": "fixed"
+            }
+          },
+          "at": "2026-12-26T08:05:48Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "4837d2b4b10178d5f7a9aff5ca625ffb16de7f5d",
+            "base": "58cf7312bceac029aafc8f64553e2f8796cb9604",
+            "settled": {
+              "5059537224": "fixed",
+              "5059537227": "fixed",
+              "5059550345": "fixed",
+              "5059559063": "fixed"
+            }
+          },
+          "at": "2026-12-26T08:08:33Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 604,
+      "title": "Work log: log-entry.sh finds the token itself; merge-flow gets none (#597)",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-12-25T20:58:03Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-12-25T21:02:01Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-25T21:06:09Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-25T21:09:16Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 603,
+      "title": "Stop hook: don't nudge finished no-outcome runs or runs with pending forks",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "rounds": {
+            "head": "b31fb2d6b1fbd514f39d41164c5d6968d154ca0a",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-25T20:58:46Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-12-25T21:03:06Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-25T21:07:05Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-12-25T21:32:26Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-25T21:36:11Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 602,
+      "title": "fix(agent-outcomes): refuse a rounds file for another PR on the live path (#598)",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "rounds": {
+            "head": "516aa0913953b88e3332f9c5c23e27c2f5cf03f0",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-25T20:51:45Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-25T20:54:54Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 601,
+      "title": "fix(cloud-skill-sync): run-umbraco.sh accepts a demo-site/ layout with no template",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-25T20:50:58Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-12-25T21:23:02Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-25T21:26:43Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 596,
+      "title": "fix(review-loop): the round-2 review of #593 (rounds script, outcome check, routine setup)",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-12-25T09:46:36Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "rounds": {
+            "head": "1c4a878b25a98e4edce90df32fd7d1682a5cd19c",
+            "base": "1c4a878b25a98e4edce90df32fd7d1682a5cd19c",
+            "settled": {
+              "5054168804": "fixed",
+              "5054168805": "fixed",
+              "5054168809": "fixed",
+              "5054188342": "still open",
+              "5054188344": "still open"
+            }
+          },
+          "at": "2026-12-25T09:50:59Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-25T09:53:56Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 595,
+      "title": "fix(merge): merge only the head approved with auto-merging (#594)",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-12-25T09:44:26Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-12-25T09:49:18Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-12-25T09:54:18Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-12-25T09:58:32Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-25T12:34:14Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 593,
+      "title": "fix(review-loop): decide the round by script and refuse a verdict that skips it (#591)",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 7,
+          "at": "2026-12-25T09:20:59Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 586,
+      "title": "fix(worker): stuck flag clears on every label move, set before the log (#580 review)",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-12-25T00:01:05Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-25T00:05:25Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 585,
+      "title": "fix(skills): loops bring a PR up to date by merging the base in, never rebase (#581)",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-24T23:46:14Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-12-24T23:51:13Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 584,
+      "title": "fix(worker): swapping ai-stuck for a loop label in one edit is a retry (#580)",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-12-24T23:47:19Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 583,
+      "title": "fix: conflicted PRs in review go to rework; a session that stops without an outcome is asked for one (#579)",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-24T22:24:31Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 582,
+      "title": "fix: loop PRs never target the default branch; the base rule lives in release-and-branching (#578)",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-12-24T21:36:43Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-12-24T21:45:11Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-24T21:48:52Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 571,
+      "title": "Allow git merge-base in cloud-skill-sync permissions",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-23T22:10:53Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 566,
+      "title": "release-publish: recognise the sync PR by its content, not its head branch",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-12-23T19:53:23Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-12-23T19:56:18Z"
+        },
+        {
+          "outcome": "review_findings",
+          "pr": 566,
+          "findings": 1,
+          "at": "2026-12-23T20:00:13Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-23T20:04:07Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 565,
+      "title": "sync-main-to-dev: wait for approved runs before merging",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-12-23T19:52:38Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 560,
+      "title": "fix(release-publish): leave the sync PR to the workflow that merges it",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-12-23T19:32:13Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-23T19:34:31Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 555,
+      "title": "fix(sync-main-to-dev): approve or delete runs waiting for approval",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-23T18:48:29Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 551,
+      "title": "fix(sync-main-to-dev): cancel waiting pull_request runs by head sha before the merge",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-23T18:37:09Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 547,
+      "title": "fix(sync-main-to-dev): report required checks so the sync PR merges",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-12-23T18:23:41Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-23T18:26:11Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 543,
+      "title": "fix: merge the main-to-dev sync PR from the workflow",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-23T10:11:57Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 541,
+      "title": "leftover check: flag removed headings and skill names other files still name",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-12-22T22:08:39Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-12-22T22:13:28Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-22T22:15:53Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 540,
+      "title": "Document mcp-review's fork mode and the 'review mode' setting",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-22T22:06:24Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 517,
+      "title": "security-reviewer: catch bypassable filters and secrets leaked via untrusted text",
+      "state": "CLOSED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-12-16T17:36:31Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-16T17:39:21Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 516,
+      "title": "Count a healthy-case finding as noise only when wrong or minor",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 5,
+          "at": "2026-12-16T17:37:14Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-12-16T17:42:23Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-12-16T17:45:54Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 512,
+      "title": "fix(worker): answer webhooks with a safer margin; e2e audit names a GitHub timeout",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-12-16T15:25:05Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-12-16T15:30:48Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-16T15:57:59Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 504,
+      "title": "review-loop: an item the issue asks for is a finding, not a note",
+      "state": "CLOSED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-12-16T12:41:14Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-12-16T12:45:15Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 5,
+          "at": "2026-12-16T12:49:14Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-12-16T12:54:07Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 502,
+      "title": "Worker: the routine fire text says only what loops still need",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-16T12:13:48Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 501,
+      "title": "Skill text: clear the two plain-writing Vale warnings",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-12-16T12:11:12Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-16T12:15:00Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 469,
+      "title": "worker: status page shows a run waiting on a permission prompt",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-12-15T07:32:59Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-15T07:37:02Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 456,
+      "title": "e2e: scenarios for the blocked and ended routine signals",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-25T05:34:25Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-25T05:40:13Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-25T05:45:28Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 455,
+      "title": "worker: the ended comment names the run's last reported step",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-25T04:06:14Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 447,
+      "title": "issue-build-loop: 'tests that can fail' check covers hook and shell scripts",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-25T03:01:27Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 446,
+      "title": "merge-flow: one fire handles the one PR it names",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-25T02:44:38Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-25T02:47:53Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-25T02:51:44Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-25T02:55:14Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 445,
+      "title": "review-loop: Step 3 says notes go under Notes in a findings review body",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-25T02:24:26Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 438,
+      "title": "skills: pre-PR check 4 adds a fresh read of the changed skill text",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-25T01:32:07Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-25T01:35:18Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-25T01:39:03Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-25T01:42:28Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 434,
+      "title": "self-learning: cap analyzer retries after a failed run",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-25T00:22:43Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 433,
+      "title": "worker: log a manual override from the event's own label snapshot",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-25T00:11:18Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-25T00:16:32Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 432,
+      "title": "agent-outcomes: blocked signal sends tool name and command's first word only",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-24T23:51:23Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-24T23:57:21Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-25T00:04:27Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 431,
+      "title": "review-loop: read earlier findings from the PR's review comments",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-24T23:22:18Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-24T23:25:19Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-24T23:28:35Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-24T23:31:32Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 424,
+      "title": "skills: the leftover-text check names its terms and greps the whole repo",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-24T22:17:51Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-24T22:20:37Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-24T22:22:59Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-24T22:25:45Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 423,
+      "title": "issue-build-loop: drop the build's own mcp-review; review-loop reviews independently",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-24T21:56:41Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-24T22:09:58Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-24T22:14:17Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 422,
+      "title": "fix(e2e): the audit's wait always covers the redelivery issue",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-24T21:44:22Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 421,
+      "title": "worker: log the review gate's pending skip; sweep ai-reviewing PRs in any sweep mode",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-24T21:45:31Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-24T21:51:38Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 420,
+      "title": "worker: a rate-limited fire posts its deferral comment once per routine",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-24T21:32:52Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 414,
+      "title": "ci: skill lint for description length and relative links",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-24T20:56:32Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-24T20:59:59Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 413,
+      "title": "review-loop: a severity check makes stale comments and naming nits notes",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-24T20:54:19Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-24T20:57:19Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-24T21:00:24Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-24T21:03:37Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 412,
+      "title": "skills: pre-PR checks in the build and rework loops",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-24T20:53:51Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 5,
+          "at": "2026-10-24T20:56:58Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-24T21:00:51Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-24T21:04:26Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 411,
+      "title": "docs(worker): point wrangler.toml header at the deploy runbook",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-24T20:38:20Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 409,
+      "title": "docs(deploy): where to see a routine's direct signals when a run looks stuck",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-24T20:21:57Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-24T20:25:27Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-24T20:28:50Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 407,
+      "title": "fix(e2e): the audit excuses every sweep attempt's scripted refusal",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-24T16:12:05Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 403,
+      "title": "fix(e2e): the outcome-signal scenario and the audit expect signal-applied rows",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-24T15:48:02Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 399,
+      "title": "agent-outcomes: post-outcome.sh, and hooks that report blocked and ended sessions",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-24T14:50:55Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-10-24T14:58:56Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-24T15:05:38Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-24T15:13:49Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 395,
+      "title": "worker: apply an explicit outcome signal; blocked and ended signals",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-23T20:53:40Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-23T21:04:07Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-23T21:11:11Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-23T21:19:41Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 394,
+      "title": "feat(worker): apply a routine's completion; blocked and ended signals",
+      "state": "CLOSED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-10-23T19:12:53Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-23T19:27:19Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 5,
+          "at": "2026-10-23T19:42:39Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-10-23T19:59:53Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 390,
+      "title": "fix(e2e): the audit's redelivery check waits for GitHub's delivery list",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-23T17:09:46Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 385,
+      "title": "worker: a late push from a rework the watchdog gave up on clears ai-stuck",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-10-23T15:52:47Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-23T16:02:30Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-23T16:36:38Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-23T16:43:36Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 380,
+      "title": "worker: keep ai-stuck on a person's push when no rework was pending",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-23T14:13:16Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-23T14:18:46Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-23T14:24:55Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 378,
+      "title": "fix(cloud-skill-sync): allow local git in routine sessions",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-10-23T14:11:16Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-23T14:15:48Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-23T14:20:10Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 374,
+      "title": "ci: fail a PR whose plugins/ text tells a session to write a label",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-10-23T13:02:53Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-23T13:07:42Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-23T13:13:12Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-23T13:16:59Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 371,
+      "title": "skills: loop skills do the job and report the outcome, nothing else",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-23T11:36:04Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-23T11:42:15Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-23T11:47:40Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 5,
+          "at": "2026-10-23T11:53:38Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-10-23T11:59:04Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-23T12:05:42Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-23T12:11:33Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 5,
+          "at": "2026-10-23T12:17:59Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-23T12:54:01Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 367,
+      "title": "worker: the Worker applies every lane label; four outcomes replace the sessions' last label writes",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-23T10:00:54Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-23T10:09:16Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 362,
+      "title": "worker: test a GET answered 5xx then 403 with the GitHub App configured",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-23T08:10:05Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 361,
+      "title": "e2e: audit waits for GitHub's delivery list to catch up",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-23T08:02:41Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 354,
+      "title": "review/rework: findings outside the issue's agreed scope are noted, not built",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-22T13:58:24Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-22T14:02:34Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-22T14:08:27Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 353,
+      "title": "worker: the watchdog reads the routine's outcome comment before moving to ai-stuck",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-22T13:13:48Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-22T13:22:42Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-22T13:30:31Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-22T13:37:55Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 346,
+      "title": "fix(worker): one discussion fire while an earlier one is unanswered",
+      "state": "CLOSED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-22T11:06:16Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-10-22T11:12:35Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-22T11:19:48Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-10-22T11:25:15Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-22T12:30:01Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 344,
+      "title": "auto-release-loop: reuse the release branch on a re-run, stop if dev PRs are missing",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 5,
+          "at": "2026-10-22T10:05:28Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-10-22T10:09:01Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-22T10:12:18Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-22T10:16:05Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-22T11:01:47Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-22T11:05:40Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-22T11:09:52Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-22T11:13:57Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 343,
+      "title": "review-loop: settle earlier rounds' findings, list below-bar notes on a pass",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-22T09:16:25Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-22T09:19:16Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-10-22T09:22:19Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-22T09:25:37Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 336,
+      "title": "fix(worker): a GET GitHub answers 502/503/504 is tried once more",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-21T22:06:54Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-10-21T22:14:30Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-21T22:27:44Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-21T22:46:08Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-22T03:44:00Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 335,
+      "title": "docs: rework-loop and merge-flow post a summary comment, no agent-outcome marker",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-21T21:49:39Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-21T22:06:28Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-21T22:09:07Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 330,
+      "title": "worker: a person's rework on a PR in review goes back to ai-reviewing",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-21T21:21:34Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-10-21T21:27:20Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-21T21:34:17Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-21T21:42:05Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 327,
+      "title": "docs(deploy): say where to look when a deploy or webhook looks stuck",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-21T20:17:19Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 322,
+      "title": "fix(worker): a rate-limited routine fire is deferred to the API's time, not dropped",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-21T20:13:26Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-21T20:19:46Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 6,
+          "at": "2026-10-21T20:28:51Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-21T20:36:22Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 320,
+      "title": "fix(review-loop): always spawn the reviewers, whatever the diff's size",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-21T18:42:39Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-21T18:45:06Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-21T18:47:51Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-21T18:50:10Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 319,
+      "title": "fix(worker): a refused routine fire is logged and commented, not silent",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-21T18:40:11Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-10-21T18:44:22Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "pr": 318,
+      "title": "auto-release-loop: on re-run, merge dev into an existing release branch",
+      "state": "CLOSED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 4,
+          "at": "2026-10-21T18:30:30Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-21T18:33:55Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-21T18:37:33Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-10-21T18:39:48Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-21T18:44:06Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-21T18:47:47Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-10-21T18:51:55Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-10-21T19:59:50Z"
+        }
+      ],
+      "kinds": {}
+    }
+  ]
+}

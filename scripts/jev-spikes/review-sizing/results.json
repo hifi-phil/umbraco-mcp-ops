@@ -1,0 +1,5555 @@
+{
+  "generated": "2026-12-27",
+  "summary": {
+    "prs": 120,
+    "positives": 73,
+    "byRepo": {
+      "hifi-phil/umbraco-mcp-ops": {
+        "prs": 86,
+        "positives": 63
+      },
+      "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev": {
+        "prs": 34,
+        "positives": 10
+      }
+    },
+    "skipped": [
+      "hifi-phil/umbraco-mcp-ops#390: no round-1 head",
+      "hifi-phil/umbraco-mcp-ops#361: no round-1 head",
+      "hifi-phil/umbraco-mcp-ops#319: no round-1 head"
+    ],
+    "halves": {
+      "A": 64,
+      "B": 56
+    },
+    "predictors": {
+      "lines": {
+        "auc": 0.68,
+        "auc_umbraco-mcp-ops": 0.706,
+        "auc_Ops-Test-Umbraco-Forms-MCP-Dev": 0.708,
+        "oracleSkip90": 0.158,
+        "oracleSkip95": 0.133,
+        "AtoB90": {
+          "t": 9,
+          "recall": 0.914,
+          "skip": 0.161,
+          "skippedFindingPrs": 3
+        },
+        "BtoA90": {
+          "t": 10,
+          "recall": 0.868,
+          "skip": 0.203,
+          "skippedFindingPrs": 5
+        },
+        "AtoB95": {
+          "t": 6,
+          "recall": 1,
+          "skip": 0.089,
+          "skippedFindingPrs": 0
+        },
+        "BtoA95": {
+          "t": 7,
+          "recall": 0.921,
+          "skip": 0.156,
+          "skippedFindingPrs": 3
+        },
+        "vsLines95": [
+          0,
+          0
+        ]
+      },
+      "files": {
+        "auc": 0.679,
+        "auc_umbraco-mcp-ops": 0.723,
+        "auc_Ops-Test-Umbraco-Forms-MCP-Dev": 0.658,
+        "oracleSkip90": 0,
+        "oracleSkip95": 0,
+        "AtoB90": {
+          "t": 1,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "BtoA90": {
+          "t": 1,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "AtoB95": {
+          "t": 1,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "BtoA95": {
+          "t": 1,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "vsLines95": [
+          -0.052,
+          0.069
+        ]
+      },
+      "hunks": {
+        "auc": 0.697,
+        "auc_umbraco-mcp-ops": 0.717,
+        "auc_Ops-Test-Umbraco-Forms-MCP-Dev": 0.7,
+        "oracleSkip90": 0,
+        "oracleSkip95": 0,
+        "AtoB90": {
+          "t": 2,
+          "recall": 0.829,
+          "skip": 0.214,
+          "skippedFindingPrs": 6
+        },
+        "BtoA90": {
+          "t": 1,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "AtoB95": {
+          "t": 1,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "BtoA95": {
+          "t": 1,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "vsLines95": [
+          -0.036,
+          0.076
+        ]
+      },
+      "mdShare": {
+        "auc": 0.697,
+        "auc_umbraco-mcp-ops": 0.652,
+        "auc_Ops-Test-Umbraco-Forms-MCP-Dev": 0.554,
+        "oracleSkip90": 0,
+        "oracleSkip95": 0,
+        "AtoB90": {
+          "t": 0,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "BtoA90": {
+          "t": 0,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "AtoB95": {
+          "t": 0,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "BtoA95": {
+          "t": 0,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "vsLines95": [
+          -0.127,
+          0.159
+        ]
+      },
+      "repo_is_ops": {
+        "auc": 0.687,
+        "auc_umbraco-mcp-ops": 0.5,
+        "auc_Ops-Test-Umbraco-Forms-MCP-Dev": 0.5,
+        "oracleSkip90": 0,
+        "oracleSkip95": 0,
+        "AtoB90": {
+          "t": 0,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "BtoA90": {
+          "t": 0,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "AtoB95": {
+          "t": 0,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "BtoA95": {
+          "t": 0,
+          "recall": 1,
+          "skip": 0,
+          "skippedFindingPrs": 0
+        },
+        "vsLines95": [
+          -0.13,
+          0.118
+        ]
+      },
+      "max_defect": {
+        "auc": 0.679,
+        "auc_umbraco-mcp-ops": 0.706,
+        "auc_Ops-Test-Umbraco-Forms-MCP-Dev": 0.585,
+        "oracleSkip90": 0.233,
+        "oracleSkip95": 0.067,
+        "AtoB90": {
+          "t": 0.4,
+          "recall": 0.771,
+          "skip": 0.357,
+          "skippedFindingPrs": 8
+        },
+        "BtoA90": {
+          "t": 0.29,
+          "recall": 0.947,
+          "skip": 0.125,
+          "skippedFindingPrs": 2
+        },
+        "AtoB95": {
+          "t": 0.27,
+          "recall": 0.914,
+          "skip": 0.143,
+          "skippedFindingPrs": 3
+        },
+        "BtoA95": {
+          "t": 0.25,
+          "recall": 0.974,
+          "skip": 0.047,
+          "skippedFindingPrs": 1
+        },
+        "vsLines95": [
+          -0.088,
+          0.084
+        ]
+      },
+      "needs_change": {
+        "auc": 0.637,
+        "auc_umbraco-mcp-ops": 0.586,
+        "auc_Ops-Test-Umbraco-Forms-MCP-Dev": 0.66,
+        "oracleSkip90": 0.217,
+        "oracleSkip95": 0.108,
+        "AtoB90": {
+          "t": 0.45,
+          "recall": 0.943,
+          "skip": 0.161,
+          "skippedFindingPrs": 2
+        },
+        "BtoA90": {
+          "t": 0.51,
+          "recall": 0.895,
+          "skip": 0.219,
+          "skippedFindingPrs": 4
+        },
+        "AtoB95": {
+          "t": 0.4,
+          "recall": 0.943,
+          "skip": 0.125,
+          "skippedFindingPrs": 2
+        },
+        "BtoA95": {
+          "t": 0.38,
+          "recall": 0.974,
+          "skip": 0.078,
+          "skippedFindingPrs": 1
+        },
+        "vsLines95": [
+          -0.135,
+          0.057
+        ]
+      },
+      "needs_change_risk": {
+        "auc": 0.732,
+        "auc_umbraco-mcp-ops": 0.702,
+        "auc_Ops-Test-Umbraco-Forms-MCP-Dev": 0.731,
+        "oracleSkip90": 0.225,
+        "oracleSkip95": 0.175,
+        "AtoB90": {
+          "t": 0.21,
+          "recall": 0.971,
+          "skip": 0.161,
+          "skippedFindingPrs": 1
+        },
+        "BtoA90": {
+          "t": 0.29,
+          "recall": 0.789,
+          "skip": 0.344,
+          "skippedFindingPrs": 8
+        },
+        "AtoB95": {
+          "t": 0.14,
+          "recall": 1,
+          "skip": 0.089,
+          "skippedFindingPrs": 0
+        },
+        "BtoA95": {
+          "t": 0.22,
+          "recall": 0.895,
+          "skip": 0.25,
+          "skippedFindingPrs": 4
+        },
+        "vsLines95": [
+          -0.01,
+          0.11
+        ]
+      },
+      "review_depth": {
+        "auc": 0.741,
+        "auc_umbraco-mcp-ops": 0.751,
+        "auc_Ops-Test-Umbraco-Forms-MCP-Dev": 0.688,
+        "oracleSkip90": 0.225,
+        "oracleSkip95": 0.142,
+        "AtoB90": {
+          "t": 1.66,
+          "recall": 0.914,
+          "skip": 0.196,
+          "skippedFindingPrs": 3
+        },
+        "BtoA90": {
+          "t": 1.74,
+          "recall": 0.895,
+          "skip": 0.25,
+          "skippedFindingPrs": 4
+        },
+        "AtoB95": {
+          "t": 1.46,
+          "recall": 1,
+          "skip": 0.125,
+          "skippedFindingPrs": 0
+        },
+        "BtoA95": {
+          "t": 1.53,
+          "recall": 0.947,
+          "skip": 0.141,
+          "skippedFindingPrs": 2
+        },
+        "vsLines95": [
+          -0.019,
+          0.127
+        ]
+      },
+      "depth_plus_lines": {
+        "auc": 0.718,
+        "auc_umbraco-mcp-ops": 0.744,
+        "auc_Ops-Test-Umbraco-Forms-MCP-Dev": 0.688,
+        "oracleSkip90": 0.167,
+        "oracleSkip95": 0.133,
+        "AtoB90": {
+          "t": 0.185,
+          "recall": 0.914,
+          "skip": 0.179,
+          "skippedFindingPrs": 3
+        },
+        "BtoA90": {
+          "t": 0.206,
+          "recall": 0.842,
+          "skip": 0.219,
+          "skippedFindingPrs": 6
+        },
+        "AtoB95": {
+          "t": 0.13,
+          "recall": 1,
+          "skip": 0.089,
+          "skippedFindingPrs": 0
+        },
+        "BtoA95": {
+          "t": 0.147,
+          "recall": 0.947,
+          "skip": 0.141,
+          "skippedFindingPrs": 2
+        },
+        "vsLines95": [
+          -0.004,
+          0.073
+        ]
+      },
+      "depth_or_skill": {
+        "auc": 0.797,
+        "auc_umbraco-mcp-ops": 0.766,
+        "auc_Ops-Test-Umbraco-Forms-MCP-Dev": 0.696,
+        "oracleSkip90": 0.275,
+        "oracleSkip95": 0.142,
+        "AtoB90": {
+          "t": 1.96,
+          "recall": 0.971,
+          "skip": 0.196,
+          "skippedFindingPrs": 1
+        },
+        "BtoA90": {
+          "t": 2.3,
+          "recall": 0.789,
+          "skip": 0.391,
+          "skippedFindingPrs": 8
+        },
+        "AtoB95": {
+          "t": 1.63,
+          "recall": 0.971,
+          "skip": 0.125,
+          "skippedFindingPrs": 1
+        },
+        "BtoA95": {
+          "t": 2,
+          "recall": 0.895,
+          "skip": 0.266,
+          "skippedFindingPrs": 4
+        },
+        "vsLines95": [
+          0.009,
+          0.213
+        ]
+      },
+      "lines_or_skill": {
+        "auc": 0.774,
+        "auc_umbraco-mcp-ops": 0.748,
+        "auc_Ops-Test-Umbraco-Forms-MCP-Dev": 0.675,
+        "oracleSkip90": 0.217,
+        "oracleSkip95": 0.108,
+        "AtoB90": {
+          "t": 25,
+          "recall": 0.914,
+          "skip": 0.179,
+          "skippedFindingPrs": 3
+        },
+        "BtoA90": {
+          "t": 30,
+          "recall": 0.895,
+          "skip": 0.234,
+          "skippedFindingPrs": 4
+        },
+        "AtoB95": {
+          "t": 12,
+          "recall": 1,
+          "skip": 0.107,
+          "skippedFindingPrs": 0
+        },
+        "BtoA95": {
+          "t": 15,
+          "recall": 0.921,
+          "skip": 0.156,
+          "skippedFindingPrs": 3
+        },
+        "vsLines95": [
+          0,
+          0.187
+        ]
+      }
+    },
+    "tokens": {
+      "meanPerPr": 9603,
+      "meanPrLevel": 3850,
+      "hunksCapped": 8
+    },
+    "categories": {
+      "prs": 119,
+      "findingPrsWithoutInline": 1,
+      "kindCounts": {
+        "test_gap": 37,
+        "bug": 72,
+        "agent_instructions": 65,
+        "security": 15,
+        "stale_text": 8
+      },
+      "perCategory": {
+        "bug": {
+          "prsWith": 39,
+          "auc": 0.822,
+          "aucAmongFindingPrs": 0.858,
+          "baseline_lines": [
+            0.804,
+            0.797
+          ],
+          "baseline_mdShare": [
+            0.489,
+            0.276
+          ],
+          "baseline_codeShare": [
+            0.511,
+            0.724
+          ],
+          "baseline_review_depth": [
+            0.803,
+            0.766
+          ]
+        },
+        "security": {
+          "prsWith": 11,
+          "auc": 0.877,
+          "aucAmongFindingPrs": 0.87,
+          "baseline_lines": [
+            0.673,
+            0.629
+          ],
+          "baseline_mdShare": [
+            0.636,
+            0.538
+          ],
+          "baseline_codeShare": [
+            0.364,
+            0.462
+          ],
+          "baseline_review_depth": [
+            0.876,
+            0.833
+          ]
+        },
+        "test_gap": {
+          "prsWith": 29,
+          "auc": 0.633,
+          "aucAmongFindingPrs": 0.565,
+          "baseline_lines": [
+            0.789,
+            0.771
+          ],
+          "baseline_mdShare": [
+            0.492,
+            0.331
+          ],
+          "baseline_codeShare": [
+            0.508,
+            0.669
+          ],
+          "baseline_review_depth": [
+            0.816,
+            0.78
+          ]
+        },
+        "agent_instructions": {
+          "prsWith": 30,
+          "auc": 0.81,
+          "aucAmongFindingPrs": 0.755,
+          "baseline_lines": [
+            0.405,
+            0.275
+          ],
+          "baseline_mdShare": [
+            0.885,
+            0.891
+          ],
+          "baseline_codeShare": [
+            0.115,
+            0.109
+          ],
+          "baseline_review_depth": [
+            0.507,
+            0.346
+          ]
+        },
+        "stale_text": {
+          "prsWith": 7,
+          "auc": 0.517,
+          "aucAmongFindingPrs": 0.47,
+          "baseline_lines": [
+            0.414,
+            0.322
+          ],
+          "baseline_mdShare": [
+            0.421,
+            0.338
+          ],
+          "baseline_codeShare": [
+            0.579,
+            0.662
+          ],
+          "baseline_review_depth": [
+            0.385,
+            0.258
+          ]
+        }
+      }
+    }
+  },
+  "prs": [
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 663,
+      "title": "fix(worker): a comment then ai-discussing starts one round, not two",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "bb651528030976cfcb6b5a4c8bc0a5a4d88ed051",
+      "headFrom": "outcome",
+      "base": "a3d80267fa5e11a14ff90cd5e60722f6b9e316e9",
+      "issue": 662,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 224,
+        "files": 10,
+        "hunks": 12,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.77,
+        "needs_change_risk": 0.67,
+        "review_depth": 2.81,
+        "max_defect": 0.69,
+        "cat_bug": 0.48,
+        "cat_security": 0.11,
+        "cat_test_gap": 0.48,
+        "cat_agent_instructions": 0.15,
+        "cat_stale_text": 0.51
+      },
+      "kinds": [],
+      "hunksAsked": 12,
+      "tokens": 16207
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 656,
+      "title": "fix(worker): comment then ai-discussing starts one discussion round, not two",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "fbd888b75d55c33ed07fcb97feb2cb44462b2044",
+      "headFrom": "outcome",
+      "base": "3098e4cbb632870e39893898bba69c2c82f55c9c",
+      "issue": 655,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer",
+        "type-design-analyzer",
+        "code-simplifier"
+      ],
+      "features": {
+        "lines": 40,
+        "files": 2,
+        "hunks": 2,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.7,
+        "needs_change_risk": 0.3,
+        "review_depth": 1.94,
+        "max_defect": 0.44,
+        "cat_bug": 0.36,
+        "cat_security": 0.07,
+        "cat_test_gap": 0.23,
+        "cat_agent_instructions": 0.12,
+        "cat_stale_text": 0.24
+      },
+      "kinds": [],
+      "hunksAsked": 2,
+      "tokens": 3839
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 643,
+      "title": "docs: give auto-reworking label its current colour",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "c938311e96c151976dd35dbd2d635e5399988377",
+      "headFrom": "outcome",
+      "base": "2a24cd856eb95039cbb2d3d444f1b4aa1fb7dca1",
+      "issue": 642,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 2,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 1,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.12,
+        "needs_change_risk": 0.07,
+        "review_depth": 1.03,
+        "max_defect": 0.08,
+        "cat_bug": 0.1,
+        "cat_security": 0.02,
+        "cat_test_gap": 0.08,
+        "cat_agent_instructions": 0.16,
+        "cat_stale_text": 0.5
+      },
+      "kinds": [],
+      "hunksAsked": 1,
+      "tokens": 1987
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 638,
+      "title": "fix: deny instead of prompting in routine sessions",
+      "half": "B",
+      "label": 1,
+      "findings": 1,
+      "head": "19327bc59245fbc0faab4bf70764d8b4b26dfc5d",
+      "headFrom": "outcome",
+      "base": "84537f2aea54850193f7f29e55cefdcb9ffb2c4d",
+      "issue": 637,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 21,
+        "files": 3,
+        "hunks": 5,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.64,
+        "needs_change_risk": 0.43,
+        "review_depth": 2.85,
+        "max_defect": 0.51,
+        "cat_bug": 0.38,
+        "cat_security": 0.26,
+        "cat_test_gap": 0.38,
+        "cat_agent_instructions": 0.27,
+        "cat_stale_text": 0.4
+      },
+      "kinds": [
+        "test_gap"
+      ],
+      "hunksAsked": 5,
+      "tokens": 6411
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 635,
+      "title": "push-branch: deepen shallow clones before the base check",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "b61b59d3a51e7d2a03ebce96fcc69a7a0f3a5620",
+      "headFrom": "outcome",
+      "base": "5954a6584fb4f197c703d5c00063bfa7266c6fe7",
+      "issue": 634,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 37,
+        "files": 2,
+        "hunks": 5,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.63,
+        "needs_change_risk": 0.5,
+        "review_depth": 2.53,
+        "max_defect": 0.61,
+        "cat_bug": 0.35,
+        "cat_security": 0.22,
+        "cat_test_gap": 0.26,
+        "cat_agent_instructions": 0.3,
+        "cat_stale_text": 0.24
+      },
+      "kinds": [
+        "test_gap"
+      ],
+      "hunksAsked": 5,
+      "tokens": 7606
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 630,
+      "title": "push-branch.sh: refuse a branch cut from main when origin has dev",
+      "half": "A",
+      "label": 1,
+      "findings": 3,
+      "head": "b4ef9a67dc427a3805081f40f307e2ce68373fb4",
+      "headFrom": "outcome",
+      "base": "d3d3701af7030c292db226f245b1a40bee439e51",
+      "issue": 629,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 77,
+        "files": 3,
+        "hunks": 4,
+        "mdShare": 0.025974025974025976,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.79,
+        "needs_change_risk": 0.72,
+        "review_depth": 2.72,
+        "max_defect": 0.72,
+        "cat_bug": 0.56,
+        "cat_security": 0.28,
+        "cat_test_gap": 0.29,
+        "cat_agent_instructions": 0.38,
+        "cat_stale_text": 0.33
+      },
+      "kinds": [
+        "bug",
+        "test_gap",
+        "test_gap"
+      ],
+      "hunksAsked": 4,
+      "tokens": 7551
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 621,
+      "title": "fix(review-loop): settle earlier findings that have no inline thread",
+      "half": "B",
+      "label": 1,
+      "findings": 4,
+      "head": "59439472fc21d98cb01336695d6544dead19a255",
+      "headFrom": "outcome",
+      "base": "5d8fc76d92f183dbbb26a0695de2013205d443bd",
+      "issue": 611,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 96,
+        "files": 7,
+        "hunks": 14,
+        "mdShare": 0.052083333333333336,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.68,
+        "needs_change_risk": 0.66,
+        "review_depth": 2.92,
+        "max_defect": 0.64,
+        "cat_bug": 0.41,
+        "cat_security": 0.21,
+        "cat_test_gap": 0.3,
+        "cat_agent_instructions": 0.42,
+        "cat_stale_text": 0.32
+      },
+      "kinds": [
+        "agent_instructions",
+        "bug",
+        "test_gap",
+        "agent_instructions",
+        "test_gap"
+      ],
+      "hunksAsked": 14,
+      "tokens": 20006
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 620,
+      "title": "fix(cloud-skill-sync): deny git push/pull/rebase in routines, allow npm ci/pack",
+      "half": "A",
+      "label": 1,
+      "findings": 2,
+      "head": "d5c2943a90608a598f72a5bd45a390d8cd5f10ff",
+      "headFrom": "outcome",
+      "base": "5d8fc76d92f183dbbb26a0695de2013205d443bd",
+      "issue": 619,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer",
+        "type-design-analyzer",
+        "code-simplifier"
+      ],
+      "features": {
+        "lines": 25,
+        "files": 3,
+        "hunks": 5,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.71,
+        "needs_change_risk": 0.45,
+        "review_depth": 2.86,
+        "max_defect": 0.69,
+        "cat_bug": 0.39,
+        "cat_security": 0.29,
+        "cat_test_gap": 0.47,
+        "cat_agent_instructions": 0.27,
+        "cat_stale_text": 0.48
+      },
+      "kinds": [
+        "security",
+        "bug"
+      ],
+      "hunksAsked": 5,
+      "tokens": 6650
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 618,
+      "title": "Tell the user a blocked run may still be at its prompt, and expire it after 10 minutes",
+      "half": "A",
+      "label": 1,
+      "findings": 2,
+      "head": "1a808109e47eb55cb530b7dc92422421053dc0b9",
+      "headFrom": "outcome",
+      "base": "529c9596ad8cd1747ebabdc7a71e45079abddb1a",
+      "issue": 610,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer",
+        "type-design-analyzer",
+        "code-simplifier"
+      ],
+      "features": {
+        "lines": 217,
+        "files": 11,
+        "hunks": 20,
+        "mdShare": 0.018433179723502304,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.71,
+        "needs_change_risk": 0.71,
+        "review_depth": 2.98,
+        "max_defect": 0.75,
+        "cat_bug": 0.48,
+        "cat_security": 0.34,
+        "cat_test_gap": 0.4,
+        "cat_agent_instructions": 0.36,
+        "cat_stale_text": 0.55
+      },
+      "kinds": [
+        "security",
+        "bug",
+        "agent_instructions"
+      ],
+      "hunksAsked": 20,
+      "tokens": 26073
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 617,
+      "title": "Install deps before rework tests; let discuss read dependency source",
+      "half": "A",
+      "label": 1,
+      "findings": 4,
+      "head": "79540e677132d8ae44546908ae5bf5ab8b04f89b",
+      "headFrom": "outcome",
+      "base": "529c9596ad8cd1747ebabdc7a71e45079abddb1a",
+      "issue": 612,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 19,
+        "files": 2,
+        "hunks": 3,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.67,
+        "needs_change_risk": 0.48,
+        "review_depth": 2.67,
+        "max_defect": 0.46,
+        "cat_bug": 0.13,
+        "cat_security": 0.29,
+        "cat_test_gap": 0.5,
+        "cat_agent_instructions": 0.56,
+        "cat_stale_text": 0.24
+      },
+      "kinds": [
+        "agent_instructions",
+        "security",
+        "agent_instructions",
+        "security"
+      ],
+      "hunksAsked": 3,
+      "tokens": 4136
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 616,
+      "title": "feat(work-log): require entries when a run has a log_token, refuse the outcome without them",
+      "half": "B",
+      "label": 1,
+      "findings": 3,
+      "head": "fe10822875bc0007dd3e48be53ca85d3f31f539a",
+      "headFrom": "outcome",
+      "base": "529c9596ad8cd1747ebabdc7a71e45079abddb1a",
+      "issue": 608,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 150,
+        "files": 9,
+        "hunks": 13,
+        "mdShare": 0.19333333333333333,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.79,
+        "needs_change_risk": 0.76,
+        "review_depth": 2.98,
+        "max_defect": 0.8,
+        "cat_bug": 0.56,
+        "cat_security": 0.48,
+        "cat_test_gap": 0.45,
+        "cat_agent_instructions": 0.6,
+        "cat_stale_text": 0.52
+      },
+      "kinds": [
+        "bug",
+        "bug",
+        "test_gap",
+        "bug"
+      ],
+      "hunksAsked": 13,
+      "tokens": 18218
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 615,
+      "title": "Store transitions owner/repo lowercase (#613)",
+      "half": "B",
+      "label": 1,
+      "findings": 1,
+      "head": "a6952a0c55a1f264aeb828186394374269779f9c",
+      "headFrom": "outcome",
+      "base": "529c9596ad8cd1747ebabdc7a71e45079abddb1a",
+      "issue": 613,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 98,
+        "files": 6,
+        "hunks": 12,
+        "mdShare": 0.02040816326530612,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.6,
+        "needs_change_risk": 0.42,
+        "review_depth": 2.29,
+        "max_defect": 0.43,
+        "cat_bug": 0.3,
+        "cat_security": 0.07,
+        "cat_test_gap": 0.39,
+        "cat_agent_instructions": 0.15,
+        "cat_stale_text": 0.44
+      },
+      "kinds": [
+        "test_gap"
+      ],
+      "hunksAsked": 12,
+      "tokens": 12381
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 614,
+      "title": "fix(github-ops): push-branch.sh prints a recovery on a rejected push",
+      "half": "B",
+      "label": 1,
+      "findings": 2,
+      "head": "dcbf3e85e5ea53cd725d676576f97cf28fa31c36",
+      "headFrom": "outcome",
+      "base": "529c9596ad8cd1747ebabdc7a71e45079abddb1a",
+      "issue": 609,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 56,
+        "files": 3,
+        "hunks": 3,
+        "mdShare": 0.08928571428571429,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.81,
+        "needs_change_risk": 0.69,
+        "review_depth": 2.85,
+        "max_defect": 0.75,
+        "cat_bug": 0.57,
+        "cat_security": 0.31,
+        "cat_test_gap": 0.36,
+        "cat_agent_instructions": 0.45,
+        "cat_stale_text": 0.34
+      },
+      "kinds": [
+        "bug",
+        "bug",
+        "agent_instructions"
+      ],
+      "hunksAsked": 3,
+      "tokens": 6193
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 604,
+      "title": "Work log: log-entry.sh finds the token itself; merge-flow gets none (#597)",
+      "half": "A",
+      "label": 1,
+      "findings": 2,
+      "head": "1836f4e38b126c95ed2844fba86a21154b594dce",
+      "headFrom": "comment",
+      "base": "dbefac4f3691e6052e47e1177102af4b63cdebd2",
+      "issue": 597,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 117,
+        "files": 13,
+        "hunks": 25,
+        "mdShare": 0.3504273504273504,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.76,
+        "needs_change_risk": 0.71,
+        "review_depth": 2.98,
+        "max_defect": 0.79,
+        "cat_bug": 0.54,
+        "cat_security": 0.57,
+        "cat_test_gap": 0.36,
+        "cat_agent_instructions": 0.43,
+        "cat_stale_text": 0.46
+      },
+      "kinds": [
+        "bug",
+        "bug"
+      ],
+      "hunksAsked": 25,
+      "tokens": 24243
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 603,
+      "title": "Stop hook: don't nudge finished no-outcome runs or runs with pending forks",
+      "half": "A",
+      "label": 1,
+      "findings": 3,
+      "head": "b31fb2d6b1fbd514f39d41164c5d6968d154ca0a",
+      "headFrom": "outcome",
+      "base": "dbefac4f3691e6052e47e1177102af4b63cdebd2",
+      "issue": 599,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 73,
+        "files": 6,
+        "hunks": 10,
+        "mdShare": 0.1506849315068493,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.8,
+        "needs_change_risk": 0.73,
+        "review_depth": 2.92,
+        "max_defect": 0.72,
+        "cat_bug": 0.6,
+        "cat_security": 0.33,
+        "cat_test_gap": 0.38,
+        "cat_agent_instructions": 0.47,
+        "cat_stale_text": 0.45
+      },
+      "kinds": [
+        "bug",
+        "agent_instructions",
+        "agent_instructions",
+        "test_gap"
+      ],
+      "hunksAsked": 10,
+      "tokens": 12485
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 602,
+      "title": "fix(agent-outcomes): refuse a rounds file for another PR on the live path (#598)",
+      "half": "B",
+      "label": 1,
+      "findings": 1,
+      "head": "516aa0913953b88e3332f9c5c23e27c2f5cf03f0",
+      "headFrom": "outcome",
+      "base": "dbefac4f3691e6052e47e1177102af4b63cdebd2",
+      "issue": 598,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 30,
+        "files": 2,
+        "hunks": 3,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.73,
+        "needs_change_risk": 0.56,
+        "review_depth": 2.33,
+        "max_defect": 0.54,
+        "cat_bug": 0.51,
+        "cat_security": 0.27,
+        "cat_test_gap": 0.42,
+        "cat_agent_instructions": 0.37,
+        "cat_stale_text": 0.42
+      },
+      "kinds": [
+        "test_gap"
+      ],
+      "hunksAsked": 3,
+      "tokens": 6328
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 601,
+      "title": "fix(cloud-skill-sync): run-umbraco.sh accepts a demo-site/ layout with no template",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "65adaa43947f439c668374564097fd1a70ead9a2",
+      "headFrom": "comment",
+      "base": "dbefac4f3691e6052e47e1177102af4b63cdebd2",
+      "issue": 600,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 37,
+        "files": 3,
+        "hunks": 4,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.93,
+        "needs_change_risk": 0.78,
+        "review_depth": 2.2,
+        "max_defect": 0.51,
+        "cat_bug": 0.58,
+        "cat_security": 0.24,
+        "cat_test_gap": 0.67,
+        "cat_agent_instructions": 0.34,
+        "cat_stale_text": 0.54
+      },
+      "kinds": [
+        "test_gap"
+      ],
+      "hunksAsked": 4,
+      "tokens": 5179
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 596,
+      "title": "fix(review-loop): the round-2 review of #593 (rounds script, outcome check, routine setup)",
+      "half": "B",
+      "label": 1,
+      "findings": 3,
+      "head": "6c9f59fd2db8f329c553f97751de7dc027383605",
+      "headFrom": "comment",
+      "base": "123670de7cd5a215d2888021b486491170640010",
+      "issue": null,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 208,
+        "files": 11,
+        "hunks": 19,
+        "mdShare": 0.028846153846153848,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.76,
+        "needs_change_risk": 0.76,
+        "review_depth": 3,
+        "max_defect": 0.63,
+        "cat_bug": 0.47,
+        "cat_security": 0.48,
+        "cat_test_gap": 0.48,
+        "cat_agent_instructions": 0.48,
+        "cat_stale_text": 0.46
+      },
+      "kinds": [
+        "bug",
+        "bug",
+        "bug",
+        "test_gap",
+        "test_gap"
+      ],
+      "hunksAsked": 19,
+      "tokens": 26079
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 595,
+      "title": "fix(merge): merge only the head approved with auto-merging (#594)",
+      "half": "A",
+      "label": 1,
+      "findings": 4,
+      "head": "47d94cfc9fa3615313983608cdd36b3baf8507bf",
+      "headFrom": "comment",
+      "base": "123670de7cd5a215d2888021b486491170640010",
+      "issue": 594,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 221,
+        "files": 14,
+        "hunks": 25,
+        "mdShare": 0.05429864253393665,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.78,
+        "needs_change_risk": 0.77,
+        "review_depth": 2.99,
+        "max_defect": 0.56,
+        "cat_bug": 0.6,
+        "cat_security": 0.24,
+        "cat_test_gap": 0.61,
+        "cat_agent_instructions": 0.45,
+        "cat_stale_text": 0.42
+      },
+      "kinds": [
+        "security",
+        "bug",
+        "test_gap",
+        "agent_instructions",
+        "security",
+        "test_gap"
+      ],
+      "hunksAsked": 25,
+      "tokens": 26543
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 593,
+      "title": "fix(review-loop): decide the round by script and refuse a verdict that skips it (#591)",
+      "half": "B",
+      "label": 1,
+      "findings": 7,
+      "head": "a6daec6f938014e4d2cb76d6ed2a03811a59e45f",
+      "headFrom": "comment",
+      "base": "dbee226346e923546d0eaa3cfa58adc2889c51ba",
+      "issue": 591,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 541,
+        "files": 11,
+        "hunks": 19,
+        "mdShare": 0.06839186691312385,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.77,
+        "needs_change_risk": 0.77,
+        "review_depth": 3,
+        "max_defect": 0.59,
+        "cat_bug": 0.57,
+        "cat_security": 0.48,
+        "cat_test_gap": 0.37,
+        "cat_agent_instructions": 0.5,
+        "cat_stale_text": 0.48
+      },
+      "kinds": [
+        "security",
+        "bug",
+        "bug",
+        "bug",
+        "test_gap",
+        "agent_instructions",
+        "test_gap"
+      ],
+      "hunksAsked": 19,
+      "tokens": 29705
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 586,
+      "title": "fix(worker): stuck flag clears on every label move, set before the log (#580 review)",
+      "half": "B",
+      "label": 1,
+      "findings": 2,
+      "head": "15c45faae71a42f0683a828c279bc687c429d53e",
+      "headFrom": "comment",
+      "base": "1a82b2e6f33d39c6771c455f95f6696be72eb2d0",
+      "issue": null,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 78,
+        "files": 4,
+        "hunks": 12,
+        "mdShare": 0.02564102564102564,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.6,
+        "needs_change_risk": 0.7,
+        "review_depth": 2.8,
+        "max_defect": 0.56,
+        "cat_bug": 0.38,
+        "cat_security": 0.06,
+        "cat_test_gap": 0.3,
+        "cat_agent_instructions": 0.2,
+        "cat_stale_text": 0.36
+      },
+      "kinds": [
+        "bug",
+        "test_gap"
+      ],
+      "hunksAsked": 12,
+      "tokens": 13139
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 585,
+      "title": "fix(skills): loops bring a PR up to date by merging the base in, never rebase (#581)",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "f2b4536dafd40d5926864e9fefdbfbc68b97bceb",
+      "headFrom": "comment-short",
+      "base": "f9db5c657ba1b8faee0424305e34a1cc3046e840",
+      "issue": 581,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 15,
+        "files": 3,
+        "hunks": 3,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.85,
+        "needs_change_risk": 0.57,
+        "review_depth": 2.21,
+        "max_defect": 0.32,
+        "cat_bug": 0.17,
+        "cat_security": 0.09,
+        "cat_test_gap": 0.51,
+        "cat_agent_instructions": 0.5,
+        "cat_stale_text": 0.27
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions"
+      ],
+      "hunksAsked": 3,
+      "tokens": 4417
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 584,
+      "title": "fix(worker): swapping ai-stuck for a loop label in one edit is a retry (#580)",
+      "half": "A",
+      "label": 1,
+      "findings": 4,
+      "head": "5ab44711f65109d3741a39cc80db7247cc3eb709",
+      "headFrom": "comment",
+      "base": "f9db5c657ba1b8faee0424305e34a1cc3046e840",
+      "issue": 580,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 220,
+        "files": 8,
+        "hunks": 16,
+        "mdShare": 0.013636363636363636,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.77,
+        "needs_change_risk": 0.71,
+        "review_depth": 2.82,
+        "max_defect": 0.4,
+        "cat_bug": 0.47,
+        "cat_security": 0.08,
+        "cat_test_gap": 0.36,
+        "cat_agent_instructions": 0.19,
+        "cat_stale_text": 0.37
+      },
+      "kinds": [
+        "bug",
+        "bug",
+        "test_gap"
+      ],
+      "hunksAsked": 16,
+      "tokens": 18295
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 583,
+      "title": "fix: conflicted PRs in review go to rework; a session that stops without an outcome is asked for one (#579)",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "7ed4210e9eed769094e0d53161fdcd5de7728872",
+      "headFrom": "comment",
+      "base": "53c0a593cefb4b76e0433306c186b77260b80244",
+      "issue": 579,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "security-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 184,
+        "files": 7,
+        "hunks": 19,
+        "mdShare": 0.02717391304347826,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.83,
+        "needs_change_risk": 0.76,
+        "review_depth": 2.99,
+        "max_defect": 0.69,
+        "cat_bug": 0.54,
+        "cat_security": 0.32,
+        "cat_test_gap": 0.57,
+        "cat_agent_instructions": 0.46,
+        "cat_stale_text": 0.53
+      },
+      "kinds": [],
+      "hunksAsked": 19,
+      "tokens": 23920
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 582,
+      "title": "fix: loop PRs never target the default branch; the base rule lives in release-and-branching (#578)",
+      "half": "B",
+      "label": 1,
+      "findings": 3,
+      "head": "e27b1064729579463f63a9c9c2b7b9315250c7c6",
+      "headFrom": "comment",
+      "base": "34b82800aba9a799e824b0b5bcc21ebd31902c70",
+      "issue": 578,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 340,
+        "files": 18,
+        "hunks": 32,
+        "mdShare": 0.2647058823529412,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.81,
+        "needs_change_risk": 0.78,
+        "review_depth": 2.99,
+        "max_defect": 0.57,
+        "cat_bug": 0.47,
+        "cat_security": 0.3,
+        "cat_test_gap": 0.44,
+        "cat_agent_instructions": 0.55,
+        "cat_stale_text": 0.46
+      },
+      "kinds": [
+        "bug",
+        "security",
+        "test_gap",
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions"
+      ],
+      "hunksAsked": 30,
+      "tokens": 35482
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 571,
+      "title": "Allow git merge-base in cloud-skill-sync permissions",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "2abb31ba4de5b081cf64c4305259da3256aa6fb2",
+      "headFrom": "comment",
+      "base": "0e88a22f40e391b239c0d6e76a4b8a8d3dbb23b3",
+      "issue": 570,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 4,
+        "files": 1,
+        "hunks": 2,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.38,
+        "needs_change_risk": 0.12,
+        "review_depth": 2.62,
+        "max_defect": 0.27,
+        "cat_bug": 0.17,
+        "cat_security": 0.25,
+        "cat_test_gap": 0.64,
+        "cat_agent_instructions": 0.13,
+        "cat_stale_text": 0.27
+      },
+      "kinds": [],
+      "hunksAsked": 2,
+      "tokens": 2674
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 566,
+      "title": "release-publish: recognise the sync PR by its content, not its head branch",
+      "half": "B",
+      "label": 1,
+      "findings": 3,
+      "head": "d15268d1f96b29466ae755d3afa1cc5488c890db",
+      "headFrom": "comment",
+      "base": "accb051c5d89eea91182709e8b0fbb25a912b4f7",
+      "issue": 559,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer",
+        "pr-test-analyzer",
+        "type-design-analyzer",
+        "silent-failure-hunter"
+      ],
+      "features": {
+        "lines": 13,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.68,
+        "needs_change_risk": 0.39,
+        "review_depth": 1.94,
+        "max_defect": 0.36,
+        "cat_bug": 0.16,
+        "cat_security": 0.06,
+        "cat_test_gap": 0.73,
+        "cat_agent_instructions": 0.4,
+        "cat_stale_text": 0.19
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions",
+        "bug"
+      ],
+      "hunksAsked": 1,
+      "tokens": 2757
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 565,
+      "title": "sync-main-to-dev: wait for approved runs before merging",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "a1946093245ebda17c1b6be10064a26757366a36",
+      "headFrom": "comment",
+      "base": "accb051c5d89eea91182709e8b0fbb25a912b4f7",
+      "issue": 537,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "security-reviewer",
+        "pr-test-analyzer",
+        "type-design-analyzer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 52,
+        "files": 1,
+        "hunks": 4,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.82,
+        "needs_change_risk": 0.73,
+        "review_depth": 2.22,
+        "max_defect": 0.61,
+        "cat_bug": 0.5,
+        "cat_security": 0.22,
+        "cat_test_gap": 0.58,
+        "cat_agent_instructions": 0.19,
+        "cat_stale_text": 0.31
+      },
+      "kinds": [
+        "bug"
+      ],
+      "hunksAsked": 4,
+      "tokens": 5179
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 560,
+      "title": "fix(release-publish): leave the sync PR to the workflow that merges it",
+      "half": "B",
+      "label": 1,
+      "findings": 1,
+      "head": "169743885d2bec351584138993ba7d4969d15e28",
+      "headFrom": "comment",
+      "base": "f3c01f32e4cc0679bbb973391bbef87b0145df75",
+      "issue": 559,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer",
+        "comment-analyzer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 19,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.64,
+        "needs_change_risk": 0.52,
+        "review_depth": 2.03,
+        "max_defect": 0.49,
+        "cat_bug": 0.21,
+        "cat_security": 0.06,
+        "cat_test_gap": 0.7,
+        "cat_agent_instructions": 0.55,
+        "cat_stale_text": 0.18
+      },
+      "kinds": [
+        "agent_instructions"
+      ],
+      "hunksAsked": 1,
+      "tokens": 2959
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 555,
+      "title": "fix(sync-main-to-dev): approve or delete runs waiting for approval",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "c5fca43b8ddb837c816c2c799c4e844d1179c8ff",
+      "headFrom": "comment",
+      "base": "ab08df87adbfa1cae5cdade56e5aab8d04e03821",
+      "issue": 537,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "comment-analyzer",
+        "security-reviewer",
+        "pr-test-analyzer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 44,
+        "files": 1,
+        "hunks": 4,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.82,
+        "needs_change_risk": 0.6,
+        "review_depth": 2.22,
+        "max_defect": 0.62,
+        "cat_bug": 0.53,
+        "cat_security": 0.31,
+        "cat_test_gap": 0.58,
+        "cat_agent_instructions": 0.23,
+        "cat_stale_text": 0.34
+      },
+      "kinds": [],
+      "hunksAsked": 4,
+      "tokens": 5458
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 551,
+      "title": "fix(sync-main-to-dev): cancel waiting pull_request runs by head sha before the merge",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "1a89064b57160b2fa7ad10c40a3e64860eb6f3d2",
+      "headFrom": "comment",
+      "base": "fb24534c2ab099defc3248155faf3bb374feb0ed",
+      "issue": 537,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "security-reviewer",
+        "comment-analyzer",
+        "pr-test-analyzer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 56,
+        "files": 1,
+        "hunks": 3,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.86,
+        "needs_change_risk": 0.72,
+        "review_depth": 2.24,
+        "max_defect": 0.7,
+        "cat_bug": 0.59,
+        "cat_security": 0.22,
+        "cat_test_gap": 0.57,
+        "cat_agent_instructions": 0.19,
+        "cat_stale_text": 0.42
+      },
+      "kinds": [],
+      "hunksAsked": 3,
+      "tokens": 4672
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 547,
+      "title": "fix(sync-main-to-dev): report required checks so the sync PR merges",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "f84661d2ba773c75fb675e0e4b446b7246a97edb",
+      "headFrom": "comment",
+      "base": "41ad493ae50905972498ae4367759f50fbf1f4ff",
+      "issue": 537,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "security-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 87,
+        "files": 1,
+        "hunks": 4,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.84,
+        "needs_change_risk": 0.79,
+        "review_depth": 2.81,
+        "max_defect": 0.7,
+        "cat_bug": 0.67,
+        "cat_security": 0.61,
+        "cat_test_gap": 0.51,
+        "cat_agent_instructions": 0.32,
+        "cat_stale_text": 0.5
+      },
+      "kinds": [
+        "bug"
+      ],
+      "hunksAsked": 4,
+      "tokens": 5935
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 543,
+      "title": "fix: merge the main-to-dev sync PR from the workflow",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "a924b48c3b5fae19e46ac4abecb7af729c20df60",
+      "headFrom": "comment",
+      "base": "a4c27e0b870df0e9309bb3e04f99d95bc112b698",
+      "issue": 537,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 76,
+        "files": 2,
+        "hunks": 3,
+        "mdShare": 0.039473684210526314,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.77,
+        "needs_change_risk": 0.75,
+        "review_depth": 2.85,
+        "max_defect": 0.82,
+        "cat_bug": 0.63,
+        "cat_security": 0.48,
+        "cat_test_gap": 0.39,
+        "cat_agent_instructions": 0.3,
+        "cat_stale_text": 0.4
+      },
+      "kinds": [],
+      "hunksAsked": 3,
+      "tokens": 5294
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 541,
+      "title": "leftover check: flag removed headings and skill names other files still name",
+      "half": "B",
+      "label": 1,
+      "findings": 4,
+      "head": "344ab2d75db8bc7e648f98390470d98a470b9b9c",
+      "headFrom": "comment-short",
+      "base": "2a31bd8edfbf9e7f5ad296225b50c4dff04e91ad",
+      "issue": 538,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 126,
+        "files": 4,
+        "hunks": 5,
+        "mdShare": 0.047619047619047616,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.8,
+        "needs_change_risk": 0.73,
+        "review_depth": 2.59,
+        "max_defect": 0.71,
+        "cat_bug": 0.62,
+        "cat_security": 0.14,
+        "cat_test_gap": 0.39,
+        "cat_agent_instructions": 0.16,
+        "cat_stale_text": 0.39
+      },
+      "kinds": [
+        "bug",
+        "bug",
+        "bug",
+        "test_gap",
+        "test_gap"
+      ],
+      "hunksAsked": 5,
+      "tokens": 8643
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 540,
+      "title": "Document mcp-review's fork mode and the 'review mode' setting",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "6a412ade1b6656e98ff3ee41ea6f341e27542305",
+      "headFrom": "comment",
+      "base": "2a31bd8edfbf9e7f5ad296225b50c4dff04e91ad",
+      "issue": 539,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 37,
+        "files": 1,
+        "hunks": 2,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.81,
+        "needs_change_risk": 0.6,
+        "review_depth": 1.97,
+        "max_defect": 0.36,
+        "cat_bug": 0.08,
+        "cat_security": 0.08,
+        "cat_test_gap": 0.14,
+        "cat_agent_instructions": 0.35,
+        "cat_stale_text": 0.52
+      },
+      "kinds": [],
+      "hunksAsked": 2,
+      "tokens": 3340
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 517,
+      "title": "security-reviewer: catch bypassable filters and secrets leaked via untrusted text",
+      "half": "B",
+      "label": 1,
+      "findings": 2,
+      "head": "edebb4b5aebce493ec7ab486a74c2e4b9d1ee769",
+      "headFrom": "review",
+      "base": "267e13df28655a56c2064f43565afca5fe941e56",
+      "issue": 499,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 7,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.59,
+        "needs_change_risk": 0.29,
+        "review_depth": 2.2,
+        "max_defect": 0.25,
+        "cat_bug": 0.13,
+        "cat_security": 0.18,
+        "cat_test_gap": 0.48,
+        "cat_agent_instructions": 0.3,
+        "cat_stale_text": 0.13
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions"
+      ],
+      "hunksAsked": 1,
+      "tokens": 2270
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 516,
+      "title": "Count a healthy-case finding as noise only when wrong or minor",
+      "half": "B",
+      "label": 1,
+      "findings": 5,
+      "head": "7f0193e42d3c844671c767da5f5380bb3aea0c6b",
+      "headFrom": "comment",
+      "base": "267e13df28655a56c2064f43565afca5fe941e56",
+      "issue": 498,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "security-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 128,
+        "files": 4,
+        "hunks": 13,
+        "mdShare": 0.1015625,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.84,
+        "needs_change_risk": 0.77,
+        "review_depth": 2.95,
+        "max_defect": 0.66,
+        "cat_bug": 0.53,
+        "cat_security": 0.67,
+        "cat_test_gap": 0.78,
+        "cat_agent_instructions": 0.53,
+        "cat_stale_text": 0.45
+      },
+      "kinds": [
+        "security",
+        "bug",
+        "bug",
+        "bug",
+        "bug",
+        "bug",
+        "bug",
+        "bug"
+      ],
+      "hunksAsked": 13,
+      "tokens": 14774
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 512,
+      "title": "fix(worker): answer webhooks with a safer margin; e2e audit names a GitHub timeout",
+      "half": "B",
+      "label": 1,
+      "findings": 4,
+      "head": "f2f8bbaaa67d08d9353efd14c0d422bfad658c55",
+      "headFrom": "comment",
+      "base": "43158649fa1117dc06c3ab642694aacee36fe6f1",
+      "issue": 511,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 39,
+        "files": 4,
+        "hunks": 7,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.66,
+        "needs_change_risk": 0.33,
+        "review_depth": 2.3,
+        "max_defect": 0.56,
+        "cat_bug": 0.38,
+        "cat_security": 0.05,
+        "cat_test_gap": 0.4,
+        "cat_agent_instructions": 0.09,
+        "cat_stale_text": 0.32
+      },
+      "kinds": [
+        "bug",
+        "bug",
+        "test_gap",
+        "bug",
+        "bug",
+        "test_gap"
+      ],
+      "hunksAsked": 7,
+      "tokens": 8014
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 504,
+      "title": "review-loop: an item the issue asks for is a finding, not a note",
+      "half": "A",
+      "label": 1,
+      "findings": 2,
+      "head": "5b970af20f6e3d8a78a3077ab6bcc3d50acb674b",
+      "headFrom": "comment",
+      "base": "975d84404f8c9b74b0f5000fecc4841f85632833",
+      "issue": 503,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 6,
+        "files": 1,
+        "hunks": 2,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.45,
+        "needs_change_risk": 0.23,
+        "review_depth": 1.91,
+        "max_defect": 0.65,
+        "cat_bug": 0.11,
+        "cat_security": 0.03,
+        "cat_test_gap": 0.53,
+        "cat_agent_instructions": 0.35,
+        "cat_stale_text": 0.24
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions"
+      ],
+      "hunksAsked": 2,
+      "tokens": 3327
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 502,
+      "title": "Worker: the routine fire text says only what loops still need",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "000670e4526bce8a99fecec4d428aa7a907cf260",
+      "headFrom": "comment",
+      "base": "975d84404f8c9b74b0f5000fecc4841f85632833",
+      "issue": 497,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 19,
+        "files": 2,
+        "hunks": 3,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.31,
+        "needs_change_risk": 0.14,
+        "review_depth": 1.66,
+        "max_defect": 0.3,
+        "cat_bug": 0.12,
+        "cat_security": 0.06,
+        "cat_test_gap": 0.16,
+        "cat_agent_instructions": 0.22,
+        "cat_stale_text": 0.56
+      },
+      "kinds": [],
+      "hunksAsked": 3,
+      "tokens": 4112
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 501,
+      "title": "Skill text: clear the two plain-writing Vale warnings",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "8432e6729ed44c4e935f7a2d93a43bfd479c048d",
+      "headFrom": "comment",
+      "base": "975d84404f8c9b74b0f5000fecc4841f85632833",
+      "issue": 500,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 4,
+        "files": 2,
+        "hunks": 2,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.29,
+        "needs_change_risk": 0.08,
+        "review_depth": 1.06,
+        "max_defect": 0.11,
+        "cat_bug": 0.05,
+        "cat_security": 0.02,
+        "cat_test_gap": 0.06,
+        "cat_agent_instructions": 0.19,
+        "cat_stale_text": 0.31
+      },
+      "kinds": [
+        "agent_instructions"
+      ],
+      "hunksAsked": 2,
+      "tokens": 2774
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 469,
+      "title": "worker: status page shows a run waiting on a permission prompt",
+      "half": "A",
+      "label": 1,
+      "findings": 2,
+      "head": "c6147b8cb994bfed4c4f14d1ecd47518662ae160",
+      "headFrom": "review",
+      "base": "ff098f9ad3bb05f85db894f408adbccc54e8b967",
+      "issue": 452,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 37,
+        "files": 3,
+        "hunks": 7,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.78,
+        "needs_change_risk": 0.27,
+        "review_depth": 1.66,
+        "max_defect": 0.49,
+        "cat_bug": 0.24,
+        "cat_security": 0.05,
+        "cat_test_gap": 0.55,
+        "cat_agent_instructions": 0.12,
+        "cat_stale_text": 0.16
+      },
+      "kinds": [
+        "bug",
+        "test_gap"
+      ],
+      "hunksAsked": 7,
+      "tokens": 6282
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 456,
+      "title": "e2e: scenarios for the blocked and ended routine signals",
+      "half": "B",
+      "label": 1,
+      "findings": 2,
+      "head": "73cbffe5b2dd3ea2f894694ca849600ea062cc5e",
+      "headFrom": "review",
+      "base": "960d6b788ecf84b059b4cb9ff3a7918e88c22f76",
+      "issue": 450,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 122,
+        "files": 7,
+        "hunks": 13,
+        "mdShare": 0.14754098360655737,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.7,
+        "needs_change_risk": 0.64,
+        "review_depth": 2.67,
+        "max_defect": 0.49,
+        "cat_bug": 0.32,
+        "cat_security": 0.09,
+        "cat_test_gap": 0.37,
+        "cat_agent_instructions": 0.27,
+        "cat_stale_text": 0.47
+      },
+      "kinds": [
+        "test_gap",
+        "test_gap"
+      ],
+      "hunksAsked": 13,
+      "tokens": 14116
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 455,
+      "title": "worker: the ended comment names the run's last reported step",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "bc4bf2d04c55fc29945b90318b4d7c6ca0d28c6a",
+      "headFrom": "comment",
+      "base": "e797f4fc896394f2200979ce65b69d0f841cb6c8",
+      "issue": 451,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 33,
+        "files": 3,
+        "hunks": 4,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.29,
+        "needs_change_risk": 0.13,
+        "review_depth": 1.4,
+        "max_defect": 0.27,
+        "cat_bug": 0.14,
+        "cat_security": 0.04,
+        "cat_test_gap": 0.12,
+        "cat_agent_instructions": 0.09,
+        "cat_stale_text": 0.13
+      },
+      "kinds": [],
+      "hunksAsked": 4,
+      "tokens": 5451
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 447,
+      "title": "issue-build-loop: 'tests that can fail' check covers hook and shell scripts",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "b29815af1d0961ec1ff6945abd9953052797d8bf",
+      "headFrom": "comment",
+      "base": "23be5177a91f09727e4f6a421ca2469abb934aea",
+      "issue": 441,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 4,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.21,
+        "needs_change_risk": 0.12,
+        "review_depth": 1.46,
+        "max_defect": 0.25,
+        "cat_bug": 0.05,
+        "cat_security": 0.03,
+        "cat_test_gap": 0.14,
+        "cat_agent_instructions": 0.16,
+        "cat_stale_text": 0.17
+      },
+      "kinds": [],
+      "hunksAsked": 1,
+      "tokens": 2156
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 446,
+      "title": "merge-flow: one fire handles the one PR it names",
+      "half": "A",
+      "label": 1,
+      "findings": 3,
+      "head": "dd9c571bd76db73dd7423219310efb49ca6d0af1",
+      "headFrom": "comment",
+      "base": "23be5177a91f09727e4f6a421ca2469abb934aea",
+      "issue": 440,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 40,
+        "files": 4,
+        "hunks": 8,
+        "mdShare": 0.95,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.6,
+        "needs_change_risk": 0.45,
+        "review_depth": 1.92,
+        "max_defect": 0.45,
+        "cat_bug": 0.13,
+        "cat_security": 0.05,
+        "cat_test_gap": 0.47,
+        "cat_agent_instructions": 0.5,
+        "cat_stale_text": 0.4
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions"
+      ],
+      "hunksAsked": 8,
+      "tokens": 10334
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 445,
+      "title": "review-loop: Step 3 says notes go under Notes in a findings review body",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "7b6557087e9b0d823d93f9304dad7fc820befdff",
+      "headFrom": "comment",
+      "base": "76d2229f3810a3422554efdd3ed0002b476e717e",
+      "issue": 439,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 4,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.27,
+        "needs_change_risk": 0.13,
+        "review_depth": 1.21,
+        "max_defect": 0.25,
+        "cat_bug": 0.05,
+        "cat_security": 0.03,
+        "cat_test_gap": 0.11,
+        "cat_agent_instructions": 0.36,
+        "cat_stale_text": 0.23
+      },
+      "kinds": [],
+      "hunksAsked": 1,
+      "tokens": 2190
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 438,
+      "title": "skills: pre-PR check 4 adds a fresh read of the changed skill text",
+      "half": "A",
+      "label": 1,
+      "findings": 3,
+      "head": "137209b67d282d7b0b6433dff6bd3ccf0a8baff4",
+      "headFrom": "comment",
+      "base": "ee6a2adcdc3aba926deea88a3b51b4ffa053f0a9",
+      "issue": null,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 6,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.56,
+        "needs_change_risk": 0.27,
+        "review_depth": 1.91,
+        "max_defect": 0.35,
+        "cat_bug": 0.08,
+        "cat_security": 0.09,
+        "cat_test_gap": 0.17,
+        "cat_agent_instructions": 0.3,
+        "cat_stale_text": 0.2
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions"
+      ],
+      "hunksAsked": 1,
+      "tokens": 2039
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 434,
+      "title": "self-learning: cap analyzer retries after a failed run",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "9f3dffed34cd2cf365bcc2c0b03fd586b6039aeb",
+      "headFrom": "comment-short",
+      "base": "67ab8264b16909319cfc480a872262bcd3cb789e",
+      "issue": 86,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "security-reviewer",
+        "pr-test-analyzer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 38,
+        "files": 2,
+        "hunks": 4,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.77,
+        "needs_change_risk": 0.57,
+        "review_depth": 2.25,
+        "max_defect": 0.68,
+        "cat_bug": 0.55,
+        "cat_security": 0.39,
+        "cat_test_gap": 0.3,
+        "cat_agent_instructions": 0.22,
+        "cat_stale_text": 0.31
+      },
+      "kinds": [],
+      "hunksAsked": 4,
+      "tokens": 5586
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 433,
+      "title": "worker: log a manual override from the event's own label snapshot",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "be76acdd0d2c4d74884be817dc6dbfc2a3292318",
+      "headFrom": "review",
+      "base": "1376e5a1aa6559410077b310e511efbc43863786",
+      "issue": 430,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 40,
+        "files": 5,
+        "hunks": 6,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.77,
+        "needs_change_risk": 0.49,
+        "review_depth": 2.03,
+        "max_defect": 0.48,
+        "cat_bug": 0.35,
+        "cat_security": 0.05,
+        "cat_test_gap": 0.62,
+        "cat_agent_instructions": 0.1,
+        "cat_stale_text": 0.24
+      },
+      "kinds": [
+        "test_gap"
+      ],
+      "hunksAsked": 6,
+      "tokens": 7347
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 432,
+      "title": "agent-outcomes: blocked signal sends tool name and command's first word only",
+      "half": "B",
+      "label": 1,
+      "findings": 2,
+      "head": "ca245b67103e1f748d363e852d1ebb71bebccc7b",
+      "headFrom": "comment",
+      "base": "4b2bbd94b8b818ce22105f158dbc12f507862739",
+      "issue": 429,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer",
+        "silent-failure-hunter"
+      ],
+      "features": {
+        "lines": 41,
+        "files": 3,
+        "hunks": 7,
+        "mdShare": 0.04878048780487805,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.76,
+        "needs_change_risk": 0.48,
+        "review_depth": 2.5,
+        "max_defect": 0.77,
+        "cat_bug": 0.64,
+        "cat_security": 0.37,
+        "cat_test_gap": 0.61,
+        "cat_agent_instructions": 0.25,
+        "cat_stale_text": 0.49
+      },
+      "kinds": [
+        "security",
+        "test_gap"
+      ],
+      "hunksAsked": 7,
+      "tokens": 8830
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 431,
+      "title": "review-loop: read earlier findings from the PR's review comments",
+      "half": "A",
+      "label": 1,
+      "findings": 2,
+      "head": "c90c4dd182ec674b514d82d8380932984fac184a",
+      "headFrom": "comment",
+      "base": "4b2bbd94b8b818ce22105f158dbc12f507862739",
+      "issue": 428,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 9,
+        "files": 1,
+        "hunks": 2,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.42,
+        "needs_change_risk": 0.21,
+        "review_depth": 1.81,
+        "max_defect": 0.41,
+        "cat_bug": 0.16,
+        "cat_security": 0.05,
+        "cat_test_gap": 0.44,
+        "cat_agent_instructions": 0.27,
+        "cat_stale_text": 0.17
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions"
+      ],
+      "hunksAsked": 2,
+      "tokens": 3056
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 424,
+      "title": "skills: the leftover-text check names its terms and greps the whole repo",
+      "half": "B",
+      "label": 1,
+      "findings": 3,
+      "head": "5f108a7915cfb8825bd5a281909ffa281da29bad",
+      "headFrom": "comment",
+      "base": "d064cba59cdb46370a83b54b9bcf4e3abc8da92d",
+      "issue": null,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 8,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.38,
+        "needs_change_risk": 0.22,
+        "review_depth": 1.53,
+        "max_defect": 0.37,
+        "cat_bug": 0.06,
+        "cat_security": 0.05,
+        "cat_test_gap": 0.09,
+        "cat_agent_instructions": 0.21,
+        "cat_stale_text": 0.16
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions",
+        "bug"
+      ],
+      "hunksAsked": 1,
+      "tokens": 2167
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 423,
+      "title": "issue-build-loop: drop the build's own mcp-review; review-loop reviews independently",
+      "half": "B",
+      "label": 1,
+      "findings": 3,
+      "head": "bdd5a679808785a86869443bf3b525797be7516e",
+      "headFrom": "comment",
+      "base": "98cef971ddde6225291d2b2fbcf878b40f125dd3",
+      "issue": 417,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer",
+        "silent-failure-hunter"
+      ],
+      "features": {
+        "lines": 78,
+        "files": 7,
+        "hunks": 15,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.58,
+        "needs_change_risk": 0.58,
+        "review_depth": 2.16,
+        "max_defect": 0.41,
+        "cat_bug": 0.13,
+        "cat_security": 0.14,
+        "cat_test_gap": 0.59,
+        "cat_agent_instructions": 0.42,
+        "cat_stale_text": 0.32
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions"
+      ],
+      "hunksAsked": 15,
+      "tokens": 16570
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 422,
+      "title": "fix(e2e): the audit's wait always covers the redelivery issue",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "647366d1870292b0930730d137ac7b8ec25794d9",
+      "headFrom": "comment",
+      "base": "4d62e4bd9ec269d7a1665929d4ead30be7c15554",
+      "issue": null,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 5,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.49,
+        "needs_change_risk": 0.19,
+        "review_depth": 1.82,
+        "max_defect": 0.34,
+        "cat_bug": 0.34,
+        "cat_security": 0.05,
+        "cat_test_gap": 0.72,
+        "cat_agent_instructions": 0.09,
+        "cat_stale_text": 0.21
+      },
+      "kinds": [],
+      "hunksAsked": 1,
+      "tokens": 2186
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 421,
+      "title": "worker: log the review gate's pending skip; sweep ai-reviewing PRs in any sweep mode",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "39086146e082f085641c9d061acae1a8903fd61b",
+      "headFrom": "comment",
+      "base": "3b01d072bc4bc128cafecca1e7dd8f8fa7b2e417",
+      "issue": 386,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 62,
+        "files": 3,
+        "hunks": 5,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.71,
+        "needs_change_risk": 0.52,
+        "review_depth": 2.41,
+        "max_defect": 0.49,
+        "cat_bug": 0.45,
+        "cat_security": 0.17,
+        "cat_test_gap": 0.25,
+        "cat_agent_instructions": 0.14,
+        "cat_stale_text": 0.31
+      },
+      "kinds": [
+        "bug"
+      ],
+      "hunksAsked": 5,
+      "tokens": 7289
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 420,
+      "title": "worker: a rate-limited fire posts its deferral comment once per routine",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "d03a00b00065c2e56068f5237ca0a95fc612d90e",
+      "headFrom": "comment",
+      "base": "4ed4cef7259d6952f63213571dbc221a8926ffda",
+      "issue": 416,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 44,
+        "files": 2,
+        "hunks": 5,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.55,
+        "needs_change_risk": 0.28,
+        "review_depth": 1.97,
+        "max_defect": 0.53,
+        "cat_bug": 0.43,
+        "cat_security": 0.08,
+        "cat_test_gap": 0.21,
+        "cat_agent_instructions": 0.1,
+        "cat_stale_text": 0.25
+      },
+      "kinds": [],
+      "hunksAsked": 5,
+      "tokens": 7036
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 414,
+      "title": "ci: skill lint for description length and relative links",
+      "half": "B",
+      "label": 1,
+      "findings": 2,
+      "head": "f7820652d2c55fb0370ce4d0966f4ef1d1ef1d44",
+      "headFrom": "comment",
+      "base": "a47fcaefbe06719a82a296ac8061f5a323deee75",
+      "issue": null,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "security-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 111,
+        "files": 5,
+        "hunks": 5,
+        "mdShare": 0.07207207207207207,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.63,
+        "needs_change_risk": 0.46,
+        "review_depth": 2.11,
+        "max_defect": 0.73,
+        "cat_bug": 0.45,
+        "cat_security": 0.11,
+        "cat_test_gap": 0.2,
+        "cat_agent_instructions": 0.21,
+        "cat_stale_text": 0.27
+      },
+      "kinds": [
+        "bug",
+        "bug"
+      ],
+      "hunksAsked": 5,
+      "tokens": 7345
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 413,
+      "title": "review-loop: a severity check makes stale comments and naming nits notes",
+      "half": "B",
+      "label": 1,
+      "findings": 3,
+      "head": "f809dc3f2b7abf7a35312dd8f730cb8aac07861c",
+      "headFrom": "comment",
+      "base": "a47fcaefbe06719a82a296ac8061f5a323deee75",
+      "issue": null,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 19,
+        "files": 1,
+        "hunks": 2,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.49,
+        "needs_change_risk": 0.32,
+        "review_depth": 1.96,
+        "max_defect": 0.41,
+        "cat_bug": 0.09,
+        "cat_security": 0.04,
+        "cat_test_gap": 0.23,
+        "cat_agent_instructions": 0.38,
+        "cat_stale_text": 0.25
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions"
+      ],
+      "hunksAsked": 2,
+      "tokens": 3206
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 412,
+      "title": "skills: pre-PR checks in the build and rework loops",
+      "half": "B",
+      "label": 1,
+      "findings": 3,
+      "head": "a1eac56c5d6cb8418624773b127f2ea19029e2d0",
+      "headFrom": "comment",
+      "base": "a47fcaefbe06719a82a296ac8061f5a323deee75",
+      "issue": null,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 20,
+        "files": 2,
+        "hunks": 2,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.6,
+        "needs_change_risk": 0.33,
+        "review_depth": 1.84,
+        "max_defect": 0.38,
+        "cat_bug": 0.07,
+        "cat_security": 0.06,
+        "cat_test_gap": 0.16,
+        "cat_agent_instructions": 0.45,
+        "cat_stale_text": 0.2
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions"
+      ],
+      "hunksAsked": 2,
+      "tokens": 3168
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 411,
+      "title": "docs(worker): point wrangler.toml header at the deploy runbook",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "55c5e2c6b211455afef733f8181f47313dc1e197",
+      "headFrom": "comment",
+      "base": "a47fcaefbe06719a82a296ac8061f5a323deee75",
+      "issue": 410,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 2,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.82,
+        "needs_change_risk": 0.15,
+        "review_depth": 1.14,
+        "max_defect": 0.07,
+        "cat_bug": 0.03,
+        "cat_security": 0.02,
+        "cat_test_gap": 0.06,
+        "cat_agent_instructions": 0.23,
+        "cat_stale_text": 0.53
+      },
+      "kinds": [],
+      "hunksAsked": 1,
+      "tokens": 1966
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 409,
+      "title": "docs(deploy): where to see a routine's direct signals when a run looks stuck",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "26a7fe6f1c28a98fba93ef56a4476367173fccbd",
+      "headFrom": "comment",
+      "base": "c8350c7e9c9261a9050002cfd8d5c8d31bfd437b",
+      "issue": 408,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 9,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 1,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.4,
+        "needs_change_risk": 0.14,
+        "review_depth": 1.46,
+        "max_defect": 0.27,
+        "cat_bug": 0.04,
+        "cat_security": 0.05,
+        "cat_test_gap": 0.08,
+        "cat_agent_instructions": 0.11,
+        "cat_stale_text": 0.24
+      },
+      "kinds": [
+        "stale_text"
+      ],
+      "hunksAsked": 1,
+      "tokens": 2638
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 407,
+      "title": "fix(e2e): the audit excuses every sweep attempt's scripted refusal",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "5d43ebb5596d7f6d0865147d21c1a0e31e37e0e6",
+      "headFrom": "comment",
+      "base": "4d96c3532c586c0ea406fea617a2db2d1ef083fc",
+      "issue": null,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 12,
+        "files": 2,
+        "hunks": 5,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.52,
+        "needs_change_risk": 0.32,
+        "review_depth": 1.68,
+        "max_defect": 0.3,
+        "cat_bug": 0.27,
+        "cat_security": 0.05,
+        "cat_test_gap": 0.42,
+        "cat_agent_instructions": 0.09,
+        "cat_stale_text": 0.27
+      },
+      "kinds": [],
+      "hunksAsked": 5,
+      "tokens": 5630
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 403,
+      "title": "fix(e2e): the outcome-signal scenario and the audit expect signal-applied rows",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "68c1a8e4d6fa55a5d141a6714c0e8819aac2fbde",
+      "headFrom": "comment",
+      "base": "d8b007d2d908dd5a5d5911660df3a5e573643495",
+      "issue": null,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "security-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 14,
+        "files": 2,
+        "hunks": 4,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.47,
+        "needs_change_risk": 0.25,
+        "review_depth": 1.77,
+        "max_defect": 0.39,
+        "cat_bug": 0.27,
+        "cat_security": 0.05,
+        "cat_test_gap": 0.25,
+        "cat_agent_instructions": 0.11,
+        "cat_stale_text": 0.2
+      },
+      "kinds": [],
+      "hunksAsked": 4,
+      "tokens": 4546
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 399,
+      "title": "agent-outcomes: post-outcome.sh, and hooks that report blocked and ended sessions",
+      "half": "A",
+      "label": 1,
+      "findings": 3,
+      "head": "fdae55cb921bf7f03cefdb46d72b57d290bd92b1",
+      "headFrom": "comment",
+      "base": "1c38c0a17c2c7555976820c9c9fc32a3dccfb355",
+      "issue": 393,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "security-reviewer",
+        "pr-test-analyzer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 807,
+        "files": 20,
+        "hunks": 34,
+        "mdShare": 0.14002478314745972,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.87,
+        "needs_change_risk": 0.82,
+        "review_depth": 3,
+        "max_defect": 0.7,
+        "cat_bug": 0.72,
+        "cat_security": 0.59,
+        "cat_test_gap": 0.63,
+        "cat_agent_instructions": 0.69,
+        "cat_stale_text": 0.7
+      },
+      "kinds": [
+        "bug",
+        "bug",
+        "test_gap"
+      ],
+      "hunksAsked": 30,
+      "tokens": 46073
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 395,
+      "title": "worker: apply an explicit outcome signal; blocked and ended signals",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "c6c19a6467a75b36bc1991effa67d534afc57743",
+      "headFrom": "comment",
+      "base": "ce5e77818a872b1fb89c69fcc01cc58b5ba5f5a1",
+      "issue": 392,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer"
+      ],
+      "features": {
+        "lines": 797,
+        "files": 16,
+        "hunks": 37,
+        "mdShare": 0.020075282308657464,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.78,
+        "needs_change_risk": 0.74,
+        "review_depth": 3,
+        "max_defect": 0.65,
+        "cat_bug": 0.54,
+        "cat_security": 0.32,
+        "cat_test_gap": 0.5,
+        "cat_agent_instructions": 0.35,
+        "cat_stale_text": 0.53
+      },
+      "kinds": [
+        "test_gap"
+      ],
+      "hunksAsked": 30,
+      "tokens": 37145
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 394,
+      "title": "feat(worker): apply a routine's completion; blocked and ended signals",
+      "half": "B",
+      "label": 1,
+      "findings": 4,
+      "head": "03cb7f2042e3c39478047ce98747aee2d636215b",
+      "headFrom": "comment",
+      "base": "ce5e77818a872b1fb89c69fcc01cc58b5ba5f5a1",
+      "issue": 392,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "security-reviewer",
+        "type-design-analyzer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 990,
+        "files": 26,
+        "hunks": 66,
+        "mdShare": 0.07878787878787878,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.88,
+        "needs_change_risk": 0.81,
+        "review_depth": 3,
+        "max_defect": 0.64,
+        "cat_bug": 0.66,
+        "cat_security": 0.39,
+        "cat_test_gap": 0.66,
+        "cat_agent_instructions": 0.59,
+        "cat_stale_text": 0.75
+      },
+      "kinds": [
+        "bug",
+        "bug",
+        "bug",
+        "security"
+      ],
+      "hunksAsked": 30,
+      "tokens": 45340
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 385,
+      "title": "worker: a late push from a rework the watchdog gave up on clears ai-stuck",
+      "half": "A",
+      "label": 1,
+      "findings": 4,
+      "head": "a43febe1babe055dfa5b7a86078d704f8487b543",
+      "headFrom": "comment",
+      "base": "3c0f70ff452f3bcaaf22030c5b79b0c1f04a6d5a",
+      "issue": 384,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 111,
+        "files": 6,
+        "hunks": 15,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.7,
+        "needs_change_risk": 0.66,
+        "review_depth": 2.63,
+        "max_defect": 0.54,
+        "cat_bug": 0.56,
+        "cat_security": 0.09,
+        "cat_test_gap": 0.42,
+        "cat_agent_instructions": 0.13,
+        "cat_stale_text": 0.34
+      },
+      "kinds": [
+        "bug",
+        "test_gap",
+        "bug",
+        "bug"
+      ],
+      "hunksAsked": 15,
+      "tokens": 15624
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 380,
+      "title": "worker: keep ai-stuck on a person's push when no rework was pending",
+      "half": "B",
+      "label": 1,
+      "findings": 1,
+      "head": "7ce6d5a79bc8b36e0aa7a07e163c111369b428a6",
+      "headFrom": "comment",
+      "base": "3b78d874eeea21c704ca4c81908927983cb6ca83",
+      "issue": 348,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "security-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 72,
+        "files": 4,
+        "hunks": 5,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.65,
+        "needs_change_risk": 0.58,
+        "review_depth": 2.31,
+        "max_defect": 0.42,
+        "cat_bug": 0.46,
+        "cat_security": 0.07,
+        "cat_test_gap": 0.23,
+        "cat_agent_instructions": 0.14,
+        "cat_stale_text": 0.3
+      },
+      "kinds": [
+        "bug"
+      ],
+      "hunksAsked": 5,
+      "tokens": 7915
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 378,
+      "title": "fix(cloud-skill-sync): allow local git in routine sessions",
+      "half": "A",
+      "label": 1,
+      "findings": 4,
+      "head": "2dede134c79bf6447af8b7a89f38295ce1c2dae3",
+      "headFrom": "comment",
+      "base": "3b78d874eeea21c704ca4c81908927983cb6ca83",
+      "issue": null,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer",
+        "silent-failure-hunter",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 12,
+        "files": 1,
+        "hunks": 3,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.83,
+        "needs_change_risk": 0.55,
+        "review_depth": 2.9,
+        "max_defect": 0.63,
+        "cat_bug": 0.58,
+        "cat_security": 0.77,
+        "cat_test_gap": 0.7,
+        "cat_agent_instructions": 0.64,
+        "cat_stale_text": 0.45
+      },
+      "kinds": [
+        "security",
+        "security",
+        "security",
+        "stale_text"
+      ],
+      "hunksAsked": 3,
+      "tokens": 3855
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 374,
+      "title": "ci: fail a PR whose plugins/ text tells a session to write a label",
+      "half": "A",
+      "label": 1,
+      "findings": 4,
+      "head": "cca2c392e22743fef06269d872c96dc3643bd593",
+      "headFrom": "comment",
+      "base": "12e479779b65187e177dc2032d825bee0b4e2cbe",
+      "issue": 366,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 118,
+        "files": 7,
+        "hunks": 7,
+        "mdShare": 0.1440677966101695,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.84,
+        "needs_change_risk": 0.72,
+        "review_depth": 2.46,
+        "max_defect": 0.73,
+        "cat_bug": 0.65,
+        "cat_security": 0.21,
+        "cat_test_gap": 0.33,
+        "cat_agent_instructions": 0.25,
+        "cat_stale_text": 0.51
+      },
+      "kinds": [
+        "bug",
+        "bug",
+        "bug",
+        "test_gap"
+      ],
+      "hunksAsked": 7,
+      "tokens": 8385
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 371,
+      "title": "skills: loop skills do the job and report the outcome, nothing else",
+      "half": "B",
+      "label": 1,
+      "findings": 2,
+      "head": "727813348c9ee16332deee3b36b89d316304240b",
+      "headFrom": "comment",
+      "base": "c864477e3e9666b0de33e04991349fb7cf1274ef",
+      "issue": 365,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 660,
+        "files": 17,
+        "hunks": 52,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.79,
+        "needs_change_risk": 0.8,
+        "review_depth": 2.87,
+        "max_defect": 0.68,
+        "cat_bug": 0.32,
+        "cat_security": 0.2,
+        "cat_test_gap": 0.44,
+        "cat_agent_instructions": 0.67,
+        "cat_stale_text": 0.56
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions"
+      ],
+      "hunksAsked": 30,
+      "tokens": 46696
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 367,
+      "title": "worker: the Worker applies every lane label; four outcomes replace the sessions' last label writes",
+      "half": "B",
+      "label": 1,
+      "findings": 3,
+      "head": "a7197d91670a31e8c600648ea745a72bffc72a5d",
+      "headFrom": "comment",
+      "base": "642a0abc39fff56b2c1de702cf31b60446b19f35",
+      "issue": 364,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 500,
+        "files": 20,
+        "hunks": 33,
+        "mdShare": 0.01,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.81,
+        "needs_change_risk": 0.82,
+        "review_depth": 3,
+        "max_defect": 0.6,
+        "cat_bug": 0.57,
+        "cat_security": 0.19,
+        "cat_test_gap": 0.61,
+        "cat_agent_instructions": 0.53,
+        "cat_stale_text": 0.57
+      },
+      "kinds": [
+        "bug",
+        "bug",
+        "test_gap"
+      ],
+      "hunksAsked": 30,
+      "tokens": 34943
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 362,
+      "title": "worker: test a GET answered 5xx then 403 with the GitHub App configured",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "4c0a3e82f673858ab414458425718c9bb7f34587",
+      "headFrom": "comment",
+      "base": "e4c35fab3c003debb8a74087aa98e07841a8846d",
+      "issue": 341,
+      "reviewersRan": [
+        "code-reviewer",
+        "pr-test-analyzer",
+        "silent-failure-hunter",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 39,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.44,
+        "needs_change_risk": 0.3,
+        "review_depth": 1.65,
+        "max_defect": 0.29,
+        "cat_bug": 0.15,
+        "cat_security": 0.08,
+        "cat_test_gap": 0.28,
+        "cat_agent_instructions": 0.07,
+        "cat_stale_text": 0.23
+      },
+      "kinds": [],
+      "hunksAsked": 1,
+      "tokens": 3622
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 354,
+      "title": "review/rework: findings outside the issue's agreed scope are noted, not built",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "ed5bfb6aae157d98916dd95d49052898121ba27a",
+      "headFrom": "comment",
+      "base": "81250a171dd388b827d8fedcb9a84be94daf8be6",
+      "issue": 347,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 18,
+        "files": 2,
+        "hunks": 3,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.72,
+        "needs_change_risk": 0.47,
+        "review_depth": 2.12,
+        "max_defect": 0.4,
+        "cat_bug": 0.11,
+        "cat_security": 0.04,
+        "cat_test_gap": 0.65,
+        "cat_agent_instructions": 0.58,
+        "cat_stale_text": 0.2
+      },
+      "kinds": [
+        "agent_instructions"
+      ],
+      "hunksAsked": 3,
+      "tokens": 4508
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 353,
+      "title": "worker: the watchdog reads the routine's outcome comment before moving to ai-stuck",
+      "half": "A",
+      "label": 1,
+      "findings": 3,
+      "head": "c525334c8ed7020f4994ed2258da8fac0a35735e",
+      "headFrom": "comment-short",
+      "base": "f6aef28f1ffe78e2e4c7de8721a0986a65de3bd8",
+      "issue": 349,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 248,
+        "files": 7,
+        "hunks": 17,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.79,
+        "needs_change_risk": 0.7,
+        "review_depth": 2.77,
+        "max_defect": 0.7,
+        "cat_bug": 0.57,
+        "cat_security": 0.15,
+        "cat_test_gap": 0.37,
+        "cat_agent_instructions": 0.21,
+        "cat_stale_text": 0.38
+      },
+      "kinds": [
+        "bug",
+        "bug",
+        "test_gap"
+      ],
+      "hunksAsked": 17,
+      "tokens": 18950
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 346,
+      "title": "fix(worker): one discussion fire while an earlier one is unanswered",
+      "half": "B",
+      "label": 1,
+      "findings": 2,
+      "head": "cea133861573df5ed6e283fc56ca13d4d21d6031",
+      "headFrom": "comment",
+      "base": "dfead86899219686749b8a5fad2efd3070f090c0",
+      "issue": 345,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 138,
+        "files": 5,
+        "hunks": 12,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.7,
+        "needs_change_risk": 0.62,
+        "review_depth": 2.38,
+        "max_defect": 0.56,
+        "cat_bug": 0.46,
+        "cat_security": 0.1,
+        "cat_test_gap": 0.38,
+        "cat_agent_instructions": 0.14,
+        "cat_stale_text": 0.29
+      },
+      "kinds": [
+        "bug",
+        "bug"
+      ],
+      "hunksAsked": 12,
+      "tokens": 13965
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 344,
+      "title": "auto-release-loop: reuse the release branch on a re-run, stop if dev PRs are missing",
+      "half": "B",
+      "label": 1,
+      "findings": 5,
+      "head": "f73ba8b0b1c6c00421dccb55ab10ed5a48c75ead",
+      "headFrom": "comment",
+      "base": "dfead86899219686749b8a5fad2efd3070f090c0",
+      "issue": 317,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 25,
+        "files": 2,
+        "hunks": 2,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.77,
+        "needs_change_risk": 0.69,
+        "review_depth": 2.32,
+        "max_defect": 0.45,
+        "cat_bug": 0.18,
+        "cat_security": 0.09,
+        "cat_test_gap": 0.59,
+        "cat_agent_instructions": 0.62,
+        "cat_stale_text": 0.25
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions",
+        "security"
+      ],
+      "hunksAsked": 2,
+      "tokens": 4565
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 343,
+      "title": "review-loop: settle earlier rounds' findings, list below-bar notes on a pass",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "a43a23261dcbb04260089af8a5d4fe391dfd4549",
+      "headFrom": "comment",
+      "base": "5e2f850503d31026227504f9fffa7b180736899c",
+      "issue": 342,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 26,
+        "files": 1,
+        "hunks": 3,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.54,
+        "needs_change_risk": 0.41,
+        "review_depth": 2.01,
+        "max_defect": 0.41,
+        "cat_bug": 0.08,
+        "cat_security": 0.03,
+        "cat_test_gap": 0.53,
+        "cat_agent_instructions": 0.47,
+        "cat_stale_text": 0.16
+      },
+      "kinds": [
+        "agent_instructions"
+      ],
+      "hunksAsked": 3,
+      "tokens": 4779
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 336,
+      "title": "fix(worker): a GET GitHub answers 502/503/504 is tried once more",
+      "half": "A",
+      "label": 1,
+      "findings": 2,
+      "head": "9d719803f534aa7d2df77d7eb282a9ae03ffc512",
+      "headFrom": "comment",
+      "base": "a798a0e4e2c51ddfabd08a864d4e8be8d7e1eb66",
+      "issue": null,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 46,
+        "files": 3,
+        "hunks": 4,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.59,
+        "needs_change_risk": 0.28,
+        "review_depth": 1.96,
+        "max_defect": 0.53,
+        "cat_bug": 0.28,
+        "cat_security": 0.05,
+        "cat_test_gap": 0.29,
+        "cat_agent_instructions": 0.1,
+        "cat_stale_text": 0.31
+      },
+      "kinds": [
+        "stale_text",
+        "bug",
+        "stale_text",
+        "bug"
+      ],
+      "hunksAsked": 4,
+      "tokens": 5255
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 335,
+      "title": "docs: rework-loop and merge-flow post a summary comment, no agent-outcome marker",
+      "half": "B",
+      "label": 1,
+      "findings": 2,
+      "head": "f7b64d253aabdcf04c8782fa194c6e97ad751e62",
+      "headFrom": "review",
+      "base": "a798a0e4e2c51ddfabd08a864d4e8be8d7e1eb66",
+      "issue": 334,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 10,
+        "files": 2,
+        "hunks": 2,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.51,
+        "needs_change_risk": 0.2,
+        "review_depth": 1.46,
+        "max_defect": 0.29,
+        "cat_bug": 0.05,
+        "cat_security": 0.03,
+        "cat_test_gap": 0.21,
+        "cat_agent_instructions": 0.3,
+        "cat_stale_text": 0.24
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions"
+      ],
+      "hunksAsked": 2,
+      "tokens": 3362
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 330,
+      "title": "worker: a person's rework on a PR in review goes back to ai-reviewing",
+      "half": "A",
+      "label": 1,
+      "findings": 2,
+      "head": "a81e559a598fe5c66f6e793c0a10fdc9c5a0b445",
+      "headFrom": "comment",
+      "base": "976cea9c4bd763db92cbaa70860e2f95f490e7d5",
+      "issue": 328,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer",
+        "pr-test-analyzer",
+        "silent-failure-hunter"
+      ],
+      "features": {
+        "lines": 44,
+        "files": 2,
+        "hunks": 3,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.66,
+        "needs_change_risk": 0.5,
+        "review_depth": 2.15,
+        "max_defect": 0.58,
+        "cat_bug": 0.39,
+        "cat_security": 0.06,
+        "cat_test_gap": 0.29,
+        "cat_agent_instructions": 0.2,
+        "cat_stale_text": 0.29
+      },
+      "kinds": [
+        "bug",
+        "bug"
+      ],
+      "hunksAsked": 3,
+      "tokens": 5241
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 327,
+      "title": "docs(deploy): say where to look when a deploy or webhook looks stuck",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "429289eb7ee039c2d060277335b6f7e871e851fc",
+      "headFrom": "comment",
+      "base": "88f181e19904744ef8e3d8b287d90919ef291fbc",
+      "issue": 326,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 9,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 1,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.43,
+        "needs_change_risk": 0.15,
+        "review_depth": 1.38,
+        "max_defect": 0.27,
+        "cat_bug": 0.04,
+        "cat_security": 0.03,
+        "cat_test_gap": 0.07,
+        "cat_agent_instructions": 0.17,
+        "cat_stale_text": 0.44
+      },
+      "kinds": [],
+      "hunksAsked": 1,
+      "tokens": 2642
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 322,
+      "title": "fix(worker): a rate-limited routine fire is deferred to the API's time, not dropped",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "bd64aa3a9104565329377010c67031e43c2d0df9",
+      "headFrom": "review",
+      "base": "c02cc58522c56310319b9394707966a01587b0ba",
+      "issue": null,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "security-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 172,
+        "files": 7,
+        "hunks": 15,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.73,
+        "needs_change_risk": 0.72,
+        "review_depth": 2.83,
+        "max_defect": 0.55,
+        "cat_bug": 0.46,
+        "cat_security": 0.14,
+        "cat_test_gap": 0.35,
+        "cat_agent_instructions": 0.11,
+        "cat_stale_text": 0.47
+      },
+      "kinds": [
+        "bug"
+      ],
+      "hunksAsked": 15,
+      "tokens": 17401
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 320,
+      "title": "fix(review-loop): always spawn the reviewers, whatever the diff's size",
+      "half": "B",
+      "label": 1,
+      "findings": 2,
+      "head": "028f229046ae1d28875358df42e80238b603d569",
+      "headFrom": "comment-short",
+      "base": "c8d78d7bdfad449be12376d96550e5566aeb708e",
+      "issue": null,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 7,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.35,
+        "needs_change_risk": 0.24,
+        "review_depth": 1.74,
+        "max_defect": 0.25,
+        "cat_bug": 0.09,
+        "cat_security": 0.05,
+        "cat_test_gap": 0.21,
+        "cat_agent_instructions": 0.23,
+        "cat_stale_text": 0.22
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions"
+      ],
+      "hunksAsked": 1,
+      "tokens": 2001
+    },
+    {
+      "repo": "hifi-phil/umbraco-mcp-ops",
+      "number": 318,
+      "title": "auto-release-loop: on re-run, merge dev into an existing release branch",
+      "half": "A",
+      "label": 1,
+      "findings": 4,
+      "head": "1bf1484a0f13732a83898ddada90e290cc9b3d86",
+      "headFrom": "comment",
+      "base": "c8d78d7bdfad449be12376d96550e5566aeb708e",
+      "issue": 317,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 21,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 1,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.86,
+        "needs_change_risk": 0.79,
+        "review_depth": 2.49,
+        "max_defect": 0.63,
+        "cat_bug": 0.34,
+        "cat_security": 0.16,
+        "cat_test_gap": 0.71,
+        "cat_agent_instructions": 0.74,
+        "cat_stale_text": 0.33
+      },
+      "kinds": [
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions",
+        "agent_instructions"
+      ],
+      "hunksAsked": 1,
+      "tokens": 3203
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 109,
+      "title": "Document cursor paging in list-prevalue-sources and guard paginated descriptions",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "928122de214ea3519e68715d6d002a0cff2bd70c",
+      "headFrom": "outcome",
+      "base": "d3e7d99d1a242b8418b77bf081c570c6c3a99d51",
+      "issue": 108,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 10,
+        "files": 2,
+        "hunks": 2,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.44,
+        "needs_change_risk": 0.14,
+        "review_depth": 1.41,
+        "max_defect": 0.34,
+        "cat_bug": 0.13,
+        "cat_security": 0.03,
+        "cat_test_gap": 0.19,
+        "cat_agent_instructions": 0.15,
+        "cat_stale_text": 0.13
+      },
+      "kinds": [],
+      "hunksAsked": 2,
+      "tokens": 2932
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 107,
+      "title": "Document cursor paging in form audit-log and version-list tool descriptions",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "88bd2133a0f8e35cb716d16f3372621db84bed18",
+      "headFrom": "outcome",
+      "base": "566d617f6fdfc3f5540787a0487e05266df1aa5e",
+      "issue": 97,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 6,
+        "files": 2,
+        "hunks": 2,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.25,
+        "needs_change_risk": 0.1,
+        "review_depth": 1.12,
+        "max_defect": 0.23,
+        "cat_bug": 0.06,
+        "cat_security": 0.03,
+        "cat_test_gap": 0.14,
+        "cat_agent_instructions": 0.12,
+        "cat_stale_text": 0.14
+      },
+      "kinds": [],
+      "hunksAsked": 2,
+      "tokens": 2899
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 106,
+      "title": "fix(export): surface the API's error from download-export-file; require formId/fileName",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "f65ad9e4dc22f2f4216a9941a05d4a360f67eb7d",
+      "headFrom": "outcome",
+      "base": "566d617f6fdfc3f5540787a0487e05266df1aa5e",
+      "issue": 95,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 27,
+        "files": 2,
+        "hunks": 5,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.6,
+        "needs_change_risk": 0.28,
+        "review_depth": 2.17,
+        "max_defect": 0.48,
+        "cat_bug": 0.3,
+        "cat_security": 0.1,
+        "cat_test_gap": 0.25,
+        "cat_agent_instructions": 0.14,
+        "cat_stale_text": 0.15
+      },
+      "kinds": [],
+      "hunksAsked": 5,
+      "tokens": 4921
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 105,
+      "title": "Fix folder tool descriptions: no data sources; is-folder-empty warns on unknown IDs",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "ad8a94ceba6618370fbedbb0e41584cc6b9d48b3",
+      "headFrom": "outcome",
+      "base": "566d617f6fdfc3f5540787a0487e05266df1aa5e",
+      "issue": 96,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 16,
+        "files": 3,
+        "hunks": 5,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.49,
+        "needs_change_risk": 0.16,
+        "review_depth": 1.3,
+        "max_defect": 0.39,
+        "cat_bug": 0.21,
+        "cat_security": 0.07,
+        "cat_test_gap": 0.7,
+        "cat_agent_instructions": 0.3,
+        "cat_stale_text": 0.39
+      },
+      "kinds": [],
+      "hunksAsked": 5,
+      "tokens": 4783
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 104,
+      "title": "Document that execute-record-action skips unknown record keys",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "bdfd5f68d13276cbb4bc67ec3c30a4ce7597fee3",
+      "headFrom": "outcome",
+      "base": "566d617f6fdfc3f5540787a0487e05266df1aa5e",
+      "issue": 94,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 3,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.33,
+        "needs_change_risk": 0.14,
+        "review_depth": 1.38,
+        "max_defect": 0.2,
+        "cat_bug": 0.11,
+        "cat_security": 0.12,
+        "cat_test_gap": 0.48,
+        "cat_agent_instructions": 0.2,
+        "cat_stale_text": 0.11
+      },
+      "kinds": [],
+      "hunksAsked": 1,
+      "tokens": 1956
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 103,
+      "title": "Say get-forms-are-referenced is cursor-paged, 20 per page",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "f84776d67a91ad69fb9feab6ca59f93f514afca5",
+      "headFrom": "outcome",
+      "base": "566d617f6fdfc3f5540787a0487e05266df1aa5e",
+      "issue": 93,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer",
+        "comment-analyzer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "type-design-analyzer",
+        "code-simplifier"
+      ],
+      "features": {
+        "lines": 2,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.37,
+        "needs_change_risk": 0.13,
+        "review_depth": 1.48,
+        "max_defect": 0.32,
+        "cat_bug": 0.09,
+        "cat_security": 0.03,
+        "cat_test_gap": 0.34,
+        "cat_agent_instructions": 0.23,
+        "cat_stale_text": 0.19
+      },
+      "kinds": [],
+      "hunksAsked": 1,
+      "tokens": 2269
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 102,
+      "title": "docs: correct npm run test description and USE_MOCK_API note",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "0618fe985e475af83915a4af14e48ec234246ff3",
+      "headFrom": "outcome",
+      "base": "566d617f6fdfc3f5540787a0487e05266df1aa5e",
+      "issue": 92,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer",
+        "silent-failure-hunter"
+      ],
+      "features": {
+        "lines": 6,
+        "files": 2,
+        "hunks": 2,
+        "mdShare": 0.3333333333333333,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.44,
+        "needs_change_risk": 0.18,
+        "review_depth": 1.6,
+        "max_defect": 0.28,
+        "cat_bug": 0.13,
+        "cat_security": 0.05,
+        "cat_test_gap": 0.16,
+        "cat_agent_instructions": 0.34,
+        "cat_stale_text": 0.47
+      },
+      "kinds": [],
+      "hunksAsked": 2,
+      "tokens": 2715
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 101,
+      "title": "fix: add-form-fields group description says an omitted group goes into the last fieldset",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "81747d391c16c6352a7861e25281e98902263112",
+      "headFrom": "outcome",
+      "base": "566d617f6fdfc3f5540787a0487e05266df1aa5e",
+      "issue": 90,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 43,
+        "files": 2,
+        "hunks": 2,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.43,
+        "needs_change_risk": 0.21,
+        "review_depth": 1.73,
+        "max_defect": 0.44,
+        "cat_bug": 0.15,
+        "cat_security": 0.03,
+        "cat_test_gap": 0.17,
+        "cat_agent_instructions": 0.19,
+        "cat_stale_text": 0.2
+      },
+      "kinds": [],
+      "hunksAsked": 2,
+      "tokens": 3500
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 100,
+      "title": "fix(data-source): point create-data-source at list-data-source-types",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "005cfcad0e488dafdabceb0319a3d7ba7e6ecde9",
+      "headFrom": "outcome",
+      "base": "566d617f6fdfc3f5540787a0487e05266df1aa5e",
+      "issue": 91,
+      "reviewersRan": [
+        "code-reviewer"
+      ],
+      "features": {
+        "lines": 4,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.17,
+        "needs_change_risk": 0.08,
+        "review_depth": 1.22,
+        "max_defect": 0.08,
+        "cat_bug": 0.19,
+        "cat_security": 0.03,
+        "cat_test_gap": 0.36,
+        "cat_agent_instructions": 0.24,
+        "cat_stale_text": 0.33
+      },
+      "kinds": [],
+      "hunksAsked": 1,
+      "tokens": 1949
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 99,
+      "title": "fix: serialise object query params as deepObject (get-form-definition additionalData)",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "a26169aa5d344cde966ee11ac2e4932d4d04bc4e",
+      "headFrom": "outcome",
+      "base": "566d617f6fdfc3f5540787a0487e05266df1aa5e",
+      "issue": 88,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "security-reviewer",
+        "type-design-analyzer",
+        "comment-analyzer",
+        "code-simplifier"
+      ],
+      "features": {
+        "lines": 28,
+        "files": 2,
+        "hunks": 3,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.58,
+        "needs_change_risk": 0.3,
+        "review_depth": 1.91,
+        "max_defect": 0.67,
+        "cat_bug": 0.42,
+        "cat_security": 0.07,
+        "cat_test_gap": 0.25,
+        "cat_agent_instructions": 0.1,
+        "cat_stale_text": 0.13
+      },
+      "kinds": [],
+      "hunksAsked": 3,
+      "tokens": 3839
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 98,
+      "title": "fix: get-record-workflow-audit-trail description names workflowKey",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "4e22f1d11a3573a3e96ac82c96d6f7903b93c1a3",
+      "headFrom": "outcome",
+      "base": "566d617f6fdfc3f5540787a0487e05266df1aa5e",
+      "issue": 89,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer",
+        "comment-analyzer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 6,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.43,
+        "needs_change_risk": 0.1,
+        "review_depth": 1.48,
+        "max_defect": 0.34,
+        "cat_bug": 0.14,
+        "cat_security": 0.03,
+        "cat_test_gap": 0.3,
+        "cat_agent_instructions": 0.47,
+        "cat_stale_text": 0.31
+      },
+      "kinds": [],
+      "hunksAsked": 1,
+      "tokens": 2085
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 87,
+      "title": "ci: add report-only Jev triage (shadow) job",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "e45422d569854a774f3efe6e9be2651132a26b28",
+      "headFrom": "outcome",
+      "base": "2f74c2aef1a6ae4cf9cb17c3f5baca4df61c8bf4",
+      "issue": 86,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 44,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.81,
+        "needs_change_risk": 0.63,
+        "review_depth": 2.44,
+        "max_defect": 0.75,
+        "cat_bug": 0.63,
+        "cat_security": 0.59,
+        "cat_test_gap": 0.47,
+        "cat_agent_instructions": 0.4,
+        "cat_stale_text": 0.44
+      },
+      "kinds": [],
+      "hunksAsked": 1,
+      "tokens": 3113
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 85,
+      "title": "Copy Forms templates from the pinned version only",
+      "half": "B",
+      "label": 1,
+      "findings": 1,
+      "head": "ce94b4a169a14aced7ce444d729241224673deed",
+      "headFrom": "outcome",
+      "base": "2f74c2aef1a6ae4cf9cb17c3f5baca4df61c8bf4",
+      "issue": 84,
+      "reviewersRan": [
+        "code-reviewer"
+      ],
+      "features": {
+        "lines": 12,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.67,
+        "needs_change_risk": 0.3,
+        "review_depth": 2,
+        "max_defect": 0.59,
+        "cat_bug": 0.54,
+        "cat_security": 0.1,
+        "cat_test_gap": 0.65,
+        "cat_agent_instructions": 0.18,
+        "cat_stale_text": 0.29
+      },
+      "kinds": [
+        "bug"
+      ],
+      "hunksAsked": 1,
+      "tokens": 2730
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 83,
+      "title": "Copy Forms templates to disk in the demo site; test the scaffold happy path",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "110c2c93baaa2d69e848bc2f20597b509d298e54",
+      "headFrom": "outcome",
+      "base": "33b5d517ad90b4eee90cb59a254a376904cc8066",
+      "issue": 81,
+      "reviewersRan": [
+        "code-reviewer",
+        "pr-test-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 169,
+        "files": 5,
+        "hunks": 4,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.77,
+        "needs_change_risk": 0.62,
+        "review_depth": 2.48,
+        "max_defect": 0.48,
+        "cat_bug": 0.42,
+        "cat_security": 0.29,
+        "cat_test_gap": 0.47,
+        "cat_agent_instructions": 0.23,
+        "cat_stale_text": 0.44
+      },
+      "kinds": [
+        "test_gap"
+      ],
+      "hunksAsked": 4,
+      "tokens": 6817
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 82,
+      "title": "import-form: document the CMS temporary-file fileKey and test the round trip",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "7910e8ac82495ff632d4de662f45c246e6046bb4",
+      "headFrom": "outcome",
+      "base": "98953b24c68932eb6d9a8ad9b7c0a93ee1ed6d21",
+      "issue": 80,
+      "reviewersRan": [
+        "code-reviewer",
+        "pr-test-analyzer",
+        "security-reviewer",
+        "silent-failure-hunter",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 107,
+        "files": 2,
+        "hunks": 3,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.8,
+        "needs_change_risk": 0.67,
+        "review_depth": 2.9,
+        "max_defect": 0.58,
+        "cat_bug": 0.44,
+        "cat_security": 0.44,
+        "cat_test_gap": 0.39,
+        "cat_agent_instructions": 0.34,
+        "cat_stale_text": 0.4
+      },
+      "kinds": [],
+      "hunksAsked": 3,
+      "tokens": 5064
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 79,
+      "title": "refactor: remove withBodyDecorators, use withStandardDecorators",
+      "half": "B",
+      "label": 1,
+      "findings": 1,
+      "head": "32fec02320d402f7264fe036fbb6ade7c21c7d67",
+      "headFrom": "outcome",
+      "base": "4a29a5aedcd3689bc3646ac8f0b558494b5c0698",
+      "issue": 74,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 474,
+        "files": 13,
+        "hunks": 24,
+        "mdShare": 0.03375527426160337,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.66,
+        "needs_change_risk": 0.6,
+        "review_depth": 2.62,
+        "max_defect": 0.38,
+        "cat_bug": 0.43,
+        "cat_security": 0.57,
+        "cat_test_gap": 0.6,
+        "cat_agent_instructions": 0.27,
+        "cat_stale_text": 0.45
+      },
+      "kinds": [],
+      "hunksAsked": 24,
+      "tokens": 24105
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 78,
+      "title": "fix(form): export-form takes the form's own ID",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "34087734bbbc82f41c27ab8b38f88ded7d7cb056",
+      "headFrom": "outcome",
+      "base": "bc4e05ff7ff0431afa420defee4de6869168243b",
+      "issue": 72,
+      "reviewersRan": [
+        "code-reviewer",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer",
+        "silent-failure-hunter"
+      ],
+      "features": {
+        "lines": 46,
+        "files": 2,
+        "hunks": 3,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.7,
+        "needs_change_risk": 0.37,
+        "review_depth": 2.28,
+        "max_defect": 0.63,
+        "cat_bug": 0.36,
+        "cat_security": 0.13,
+        "cat_test_gap": 0.34,
+        "cat_agent_instructions": 0.26,
+        "cat_stale_text": 0.34
+      },
+      "kinds": [
+        "stale_text"
+      ],
+      "hunksAsked": 3,
+      "tokens": 4277
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 75,
+      "title": "fix(data-source): list-data-sources description pages via cursor, not skip/take",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "68bbffec43ad7957e66ad009170426a1a1bfe98c",
+      "headFrom": "outcome",
+      "base": "bc4e05ff7ff0431afa420defee4de6869168243b",
+      "issue": 73,
+      "reviewersRan": [
+        "code-reviewer"
+      ],
+      "features": {
+        "lines": 12,
+        "files": 2,
+        "hunks": 3,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.53,
+        "needs_change_risk": 0.18,
+        "review_depth": 1.63,
+        "max_defect": 0.55,
+        "cat_bug": 0.17,
+        "cat_security": 0.04,
+        "cat_test_gap": 0.27,
+        "cat_agent_instructions": 0.27,
+        "cat_stale_text": 0.25
+      },
+      "kinds": [
+        "stale_text"
+      ],
+      "hunksAsked": 3,
+      "tokens": 3724
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 71,
+      "title": "fix(record): default sortBy so get-record-page-number returns a page number",
+      "half": "A",
+      "label": 1,
+      "findings": 2,
+      "head": "cfe13d2ed9c41f8dcafa19e129111828ab91210c",
+      "headFrom": "comment",
+      "base": "898a3ee669001c10e6ea5a3a74d40f9ace805859",
+      "issue": 62,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 85,
+        "files": 3,
+        "hunks": 8,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.71,
+        "needs_change_risk": 0.52,
+        "review_depth": 2.62,
+        "max_defect": 0.41,
+        "cat_bug": 0.44,
+        "cat_security": 0.04,
+        "cat_test_gap": 0.34,
+        "cat_agent_instructions": 0.19,
+        "cat_stale_text": 0.52
+      },
+      "kinds": [
+        "bug",
+        "agent_instructions"
+      ],
+      "hunksAsked": 8,
+      "tokens": 9469
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 70,
+      "title": "docs: note that the demo site needs the .NET 11 SDK",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "61bb138e003322261d2d414d91a799d95be70559",
+      "headFrom": "comment",
+      "base": "43da6db3532097622a1ae1ead6a32cf397b3604d",
+      "issue": 69,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 5,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 1,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.83,
+        "needs_change_risk": 0.13,
+        "review_depth": 1.22,
+        "max_defect": 0.18,
+        "cat_bug": 0.05,
+        "cat_security": 0.02,
+        "cat_test_gap": 0.06,
+        "cat_agent_instructions": 0.14,
+        "cat_stale_text": 0.21
+      },
+      "kinds": [],
+      "hunksAsked": 1,
+      "tokens": 2082
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 65,
+      "title": "test(record): seed real records in search, metadata and page-number tests",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "2fbfb4435da700920971134982682771736fd25e",
+      "headFrom": "comment",
+      "base": "2668994db26759e2effca2ece18ec9bc09261189",
+      "issue": 46,
+      "reviewersRan": [
+        "code-reviewer",
+        "pr-test-analyzer",
+        "silent-failure-hunter",
+        "comment-analyzer",
+        "security-reviewer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 129,
+        "files": 4,
+        "hunks": 5,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.62,
+        "needs_change_risk": 0.57,
+        "review_depth": 1.98,
+        "max_defect": 0.5,
+        "cat_bug": 0.23,
+        "cat_security": 0.06,
+        "cat_test_gap": 0.42,
+        "cat_agent_instructions": 0.14,
+        "cat_stale_text": 0.32
+      },
+      "kinds": [],
+      "hunksAsked": 5,
+      "tokens": 7978
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 64,
+      "title": "Make generate-form-export accept the export type alias or id",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "70d0d06048a94cb625c286df0030b8c8f8d45e4e",
+      "headFrom": "comment",
+      "base": "1e8d45c0c646e4a7d9062ebfb1cd1d21c894819f",
+      "issue": 47,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 271,
+        "files": 7,
+        "hunks": 10,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.88,
+        "needs_change_risk": 0.77,
+        "review_depth": 2.87,
+        "max_defect": 0.66,
+        "cat_bug": 0.56,
+        "cat_security": 0.13,
+        "cat_test_gap": 0.63,
+        "cat_agent_instructions": 0.27,
+        "cat_stale_text": 0.6
+      },
+      "kinds": [],
+      "hunksAsked": 10,
+      "tokens": 13458
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 61,
+      "title": "Describe cursor paging in the four paginated form tools",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "1e615f4211bb4b0d87a033c2d11f6bbba893d8f7",
+      "headFrom": "comment",
+      "base": "cac847d1362d51602294d3bbeaa94f5a83c3286e",
+      "issue": 48,
+      "reviewersRan": [
+        "code-reviewer",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "silent-failure-hunter",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 33,
+        "files": 5,
+        "hunks": 5,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.54,
+        "needs_change_risk": 0.32,
+        "review_depth": 1.86,
+        "max_defect": 0.57,
+        "cat_bug": 0.18,
+        "cat_security": 0.03,
+        "cat_test_gap": 0.48,
+        "cat_agent_instructions": 0.31,
+        "cat_stale_text": 0.37
+      },
+      "kinds": [],
+      "hunksAsked": 5,
+      "tokens": 6299
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 60,
+      "title": "Use the SDK's toProblemDetails for API errors",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "41d64bdd9d7c065ae9d0dacec6ddb1756e5ee1b2",
+      "headFrom": "comment",
+      "base": "cac847d1362d51602294d3bbeaa94f5a83c3286e",
+      "issue": 50,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 133,
+        "files": 18,
+        "hunks": 41,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.67,
+        "needs_change_risk": 0.56,
+        "review_depth": 1.97,
+        "max_defect": 0.32,
+        "cat_bug": 0.24,
+        "cat_security": 0.06,
+        "cat_test_gap": 0.79,
+        "cat_agent_instructions": 0.14,
+        "cat_stale_text": 0.22
+      },
+      "kinds": [],
+      "hunksAsked": 30,
+      "tokens": 24114
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 59,
+      "title": "fix(search-records): return nextCursor so every page is reachable",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "bd821d4605ee116de9deea8fdbc56b1c5cef09a2",
+      "headFrom": "comment",
+      "base": "b82684f2324bb65fb98a113bc9f26f4a9f26a7a9",
+      "issue": 42,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 80,
+        "files": 2,
+        "hunks": 6,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.67,
+        "needs_change_risk": 0.51,
+        "review_depth": 2.4,
+        "max_defect": 0.56,
+        "cat_bug": 0.47,
+        "cat_security": 0.07,
+        "cat_test_gap": 0.25,
+        "cat_agent_instructions": 0.26,
+        "cat_stale_text": 0.31
+      },
+      "kinds": [],
+      "hunksAsked": 6,
+      "tokens": 7433
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 58,
+      "title": "Fix skip/take lost to cursor paging on record page-number, metadata and export tools",
+      "half": "A",
+      "label": 1,
+      "findings": 2,
+      "head": "b68aea8ea923f56b4367a15b5755fab6d61ac50c",
+      "headFrom": "comment",
+      "base": "be998e6fb9ca3ea5cffd9e68f582ef35721dd183",
+      "issue": 43,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer",
+        "type-design-analyzer",
+        "code-simplifier"
+      ],
+      "features": {
+        "lines": 111,
+        "files": 6,
+        "hunks": 15,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.64,
+        "needs_change_risk": 0.56,
+        "review_depth": 2.83,
+        "max_defect": 0.63,
+        "cat_bug": 0.43,
+        "cat_security": 0.06,
+        "cat_test_gap": 0.42,
+        "cat_agent_instructions": 0.2,
+        "cat_stale_text": 0.34
+      },
+      "kinds": [
+        "bug",
+        "test_gap"
+      ],
+      "hunksAsked": 15,
+      "tokens": 13886
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 57,
+      "title": "Require confirm: true on the permanently-destructive tools",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "fc6dca2e629eed87ceb75ab3a8dca0e0440c1ef4",
+      "headFrom": "comment",
+      "base": "b82684f2324bb65fb98a113bc9f26f4a9f26a7a9",
+      "issue": 52,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "type-design-analyzer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 118,
+        "files": 17,
+        "hunks": 36,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.61,
+        "needs_change_risk": 0.55,
+        "review_depth": 2.88,
+        "max_defect": 0.58,
+        "cat_bug": 0.27,
+        "cat_security": 0.17,
+        "cat_test_gap": 0.44,
+        "cat_agent_instructions": 0.38,
+        "cat_stale_text": 0.33
+      },
+      "kinds": [],
+      "hunksAsked": 30,
+      "tokens": 28232
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 56,
+      "title": "fix: keep server error details in Delivery API tools",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "77ab0e2cd8c9f4c20f87e777ac42e51d40f27f47",
+      "headFrom": "comment",
+      "base": "677e5cbacee409e87374d3c6abc79c090e525940",
+      "issue": 45,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "security-reviewer",
+        "comment-analyzer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 133,
+        "files": 5,
+        "hunks": 7,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.68,
+        "needs_change_risk": 0.46,
+        "review_depth": 2.72,
+        "max_defect": 0.46,
+        "cat_bug": 0.4,
+        "cat_security": 0.22,
+        "cat_test_gap": 0.31,
+        "cat_agent_instructions": 0.14,
+        "cat_stale_text": 0.3
+      },
+      "kinds": [],
+      "hunksAsked": 7,
+      "tokens": 8698
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 55,
+      "title": "fix(folder): create-folder returns an error result when the create fails",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "08b74897af3178ac7c6c1d4459ad58b6a3e2fc34",
+      "headFrom": "comment",
+      "base": "677e5cbacee409e87374d3c6abc79c090e525940",
+      "issue": 44,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "type-design-analyzer",
+        "security-reviewer",
+        "comment-analyzer"
+      ],
+      "features": {
+        "lines": 26,
+        "files": 3,
+        "hunks": 5,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.57,
+        "needs_change_risk": 0.28,
+        "review_depth": 2.02,
+        "max_defect": 0.49,
+        "cat_bug": 0.24,
+        "cat_security": 0.07,
+        "cat_test_gap": 0.3,
+        "cat_agent_instructions": 0.1,
+        "cat_stale_text": 0.23
+      },
+      "kinds": [],
+      "hunksAsked": 5,
+      "tokens": 4825
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 54,
+      "title": "docs: sync endpoint analysis, CLAUDE.md and README with the code",
+      "half": "B",
+      "label": 1,
+      "findings": 1,
+      "head": "72d06dab7a1e9aeb0da254e865323669cdc6db99",
+      "headFrom": "comment",
+      "base": "677e5cbacee409e87374d3c6abc79c090e525940",
+      "issue": 51,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 246,
+        "files": 4,
+        "hunks": 6,
+        "mdShare": 0.9959349593495935,
+        "touchesInstructions": true
+      },
+      "scores": {
+        "needs_change": 0.78,
+        "needs_change_risk": 0.73,
+        "review_depth": 2.32,
+        "max_defect": 0.24,
+        "cat_bug": 0.14,
+        "cat_security": 0.09,
+        "cat_test_gap": 0.23,
+        "cat_agent_instructions": 0.39,
+        "cat_stale_text": 0.54
+      },
+      "kinds": [
+        "stale_text"
+      ],
+      "hunksAsked": 6,
+      "tokens": 7514
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 53,
+      "title": "docs(tools): say which relations/references tool to use before deleting",
+      "half": "B",
+      "label": 1,
+      "findings": 1,
+      "head": "024a3a2b32a5864758c4b50809266b0be4298fcf",
+      "headFrom": "comment",
+      "base": "677e5cbacee409e87374d3c6abc79c090e525940",
+      "issue": 49,
+      "reviewersRan": [
+        "code-reviewer",
+        "comment-analyzer",
+        "security-reviewer",
+        "silent-failure-hunter"
+      ],
+      "features": {
+        "lines": 15,
+        "files": 7,
+        "hunks": 7,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.52,
+        "needs_change_risk": 0.37,
+        "review_depth": 1.61,
+        "max_defect": 0.44,
+        "cat_bug": 0.06,
+        "cat_security": 0.03,
+        "cat_test_gap": 0.16,
+        "cat_agent_instructions": 0.22,
+        "cat_stale_text": 0.28
+      },
+      "kinds": [
+        "agent_instructions",
+        "stale_text"
+      ],
+      "hunksAsked": 7,
+      "tokens": 7799
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 30,
+      "title": "Add an eval scenario for the form-submission collection",
+      "half": "B",
+      "label": 0,
+      "findings": 0,
+      "head": "235061f652bf078c7a6f03f6c0544b2f3ac45f81",
+      "headFrom": "comment",
+      "base": "03b5e96cfeef90ccbd96bc3ab43684920030ecc1",
+      "issue": 26,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 65,
+        "files": 2,
+        "hunks": 2,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.7,
+        "needs_change_risk": 0.42,
+        "review_depth": 2.61,
+        "max_defect": 0.54,
+        "cat_bug": 0.34,
+        "cat_security": 0.3,
+        "cat_test_gap": 0.34,
+        "cat_agent_instructions": 0.44,
+        "cat_stale_text": 0.25
+      },
+      "kinds": [],
+      "hunksAsked": 2,
+      "tokens": 3875
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 29,
+      "title": "Add an eval scenario for the umbraco-server collection",
+      "half": "A",
+      "label": 0,
+      "findings": 0,
+      "head": "38169f90c82209110589410311d578da414810b7",
+      "headFrom": "comment",
+      "base": "a4526f5b1c0702a53995821858de83d0a173887b",
+      "issue": 27,
+      "reviewersRan": [
+        "code-reviewer",
+        "security-reviewer"
+      ],
+      "features": {
+        "lines": 35,
+        "files": 1,
+        "hunks": 1,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.69,
+        "needs_change_risk": 0.2,
+        "review_depth": 1.65,
+        "max_defect": 0.54,
+        "cat_bug": 0.32,
+        "cat_security": 0.05,
+        "cat_test_gap": 0.24,
+        "cat_agent_instructions": 0.31,
+        "cat_stale_text": 0.69
+      },
+      "kinds": [],
+      "hunksAsked": 1,
+      "tokens": 2333
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "number": 28,
+      "title": "fix: get-chained-info reports failures from the chained call",
+      "half": "A",
+      "label": 1,
+      "findings": 1,
+      "head": "4f4d5023a9ac4328f5ad026ae8cfc29379ed3fa6",
+      "headFrom": "comment",
+      "base": "03b5e96cfeef90ccbd96bc3ab43684920030ecc1",
+      "issue": 25,
+      "reviewersRan": [
+        "code-reviewer",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
+        "comment-analyzer",
+        "security-reviewer",
+        "type-design-analyzer"
+      ],
+      "features": {
+        "lines": 204,
+        "files": 2,
+        "hunks": 6,
+        "mdShare": 0,
+        "touchesInstructions": false
+      },
+      "scores": {
+        "needs_change": 0.66,
+        "needs_change_risk": 0.59,
+        "review_depth": 2.42,
+        "max_defect": 0.5,
+        "cat_bug": 0.31,
+        "cat_security": 0.09,
+        "cat_test_gap": 0.37,
+        "cat_agent_instructions": 0.23,
+        "cat_stale_text": 0.31
+      },
+      "kinds": [
+        "bug"
+      ],
+      "hunksAsked": 6,
+      "tokens": 8858
+    }
+  ]
+}

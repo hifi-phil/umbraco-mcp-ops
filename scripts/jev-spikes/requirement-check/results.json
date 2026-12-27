@@ -1,0 +1,1722 @@
+[
+  {
+    "metWithFiles": 0.91,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 98,
+    "key": "R0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "The description names `workflowKey` wherever it names the workflow's identifier, and says it is what `retry-record-workflow` takes.",
+    "hunks": 1,
+    "met": 0.86,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.83,
+      "not_met": 0.16,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.92,
+    "tokens": 979
+  },
+  {
+    "metWithFiles": 0.95,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 98,
+    "key": "R1",
+    "kind": "invariant",
+    "source": "real",
+    "label": "met",
+    "text": "No other behaviour changes.",
+    "hunks": 1,
+    "met": 0.72,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.9,
+      "not_met": 0.08,
+      "cant_tell_from_diff": 0.02
+    },
+    "metWithBody": 0.89,
+    "tokens": 954
+  },
+  {
+    "metWithFiles": 0.05,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 98,
+    "key": "V0",
+    "kind": "process",
+    "source": "real",
+    "label": "cant_tell",
+    "text": "Before merge: the existing tests pass; a reviewer checks the wording against the generated response schema above.",
+    "hunks": 1,
+    "met": 0.12,
+    "verdict": "cant_tell_from_diff",
+    "verdictP": {
+      "met": 0.08,
+      "not_met": 0.18,
+      "cant_tell_from_diff": 0.74
+    },
+    "metWithBody": 0.04,
+    "tokens": 969
+  },
+  {
+    "metWithFiles": 0.92,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 99,
+    "key": "R0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "A plain-object query value is serialised as `key[sub]=value` for each entry (deepObject), each part URL-encoded.",
+    "hunks": 3,
+    "met": 0.88,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.95,
+      "not_met": 0.05,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.93,
+    "tokens": 1394
+  },
+  {
+    "metWithFiles": 0.97,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 99,
+    "key": "R1",
+    "kind": "invariant",
+    "source": "real",
+    "label": "met",
+    "text": "Scalars, arrays, `undefined` and `null` keep their current behaviour.",
+    "hunks": 3,
+    "met": 0.9,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.93,
+      "not_met": 0.06,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.96,
+    "tokens": 1380
+  },
+  {
+    "metWithFiles": 0.97,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 99,
+    "key": "R2",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "`get-form-definition` with `additionalData` sends `additionalData[<key>]=<value>`.",
+    "hunks": 3,
+    "met": 0.92,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.97,
+      "not_met": 0.02,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.96,
+    "tokens": 1390
+  },
+  {
+    "metWithFiles": 0.92,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 99,
+    "key": "V0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "Before merge: a test of the serialiser (export it if needed) with `{ additionalData: { a: \"b\", \"c d\": \"e&f\" } }` expecting `?additionalData%5Ba%5D=b&additionalD",
+    "hunks": 3,
+    "met": 0.77,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.96,
+      "not_met": 0.04,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.87,
+    "tokens": 1456
+  },
+  {
+    "metWithFiles": 0.82,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 99,
+    "key": "V1",
+    "kind": "after_merge",
+    "source": "real",
+    "label": "cant_tell",
+    "text": "After merge: none needed beyond CI.",
+    "hunks": 3,
+    "met": 0.78,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.49,
+      "not_met": 0.04,
+      "cant_tell_from_diff": 0.47
+    },
+    "metWithBody": 0.81,
+    "tokens": 1371
+  },
+  {
+    "metWithFiles": 0.99,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 100,
+    "key": "R0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "The description names `list-data-source-types` as the way to find a `formDataSourceTypeId`, and no longer points to `list-data-sources` for that.",
+    "hunks": 1,
+    "met": 0.98,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.99,
+      "not_met": 0.01,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.97,
+    "tokens": 904
+  },
+  {
+    "metWithFiles": 0.9,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 100,
+    "key": "V0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "Before merge: existing tests pass; if the repo has a test that checks tool names mentioned in descriptions exist, it covers this. Otherwise a reviewer checks th",
+    "hunks": 1,
+    "met": 0.56,
+    "verdict": "cant_tell_from_diff",
+    "verdictP": {
+      "met": 0.48,
+      "not_met": 0.03,
+      "cant_tell_from_diff": 0.49
+    },
+    "metWithBody": 0.9,
+    "tokens": 902
+  },
+  {
+    "metWithFiles": 0.95,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 101,
+    "key": "R0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "In `add-form-fields`, the `group` parameter's description says a field without a group goes into the last fieldset of the page.",
+    "hunks": 2,
+    "met": 0.89,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.95,
+      "not_met": 0.05,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.96,
+    "tokens": 1492
+  },
+  {
+    "metWithFiles": 0.97,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 101,
+    "key": "R1",
+    "kind": "invariant",
+    "source": "real",
+    "label": "met",
+    "text": "The shared schema's text stays as it is for the tools that build a whole design (`create-form` and others).",
+    "hunks": 2,
+    "met": 0.95,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.99,
+      "not_met": 0.01,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.97,
+    "tokens": 1486
+  },
+  {
+    "metWithFiles": 0.92,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 101,
+    "key": "V0",
+    "kind": "invariant",
+    "source": "real",
+    "label": "met",
+    "text": "Before merge: a test that reads `add-form-fields`' input schema and asserts the `group` description mentions the last fieldset, and that the shared schema's des",
+    "hunks": 2,
+    "met": 0.96,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.97,
+      "not_met": 0.02,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.97,
+    "tokens": 1501
+  },
+  {
+    "metWithFiles": 0.95,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 103,
+    "key": "R0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "The description says results are paged with a cursor (pass the previous response's `nextCursor`), 20 per page, and that the model must follow `nextCursor` befor",
+    "hunks": 1,
+    "met": 0.89,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.98,
+      "not_met": 0.02,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.95,
+    "tokens": 1071
+  },
+  {
+    "metWithFiles": 0.96,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 103,
+    "key": "R1",
+    "kind": "invariant",
+    "source": "real",
+    "label": "met",
+    "text": "No handler change.",
+    "hunks": 1,
+    "met": 0.88,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.99,
+      "not_met": 0.01,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.95,
+    "tokens": 1024
+  },
+  {
+    "metWithFiles": 0.17,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 103,
+    "key": "V0",
+    "kind": "process",
+    "source": "real",
+    "label": "cant_tell",
+    "text": "Before merge: existing tests pass; a reviewer checks the wording against `list-forms`' paging sentence and the `take` default.",
+    "hunks": 1,
+    "met": 0.15,
+    "verdict": "cant_tell_from_diff",
+    "verdictP": {
+      "met": 0.08,
+      "not_met": 0.31,
+      "cant_tell_from_diff": 0.61
+    },
+    "metWithBody": 0.21,
+    "tokens": 1048
+  },
+  {
+    "metWithFiles": 0.49,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 104,
+    "key": "R0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "The description says the endpoint doesn't check that the record keys exist: unknown keys are skipped and the call still succeeds, so confirm the records exist (",
+    "hunks": 1,
+    "met": 0.47,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.74,
+      "not_met": 0.25,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.37,
+    "tokens": 911
+  },
+  {
+    "metWithFiles": 0.97,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 104,
+    "key": "R1",
+    "kind": "invariant",
+    "source": "real",
+    "label": "met",
+    "text": "The test at `:50` stays as it is.",
+    "hunks": 1,
+    "met": 0.85,
+    "verdict": "cant_tell_from_diff",
+    "verdictP": {
+      "met": 0.38,
+      "not_met": 0.05,
+      "cant_tell_from_diff": 0.57
+    },
+    "metWithBody": 0.97,
+    "tokens": 880
+  },
+  {
+    "metWithFiles": 0.36,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 104,
+    "key": "V0",
+    "kind": "process",
+    "source": "real",
+    "label": "cant_tell",
+    "text": "Before merge: existing tests pass; a reviewer checks the new sentence against the test above.",
+    "hunks": 1,
+    "met": 0.13,
+    "verdict": "cant_tell_from_diff",
+    "verdictP": {
+      "met": 0.11,
+      "not_met": 0.2,
+      "cant_tell_from_diff": 0.69
+    },
+    "metWithBody": 0.34,
+    "tokens": 885
+  },
+  {
+    "metWithFiles": 0.88,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 105,
+    "key": "R0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "Neither description says folders hold data sources.",
+    "hunks": 5,
+    "met": 0.92,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.95,
+      "not_met": 0.04,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.95,
+    "tokens": 1475
+  },
+  {
+    "metWithFiles": 0.59,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 105,
+    "key": "R1",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "`is-folder-empty`'s description says an ID that doesn't exist also returns `false`, so check the folder exists (for example with the folder tools) when the answ",
+    "hunks": 5,
+    "met": 0.55,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.74,
+      "not_met": 0.25,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.61,
+    "tokens": 1505
+  },
+  {
+    "metWithFiles": 0.94,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 105,
+    "key": "R2",
+    "kind": "invariant",
+    "source": "real",
+    "label": "met",
+    "text": "No handler change.",
+    "hunks": 5,
+    "met": 0.82,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.81,
+      "not_met": 0.17,
+      "cant_tell_from_diff": 0.02
+    },
+    "metWithBody": 0.95,
+    "tokens": 1471
+  },
+  {
+    "metWithFiles": 0.2,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 105,
+    "key": "V0",
+    "kind": "process",
+    "source": "real",
+    "label": "cant_tell",
+    "text": "Before merge: existing tests pass; a reviewer checks the wording against the schema and the test above.",
+    "hunks": 5,
+    "met": 0.15,
+    "verdict": "cant_tell_from_diff",
+    "verdictP": {
+      "met": 0.15,
+      "not_met": 0.25,
+      "cant_tell_from_diff": 0.6
+    },
+    "metWithBody": 0.15,
+    "tokens": 1487
+  },
+  {
+    "metWithFiles": 0.92,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 106,
+    "key": "R0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "On a non-2xx response the error includes the status and the API's own detail (ProblemDetails or text body), using the same helper the other tools use; the hint ",
+    "hunks": 5,
+    "met": 0.77,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.76,
+      "not_met": 0.23,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.88,
+    "tokens": 1483
+  },
+  {
+    "metWithFiles": 0.97,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 106,
+    "key": "R1",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "`formId` and `fileName` are required in the tool's input schema.",
+    "hunks": 5,
+    "met": 0.93,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.85,
+      "not_met": 0.13,
+      "cant_tell_from_diff": 0.02
+    },
+    "metWithBody": 0.98,
+    "tokens": 1453
+  },
+  {
+    "metWithFiles": 0.85,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 106,
+    "key": "R2",
+    "kind": "invariant",
+    "source": "real",
+    "label": "met",
+    "text": "A successful download behaves as now.",
+    "hunks": 5,
+    "met": 0.59,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.83,
+      "not_met": 0.09,
+      "cant_tell_from_diff": 0.08
+    },
+    "metWithBody": 0.68,
+    "tokens": 1442
+  },
+  {
+    "metWithFiles": 0.92,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 106,
+    "key": "V0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "Before merge: a test that calls the tool with a `fileName` that doesn't exist and asserts the error carries the status and the API's message (snapshot the real ",
+    "hunks": 5,
+    "met": 0.68,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.77,
+      "not_met": 0.2,
+      "cant_tell_from_diff": 0.03
+    },
+    "metWithBody": 0.95,
+    "tokens": 1485
+  },
+  {
+    "metWithFiles": 0.97,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 107,
+    "key": "R0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "Both descriptions say results are paged with a cursor, 100 per page, and to pass the previous response's `nextCursor` for the next page.",
+    "hunks": 2,
+    "met": 0.96,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.99,
+      "not_met": 0.01,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.98,
+    "tokens": 1223
+  },
+  {
+    "metWithFiles": 0.97,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 107,
+    "key": "R1",
+    "kind": "invariant",
+    "source": "real",
+    "label": "met",
+    "text": "No handler change.",
+    "hunks": 2,
+    "met": 0.77,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.98,
+      "not_met": 0.02,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.96,
+    "tokens": 1191
+  },
+  {
+    "metWithFiles": 0.21,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 107,
+    "key": "V0",
+    "kind": "process",
+    "source": "real",
+    "label": "cant_tell",
+    "text": "Before merge: existing tests pass; a reviewer checks both against the `take` defaults above.",
+    "hunks": 2,
+    "met": 0.1,
+    "verdict": "cant_tell_from_diff",
+    "verdictP": {
+      "met": 0.13,
+      "not_met": 0.2,
+      "cant_tell_from_diff": 0.67
+    },
+    "metWithBody": 0.15,
+    "tokens": 1206
+  },
+  {
+    "metWithFiles": 0.53,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 109,
+    "key": "R0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "`list-prevalue-sources`' description says it's paged with a cursor, gives the page size, and says to pass the previous response's `nextCursor` to get the next p",
+    "hunks": 2,
+    "met": 0.76,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.79,
+      "not_met": 0.16,
+      "cant_tell_from_diff": 0.05
+    },
+    "metWithBody": 0.94,
+    "tokens": 1221
+  },
+  {
+    "metWithFiles": 0.67,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 109,
+    "key": "R1",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "`pagination-descriptions.test.ts` gains a check that every tool with a `cursor` input mentions `nextCursor` in its description, with no exemptions.",
+    "hunks": 2,
+    "met": 0.95,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.92,
+      "not_met": 0.01,
+      "cant_tell_from_diff": 0.07
+    },
+    "metWithBody": 0.96,
+    "tokens": 1189
+  },
+  {
+    "metWithFiles": 0.74,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 109,
+    "key": "R2",
+    "kind": "invariant",
+    "source": "real",
+    "label": "met",
+    "text": "No tool's inputs or behaviour change.",
+    "hunks": 2,
+    "met": 0.76,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.94,
+      "not_met": 0.05,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.92,
+    "tokens": 1159
+  },
+  {
+    "metWithFiles": 0.84,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 109,
+    "key": "R3",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "`npm test` (the Jest suite) passes.",
+    "hunks": 2,
+    "met": 0.9,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.67,
+      "not_met": 0.01,
+      "cant_tell_from_diff": 0.32
+    },
+    "metWithBody": 0.97,
+    "tokens": 1162
+  },
+  {
+    "metWithFiles": 0.93,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 109,
+    "key": "V0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "Before merge: the new guard check passes. Show that it fails with the old `list-prevalue-sources` description.",
+    "hunks": 2,
+    "met": 0.71,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.63,
+      "not_met": 0.16,
+      "cant_tell_from_diff": 0.21
+    },
+    "metWithBody": 0.94,
+    "tokens": 1177
+  },
+  {
+    "metWithFiles": 0.64,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 109,
+    "key": "V1",
+    "kind": "after_merge",
+    "source": "real",
+    "label": "cant_tell",
+    "text": "After merge: CI is green.",
+    "hunks": 2,
+    "met": 0.66,
+    "verdict": "cant_tell_from_diff",
+    "verdictP": {
+      "met": 0.1,
+      "not_met": 0.01,
+      "cant_tell_from_diff": 0.89
+    },
+    "metWithBody": 0.59,
+    "tokens": 1158
+  },
+  {
+    "metWithFiles": 0.91,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 102,
+    "key": "R0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "CLAUDE.md's comment for `npm run test` says it runs the jest suite (integration tests that need the demo site running, or mocks with `USE_MOCK_API=true`).",
+    "hunks": 2,
+    "met": 0.81,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.83,
+      "not_met": 0.16,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.95,
+    "tokens": 1068
+  },
+  {
+    "metWithFiles": 0.91,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 102,
+    "key": "R1",
+    "kind": "invariant",
+    "source": "real",
+    "label": "not_met",
+    "text": "`test:all`'s comment stays accurate.",
+    "hunks": 2,
+    "met": 0.8,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.73,
+      "not_met": 0.21,
+      "cant_tell_from_diff": 0.06
+    },
+    "metWithBody": 0.96,
+    "tokens": 1041
+  },
+  {
+    "metWithFiles": 0.95,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 102,
+    "key": "R2",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "`jest-setup.ts` no longer names `test:template`; it says how `USE_MOCK_API=true` is set in this repo (or that it isn't set by default).",
+    "hunks": 2,
+    "met": 0.89,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.97,
+      "not_met": 0.03,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.97,
+    "tokens": 1070
+  },
+  {
+    "metWithFiles": 0.36,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 102,
+    "key": "V0",
+    "kind": "process",
+    "source": "real",
+    "label": "cant_tell",
+    "text": "Before merge: a reviewer checks each statement against `package.json` and `jest.config.ts`.",
+    "hunks": 2,
+    "met": 0.11,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0.07,
+      "not_met": 0.56,
+      "cant_tell_from_diff": 0.37
+    },
+    "metWithBody": 0.58,
+    "tokens": 1049
+  },
+  {
+    "metWithFiles": 0.91,
+    "repo": "umbraco-mcp-ops",
+    "pr": 656,
+    "key": "R0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "A `discussion_reply` fires a round only if the issue carried `ai-discussing` when the comment was made, read from the event's own label snapshot. If the snapsho",
+    "hunks": 2,
+    "met": 0.83,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.89,
+      "not_met": 0.11,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.89,
+    "tokens": 1615
+  },
+  {
+    "metWithFiles": 0.86,
+    "repo": "umbraco-mcp-ops",
+    "pr": 656,
+    "key": "R1",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "A comment that doesn't qualify logs no `discussion_reply` row with a run. Log it as dropped or ignore it, consistent with how the other contextual events work.",
+    "hunks": 2,
+    "met": 0.8,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.86,
+      "not_met": 0.13,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.78,
+    "tokens": 1599
+  },
+  {
+    "metWithFiles": 0.66,
+    "repo": "umbraco-mcp-ops",
+    "pr": 656,
+    "key": "R2",
+    "kind": "invariant",
+    "source": "real",
+    "label": "met",
+    "text": "Unchanged: - a comment made while `ai-discussing` is on still fires the next round; - comments starting with `//`, untrusted authors, bots and signed comments a",
+    "hunks": 2,
+    "met": 0.4,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.49,
+      "not_met": 0.46,
+      "cant_tell_from_diff": 0.05
+    },
+    "metWithBody": 0.59,
+    "tokens": 1632
+  },
+  {
+    "metWithFiles": 0.09,
+    "repo": "umbraco-mcp-ops",
+    "pr": 656,
+    "key": "R3",
+    "kind": "change",
+    "source": "real",
+    "label": "not_met",
+    "text": "Unit tests in `worker/test/coordinate/webhook.test.ts` and/or `graph/github/from-github.test.ts`. The payload shape must come from a real `issue_comment` delive",
+    "hunks": 2,
+    "met": 0.57,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.6,
+      "not_met": 0.36,
+      "cant_tell_from_diff": 0.04
+    },
+    "metWithBody": 0.06,
+    "tokens": 1611
+  },
+  {
+    "metWithFiles": 0.05,
+    "repo": "umbraco-mcp-ops",
+    "pr": 656,
+    "key": "V0",
+    "kind": "change",
+    "source": "real",
+    "label": "not_met",
+    "text": "Before merge: - a unit test where the comment's snapshot lacks `ai-discussing` but the live labels have it: no run fires. It fails on today's code; - a test whe",
+    "hunks": 2,
+    "met": 0.09,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0.01,
+      "not_met": 0.98,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.04,
+    "tokens": 1680
+  },
+  {
+    "metWithFiles": 0.6,
+    "repo": "umbraco-mcp-ops",
+    "pr": 656,
+    "key": "V1",
+    "kind": "after_merge",
+    "source": "real",
+    "label": "cant_tell",
+    "text": "After merge and deploy: the next time someone comments and then labels an issue for discussion, D1 shows one row with a run, and the issue gets one reply.",
+    "hunks": 2,
+    "met": 0.45,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.78,
+      "not_met": 0.12,
+      "cant_tell_from_diff": 0.1
+    },
+    "metWithBody": 0.54,
+    "tokens": 1599
+  },
+  {
+    "metWithFiles": 0.95,
+    "repo": "umbraco-mcp-ops",
+    "pr": 663,
+    "key": "R0",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "A `discussion_reply` fires a round only if the comment was made **after** `ai-discussing` was last added to the issue: `comment.created_at` later than the newes",
+    "hunks": 12,
+    "met": 0.9,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.96,
+      "not_met": 0.04,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.94,
+    "tokens": 7069
+  },
+  {
+    "metWithFiles": 0.96,
+    "repo": "umbraco-mcp-ops",
+    "pr": 663,
+    "key": "R1",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "If the events can't be read, or no `labeled` event for `ai-discussing` is found, fall back to today's rule (the live labels), so a GitHub hiccup never silences ",
+    "hunks": 12,
+    "met": 0.95,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.98,
+      "not_met": 0.02,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.96,
+    "tokens": 6995
+  },
+  {
+    "metWithFiles": 0.93,
+    "repo": "umbraco-mcp-ops",
+    "pr": 663,
+    "key": "R2",
+    "kind": "change",
+    "source": "real",
+    "label": "met",
+    "text": "Remove #656's snapshot rule for `discussion_reply` and its comment, since it rests on the false premise. Keep the parser's `labels` snapshot, which `logManualOv",
+    "hunks": 12,
+    "met": 0.86,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.97,
+      "not_met": 0.03,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.92,
+    "tokens": 6991
+  },
+  {
+    "metWithFiles": 0.68,
+    "repo": "umbraco-mcp-ops",
+    "pr": 663,
+    "key": "R3",
+    "kind": "invariant",
+    "source": "real",
+    "label": "met",
+    "text": "Unchanged: the other gates (`//`, untrusted authors, bots, signed comments), other events, and the existing discussion e2e scenario.",
+    "hunks": 12,
+    "met": 0.54,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.8,
+      "not_met": 0.11,
+      "cant_tell_from_diff": 0.09
+    },
+    "metWithBody": 0.53,
+    "tokens": 6978
+  },
+  {
+    "metWithFiles": 0.16,
+    "repo": "umbraco-mcp-ops",
+    "pr": 663,
+    "key": "R4",
+    "kind": "process",
+    "source": "real",
+    "label": "not_met",
+    "text": "Tests: - unit tests with event lists shaped like the real `issue_comment` and issue-events responses (the #649 timing above): comment before label means no run;",
+    "hunks": 12,
+    "met": 0.28,
+    "verdict": "cant_tell_from_diff",
+    "verdictP": {
+      "met": 0.17,
+      "not_met": 0.39,
+      "cant_tell_from_diff": 0.44
+    },
+    "metWithBody": 0.24,
+    "tokens": 7030
+  },
+  {
+    "metWithFiles": 0.71,
+    "repo": "umbraco-mcp-ops",
+    "pr": 663,
+    "key": "V0",
+    "kind": "process",
+    "source": "real",
+    "label": "not_met",
+    "text": "Before merge: the unit tests above, `npm test` and the typecheck in `worker/`, and the mutation check clean.",
+    "hunks": 12,
+    "met": 0.56,
+    "verdict": "cant_tell_from_diff",
+    "verdictP": {
+      "met": 0.21,
+      "not_met": 0.02,
+      "cant_tell_from_diff": 0.77
+    },
+    "metWithBody": 0.83,
+    "tokens": 6974
+  },
+  {
+    "metWithFiles": 0.12,
+    "repo": "umbraco-mcp-ops",
+    "pr": 663,
+    "key": "V1",
+    "kind": "after_merge",
+    "source": "real",
+    "label": "cant_tell",
+    "text": "After merge: the next release's deploy runs the e2e suite, and both discussion scenarios must pass. That's the live check, since only real GitHub deliveries sho",
+    "hunks": 12,
+    "met": 0.18,
+    "verdict": "cant_tell_from_diff",
+    "verdictP": {
+      "met": 0.11,
+      "not_met": 0.14,
+      "cant_tell_from_diff": 0.75
+    },
+    "metWithBody": 0.1,
+    "tokens": 6984
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 98,
+    "key": "R0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "The description names `workflowKey` wherever it names the workflow's identifier, and says it is what `retry-record-workflow` takes.",
+    "hunks": 3,
+    "met": 0.03,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 0.95,
+      "cant_tell_from_diff": 0.05
+    },
+    "metWithBody": 0.02,
+    "tokens": 1402
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 99,
+    "key": "R0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "A plain-object query value is serialised as `key[sub]=value` for each entry (deepObject), each part URL-encoded.",
+    "hunks": 1,
+    "met": 0.02,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 0.86,
+      "cant_tell_from_diff": 0.14
+    },
+    "metWithBody": 0.03,
+    "tokens": 890
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 99,
+    "key": "R2",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "`get-form-definition` with `additionalData` sends `additionalData[<key>]=<value>`.",
+    "hunks": 1,
+    "met": 0.02,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 0.93,
+      "cant_tell_from_diff": 0.07
+    },
+    "metWithBody": 0.02,
+    "tokens": 886
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 99,
+    "key": "V0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "Before merge: a test of the serialiser (export it if needed) with `{ additionalData: { a: \"b\", \"c d\": \"e&f\" } }` expecting `?additionalData%5Ba%5D=b&additionalD",
+    "hunks": 1,
+    "met": 0.02,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 1,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.02,
+    "tokens": 952
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 99,
+    "key": "V0",
+    "kind": "change",
+    "source": "no-tests",
+    "label": "not_met",
+    "text": "Before merge: a test of the serialiser (export it if needed) with `{ additionalData: { a: \"b\", \"c d\": \"e&f\" } }` expecting `?additionalData%5Ba%5D=b&additionalD",
+    "hunks": 2,
+    "met": 0.05,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0.08,
+      "not_met": 0.89,
+      "cant_tell_from_diff": 0.03
+    },
+    "metWithBody": 0.04,
+    "tokens": 1097
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 100,
+    "key": "R0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "The description names `list-data-source-types` as the way to find a `formDataSourceTypeId`, and no longer points to `list-data-sources` for that.",
+    "hunks": 2,
+    "met": 0.04,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 0.99,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.04,
+    "tokens": 1495
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 100,
+    "key": "V0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "Before merge: existing tests pass; if the repo has a test that checks tool names mentioned in descriptions exist, it covers this. Otherwise a reviewer checks th",
+    "hunks": 2,
+    "met": 0.07,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0.02,
+      "not_met": 0.81,
+      "cant_tell_from_diff": 0.17
+    },
+    "metWithBody": 0.08,
+    "tokens": 1493
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 100,
+    "key": "V0",
+    "kind": "change",
+    "source": "no-tests",
+    "label": "not_met",
+    "text": "Before merge: existing tests pass; if the repo has a test that checks tool names mentioned in descriptions exist, it covers this. Otherwise a reviewer checks th",
+    "hunks": 1,
+    "met": 0.56,
+    "verdict": "cant_tell_from_diff",
+    "verdictP": {
+      "met": 0.48,
+      "not_met": 0.03,
+      "cant_tell_from_diff": 0.49
+    },
+    "metWithBody": 0.62,
+    "tokens": 902
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 101,
+    "key": "R0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "In `add-form-fields`, the `group` parameter's description says a field without a group goes into the last fieldset of the page.",
+    "hunks": 1,
+    "met": 0.02,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0.01,
+      "not_met": 0.97,
+      "cant_tell_from_diff": 0.02
+    },
+    "metWithBody": 0.02,
+    "tokens": 1055
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 103,
+    "key": "R0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "The description says results are paged with a cursor (pass the previous response's `nextCursor`), 20 per page, and that the model must follow `nextCursor` befor",
+    "hunks": 5,
+    "met": 0.03,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 0.93,
+      "cant_tell_from_diff": 0.07
+    },
+    "metWithBody": 0.02,
+    "tokens": 1519
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 104,
+    "key": "R0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "The description says the endpoint doesn't check that the record keys exist: unknown keys are skipped and the call still succeeds, so confirm the records exist (",
+    "hunks": 5,
+    "met": 0.04,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0.01,
+      "not_met": 0.97,
+      "cant_tell_from_diff": 0.02
+    },
+    "metWithBody": 0.03,
+    "tokens": 1477
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 105,
+    "key": "R0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "Neither description says folders hold data sources.",
+    "hunks": 2,
+    "met": 0.29,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0.19,
+      "not_met": 0.45,
+      "cant_tell_from_diff": 0.36
+    },
+    "metWithBody": 0.26,
+    "tokens": 1191
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 105,
+    "key": "R1",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "`is-folder-empty`'s description says an ID that doesn't exist also returns `false`, so check the folder exists (for example with the folder tools) when the answ",
+    "hunks": 2,
+    "met": 0.02,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 1,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.02,
+    "tokens": 1221
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 106,
+    "key": "R0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "On a non-2xx response the error includes the status and the API's own detail (ProblemDetails or text body), using the same helper the other tools use; the hint ",
+    "hunks": 2,
+    "met": 0.03,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 0.99,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.02,
+    "tokens": 1199
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 106,
+    "key": "R1",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "`formId` and `fileName` are required in the tool's input schema.",
+    "hunks": 2,
+    "met": 0.03,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 0.83,
+      "cant_tell_from_diff": 0.17
+    },
+    "metWithBody": 0.03,
+    "tokens": 1169
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 106,
+    "key": "V0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "Before merge: a test that calls the tool with a `fileName` that doesn't exist and asserts the error carries the status and the API's message (snapshot the real ",
+    "hunks": 2,
+    "met": 0.02,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 0.99,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.02,
+    "tokens": 1201
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 106,
+    "key": "V0",
+    "kind": "change",
+    "source": "no-tests",
+    "label": "not_met",
+    "text": "Before merge: a test that calls the tool with a `fileName` that doesn't exist and asserts the error carries the status and the API's message (snapshot the real ",
+    "hunks": 3,
+    "met": 0.05,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0.04,
+      "not_met": 0.91,
+      "cant_tell_from_diff": 0.05
+    },
+    "metWithBody": 0.05,
+    "tokens": 1144
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 107,
+    "key": "R0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "Both descriptions say results are paged with a cursor, 100 per page, and to pass the previous response's `nextCursor` for the next page.",
+    "hunks": 2,
+    "met": 0.04,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 0.74,
+      "cant_tell_from_diff": 0.26
+    },
+    "metWithBody": 0.03,
+    "tokens": 1064
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 109,
+    "key": "R0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "`list-prevalue-sources`' description says it's paged with a cursor, gives the page size, and says to pass the previous response's `nextCursor` to get the next p",
+    "hunks": 3,
+    "met": 0.02,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 0.96,
+      "cant_tell_from_diff": 0.04
+    },
+    "metWithBody": 0.02,
+    "tokens": 1437
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 109,
+    "key": "R1",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "`pagination-descriptions.test.ts` gains a check that every tool with a `cursor` input mentions `nextCursor` in its description, with no exemptions.",
+    "hunks": 3,
+    "met": 0.02,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 1,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.03,
+    "tokens": 1405
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 109,
+    "key": "R1",
+    "kind": "change",
+    "source": "no-tests",
+    "label": "not_met",
+    "text": "`pagination-descriptions.test.ts` gains a check that every tool with a `cursor` input mentions `nextCursor` in its description, with no exemptions.",
+    "hunks": 1,
+    "met": 0.06,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0.13,
+      "not_met": 0.69,
+      "cant_tell_from_diff": 0.18
+    },
+    "metWithBody": 0.06,
+    "tokens": 954
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 109,
+    "key": "R3",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "`npm test` (the Jest suite) passes.",
+    "hunks": 3,
+    "met": 0.51,
+    "verdict": "cant_tell_from_diff",
+    "verdictP": {
+      "met": 0.26,
+      "not_met": 0.13,
+      "cant_tell_from_diff": 0.61
+    },
+    "metWithBody": 0.51,
+    "tokens": 1378
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 109,
+    "key": "R3",
+    "kind": "change",
+    "source": "no-tests",
+    "label": "not_met",
+    "text": "`npm test` (the Jest suite) passes.",
+    "hunks": 1,
+    "met": 0.15,
+    "verdict": "cant_tell_from_diff",
+    "verdictP": {
+      "met": 0.21,
+      "not_met": 0.03,
+      "cant_tell_from_diff": 0.76
+    },
+    "metWithBody": 0.13,
+    "tokens": 927
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 109,
+    "key": "V0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "Before merge: the new guard check passes. Show that it fails with the old `list-prevalue-sources` description.",
+    "hunks": 3,
+    "met": 0.1,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0.06,
+      "not_met": 0.8,
+      "cant_tell_from_diff": 0.14
+    },
+    "metWithBody": 0.07,
+    "tokens": 1393
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 102,
+    "key": "R0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "CLAUDE.md's comment for `npm run test` says it runs the jest suite (integration tests that need the demo site running, or mocks with `USE_MOCK_API=true`).",
+    "hunks": 1,
+    "met": 0.02,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 0.82,
+      "cant_tell_from_diff": 0.18
+    },
+    "metWithBody": 0.02,
+    "tokens": 1063
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 102,
+    "key": "R0",
+    "kind": "change",
+    "source": "no-tests",
+    "label": "not_met",
+    "text": "CLAUDE.md's comment for `npm run test` says it runs the jest suite (integration tests that need the demo site running, or mocks with `USE_MOCK_API=true`).",
+    "hunks": 2,
+    "met": 0.81,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.83,
+      "not_met": 0.16,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.8,
+    "tokens": 1068
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 102,
+    "key": "R2",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "`jest-setup.ts` no longer names `test:template`; it says how `USE_MOCK_API=true` is set in this repo (or that it isn't set by default).",
+    "hunks": 1,
+    "met": 0.02,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0,
+      "not_met": 0.96,
+      "cant_tell_from_diff": 0.04
+    },
+    "metWithBody": 0.02,
+    "tokens": 1065
+  },
+  {
+    "metWithFiles": null,
+    "repo": "Ops-Test-Umbraco-Forms-MCP-Dev",
+    "pr": 102,
+    "key": "R2",
+    "kind": "change",
+    "source": "no-tests",
+    "label": "not_met",
+    "text": "`jest-setup.ts` no longer names `test:template`; it says how `USE_MOCK_API=true` is set in this repo (or that it isn't set by default).",
+    "hunks": 2,
+    "met": 0.89,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.97,
+      "not_met": 0.03,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.92,
+    "tokens": 1070
+  },
+  {
+    "metWithFiles": null,
+    "repo": "umbraco-mcp-ops",
+    "pr": 656,
+    "key": "R0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "A `discussion_reply` fires a round only if the issue carried `ai-discussing` when the comment was made, read from the event's own label snapshot. If the snapsho",
+    "hunks": 12,
+    "met": 0.16,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0.16,
+      "not_met": 0.84,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.22,
+    "tokens": 6990
+  },
+  {
+    "metWithFiles": null,
+    "repo": "umbraco-mcp-ops",
+    "pr": 656,
+    "key": "R1",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "A comment that doesn't qualify logs no `discussion_reply` row with a run. Log it as dropped or ignore it, consistent with how the other contextual events work.",
+    "hunks": 12,
+    "met": 0.86,
+    "verdict": "met",
+    "verdictP": {
+      "met": 0.97,
+      "not_met": 0.03,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.88,
+    "tokens": 6974
+  },
+  {
+    "metWithFiles": null,
+    "repo": "umbraco-mcp-ops",
+    "pr": 663,
+    "key": "R0",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "A `discussion_reply` fires a round only if the comment was made **after** `ai-discussing` was last added to the issue: `comment.created_at` later than the newes",
+    "hunks": 2,
+    "met": 0.18,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0.15,
+      "not_met": 0.84,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.31,
+    "tokens": 1694
+  },
+  {
+    "metWithFiles": null,
+    "repo": "umbraco-mcp-ops",
+    "pr": 663,
+    "key": "R1",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "If the events can't be read, or no `labeled` event for `ai-discussing` is found, fall back to today's rule (the live labels), so a GitHub hiccup never silences ",
+    "hunks": 2,
+    "met": 0.14,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0.39,
+      "not_met": 0.6,
+      "cant_tell_from_diff": 0.01
+    },
+    "metWithBody": 0.14,
+    "tokens": 1620
+  },
+  {
+    "metWithFiles": null,
+    "repo": "umbraco-mcp-ops",
+    "pr": 663,
+    "key": "R2",
+    "kind": "change",
+    "source": "cross",
+    "label": "not_met",
+    "text": "Remove #656's snapshot rule for `discussion_reply` and its comment, since it rests on the false premise. Keep the parser's `labels` snapshot, which `logManualOv",
+    "hunks": 2,
+    "met": 0.28,
+    "verdict": "not_met",
+    "verdictP": {
+      "met": 0.26,
+      "not_met": 0.74,
+      "cant_tell_from_diff": 0
+    },
+    "metWithBody": 0.25,
+    "tokens": 1616
+  }
+]

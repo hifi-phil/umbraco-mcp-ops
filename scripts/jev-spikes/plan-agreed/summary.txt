@@ -1,0 +1,14 @@
+20 agreed rounds vs 26 open rounds, from 20 issues
+agreed: AUC 0.87; ≥0.5: 20% of agreed, 4% of open; ≥0.7: 15% of agreed, 0% of open; ≥0.85: 5% of agreed, 0% of open
+1 - asks: AUC 0.85
+
+Agreed rounds Jev scored lowest:
+  umbraco-mcp-ops#317 4/4 0.02 (ai-ready after): Agree: option 3 only is the right size, and "close and re-cut" stays out of this issue. If people keep doing it by hand,
+  umbraco-mcp-ops#114 1/1 0.02 (referenced after): This is close to ready. I read `README.md`, `.claude-plugin/marketplace.json` and `plugins/agent-outcomes/`. Three gaps,
+  umbraco-mcp-ops#328 1/1 0.02 (ai-ready after): I read this against `graph/graph.ts` and `worker/src/coordinate/webhook.ts`. My recommendation is a narrow version of op
+  umbraco-mcp-ops#498 2/2 0.04 (ai-ready after): Rewrote the body with your answers (1–5). The original is below so nothing is lost. What I assumed: the judge is a `cla
+Open rounds Jev scored highest:
+  umbraco-mcp-ops#636 3/6 0.55: Body rewritten to the agreed plan: the lens is one paragraph in the `code-reviewer` brief (both places), always on, ops 
+  umbraco-mcp-ops#636 5/6 0.35: Body rewritten to the agreed plan: the paragraph (eval passed), the two `review-loop` rules with the carve-out in both p
+  umbraco-mcp-ops#649 3/4 0.21: Original issue body, kept here as the issue was already written. I've rewritten the body (you asked for the writeup) wit
+  umbraco-mcp-ops#137 1/2 0.19: I checked this against the code on `dev`. It holds up: docs only, one bullet, and I don't see a smaller change. The edit

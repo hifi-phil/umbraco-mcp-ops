@@ -1,0 +1,34 @@
+all (real + synthetic) [met]: 38 not met vs 38 met, AUC 0.94; ≥0.5: recall 79%, false alarms 5%; ≥0.7: recall 79%, false alarms 0%; ≥0.85: recall 66%, false alarms 0%
+all (real + synthetic) [metWithBody]: 38 not met vs 38 met, AUC 0.96; ≥0.5: recall 82%, false alarms 3%; ≥0.7: recall 79%, false alarms 0%; ≥0.85: recall 68%, false alarms 0%
+real only [met]: 5 not met vs 38 met, AUC 0.87; ≥0.5: recall 40%, false alarms 5%; ≥0.7: recall 40%, false alarms 0%; ≥0.85: recall 20%, false alarms 0%
+real only [metWithBody]: 5 not met vs 38 met, AUC 0.83; ≥0.5: recall 60%, false alarms 3%; ≥0.7: recall 60%, false alarms 0%; ≥0.85: recall 40%, false alarms 0%
+real misses + cross [met]: 31 not met vs 38 met, AUC 0.96; ≥0.5: recall 84%, false alarms 5%; ≥0.7: recall 84%, false alarms 0%; ≥0.85: recall 68%, false alarms 0%
+real misses + cross [metWithBody]: 31 not met vs 38 met, AUC 0.96; ≥0.5: recall 87%, false alarms 3%; ≥0.7: recall 84%, false alarms 0%; ≥0.85: recall 71%, false alarms 0%
+real misses + no-tests [met]: 12 not met vs 38 met, AUC 0.85; ≥0.5: recall 50%, false alarms 5%; ≥0.7: recall 50%, false alarms 0%; ≥0.85: recall 42%, false alarms 0%
+real misses + no-tests [metWithBody]: 12 not met vs 38 met, AUC 0.88; ≥0.5: recall 58%, false alarms 3%; ≥0.7: recall 58%, false alarms 0%; ≥0.85: recall 50%, false alarms 0%
+
+Real items, by kind and label (verdict counts):
+  change / met: 26 → {"met":25,"cant_tell_from_diff":1}
+  change / not_met: 2 → {"met":1,"not_met":1}
+  invariant / met: 12 → {"met":11,"cant_tell_from_diff":1}
+  invariant / not_met: 1 → {"met":1}
+  process / not_met: 2 → {"cant_tell_from_diff":2}
+  process / cant_tell: 6 → {"cant_tell_from_diff":5,"not_met":1}
+  after_merge / cant_tell: 4 → {"met":2,"cant_tell_from_diff":2}
+real only [metWithFiles]: 5 not met vs 38 met, AUC 0.90; ≥0.5: recall 60%, false alarms 3%; ≥0.7: recall 60%, false alarms 0%
+
+Real misses:
+  Ops-Test-Umbraco-Forms-MCP-Dev#102 R1: P(met) 0.80, with body 0.96, with files 0.91, verdict met — `test:all`'s comment stays accurate.
+  umbraco-mcp-ops#656 R3: P(met) 0.57, with body 0.06, with files 0.09, verdict met — Unit tests in `worker/test/coordinate/webhook.test.ts` and/or `graph/github/from-github.te
+  umbraco-mcp-ops#656 V0: P(met) 0.09, with body 0.04, with files 0.05, verdict not_met — Before merge: - a unit test where the comment's snapshot lacks `ai-discussing` but the liv
+  umbraco-mcp-ops#663 R4: P(met) 0.28, with body 0.24, with files 0.16, verdict cant_tell_from_diff — Tests: - unit tests with event lists shaped like the real `issue_comment` and issue-events
+  umbraco-mcp-ops#663 V0: P(met) 0.56, with body 0.83, with files 0.71, verdict cant_tell_from_diff — Before merge: the unit tests above, `npm test` and the typecheck in `worker/`, and the mut
+
+Lowest P(met) among real met items:
+  umbraco-mcp-ops#656 R2: 0.40, with files 0.66 (met) — Unchanged: - a comment made while `ai-discussing` is on still fires the next round; - comm
+  Ops-Test-Umbraco-Forms-MCP-Dev#104 R0: 0.47, with files 0.49 (met) — The description says the endpoint doesn't check that the record keys exist: unknown keys a
+  umbraco-mcp-ops#663 R3: 0.54, with files 0.68 (met) — Unchanged: the other gates (`//`, untrusted authors, bots, signed comments), other events,
+  Ops-Test-Umbraco-Forms-MCP-Dev#105 R1: 0.55, with files 0.59 (met) — `is-folder-empty`'s description says an ID that doesn't exist also returns `false`, so che
+  Ops-Test-Umbraco-Forms-MCP-Dev#100 V0: 0.56, with files 0.90 (cant_tell_from_diff) — Before merge: existing tests pass; if the repo has a test that checks tool names mentioned
+
+Requests: 172; median input tokens per request 1371

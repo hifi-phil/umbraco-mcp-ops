@@ -1,0 +1,658 @@
+{
+  "summary": {
+    "from": "2026-10-21",
+    "to": "2026-12-27",
+    "repos": [
+      "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev"
+    ],
+    "prs": 34,
+    "reviews": 49,
+    "reviewsPerPr": 1.44,
+    "passedFirstReview": "24 of 34",
+    "findings": 18
+  },
+  "prs": [
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 109,
+      "title": "Document cursor paging in list-prevalue-sources and guard paginated descriptions",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "928122de214ea3519e68715d6d002a0cff2bd70c",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-27T09:04:39Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 107,
+      "title": "Document cursor paging in form audit-log and version-list tool descriptions",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "88bd2133a0f8e35cb716d16f3372621db84bed18",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T21:06:50Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 106,
+      "title": "fix(export): surface the API's error from download-export-file; require formId/fileName",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "f65ad9e4dc22f2f4216a9941a05d4a360f67eb7d",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T21:07:03Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 105,
+      "title": "Fix folder tool descriptions: no data sources; is-folder-empty warns on unknown IDs",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "ad8a94ceba6618370fbedbb0e41584cc6b9d48b3",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T21:03:13Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 104,
+      "title": "Document that execute-record-action skips unknown record keys",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "bdfd5f68d13276cbb4bc67ec3c30a4ce7597fee3",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T20:57:13Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 103,
+      "title": "Say get-forms-are-referenced is cursor-paged, 20 per page",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "f84776d67a91ad69fb9feab6ca59f93f514afca5",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T20:34:51Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 102,
+      "title": "docs: correct npm run test description and USE_MOCK_API note",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "0618fe985e475af83915a4af14e48ec234246ff3",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T20:34:50Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "0f3ae21b8384ca376d564c532543c847437d92f2",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T21:35:26Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 101,
+      "title": "fix: add-form-fields group description says an omitted group goes into the last fieldset",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "81747d391c16c6352a7861e25281e98902263112",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T20:32:06Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 100,
+      "title": "fix(data-source): point create-data-source at list-data-source-types",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "005cfcad0e488dafdabceb0319a3d7ba7e6ecde9",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T20:30:29Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 99,
+      "title": "fix: serialise object query params as deepObject (get-form-definition additionalData)",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "a26169aa5d344cde966ee11ac2e4932d4d04bc4e",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T20:28:44Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 98,
+      "title": "fix: get-record-workflow-audit-trail description names workflowKey",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "4e22f1d11a3573a3e96ac82c96d6f7903b93c1a3",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T20:28:47Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 87,
+      "title": "ci: add report-only Jev triage (shadow) job",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "e45422d569854a774f3efe6e9be2651132a26b28",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T12:32:39Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 85,
+      "title": "Copy Forms templates from the pinned version only",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "rounds": {
+            "head": "ce94b4a169a14aced7ce444d729241224673deed",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T12:17:27Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "0cf50c52e3c1840bc139e2be05acf3007ca234b4",
+            "base": "ce94b4a169a14aced7ce444d729241224673deed",
+            "settled": {
+              "5060432829": "fixed"
+            }
+          },
+          "at": "2026-12-26T12:23:05Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 83,
+      "title": "Copy Forms templates to disk in the demo site; test the scaffold happy path",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "rounds": {
+            "head": "110c2c93baaa2d69e848bc2f20597b509d298e54",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T11:57:52Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "fc8b90d2a1b546165751837a0845c4bb459015d0",
+            "base": "110c2c93baaa2d69e848bc2f20597b509d298e54",
+            "settled": {
+              "5060360820": "fixed"
+            }
+          },
+          "at": "2026-12-26T12:04:17Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 82,
+      "title": "import-form: document the CMS temporary-file fileKey and test the round trip",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "7910e8ac82495ff632d4de662f45c246e6046bb4",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-26T10:56:11Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 79,
+      "title": "refactor: remove withBodyDecorators, use withStandardDecorators",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "rounds": {
+            "head": "32fec02320d402f7264fe036fbb6ade7c21c7d67",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-25T23:59:51Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "4bf2b73c30b7ee77d5525678214dbdef88b14462",
+            "base": "32fec02320d402f7264fe036fbb6ade7c21c7d67",
+            "settled": {}
+          },
+          "at": "2026-12-26T00:04:13Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 78,
+      "title": "fix(form): export-form takes the form's own ID",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "rounds": {
+            "head": "34087734bbbc82f41c27ab8b38f88ded7d7cb056",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-25T23:34:35Z"
+        },
+        {
+          "outcome": "review_passed",
+          "rounds": {
+            "head": "ed7c4612f0904d82e06d47354ebf40fa33aa0881",
+            "base": "34087734bbbc82f41c27ab8b38f88ded7d7cb056",
+            "settled": {
+              "5057686942": "fixed"
+            }
+          },
+          "at": "2026-12-25T23:38:19Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 75,
+      "title": "fix(data-source): list-data-sources description pages via cursor, not skip/take",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "rounds": {
+            "head": "68bbffec43ad7957e66ad009170426a1a1bfe98c",
+            "base": null,
+            "settled": {}
+          },
+          "at": "2026-12-25T22:25:09Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 71,
+      "title": "fix(record): default sortBy so get-record-page-number returns a page number",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-12-25T08:11:12Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-25T08:16:25Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 70,
+      "title": "docs: note that the demo site needs the .NET 11 SDK",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "pr": 70,
+          "findings": 0,
+          "at": "2026-12-25T07:49:51Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 65,
+      "title": "test(record): seed real records in search, metadata and page-number tests",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-24T19:12:07Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-24T20:40:39Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 64,
+      "title": "Make generate-form-export accept the export type alias or id",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-24T17:54:43Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 61,
+      "title": "Describe cursor paging in the four paginated form tools",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-24T14:34:12Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 60,
+      "title": "Use the SDK's toProblemDetails for API errors",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-24T14:30:56Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 59,
+      "title": "fix(search-records): return nextCursor so every page is reachable",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-24T13:41:48Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 58,
+      "title": "Fix skip/take lost to cursor paging on record page-number, metadata and export tools",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 2,
+          "at": "2026-12-24T16:40:21Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-12-24T16:47:03Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 3,
+          "at": "2026-12-24T17:24:39Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-12-24T17:33:04Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-24T17:38:47Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 57,
+      "title": "Require confirm: true on the permanently-destructive tools",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "findings": 0,
+          "at": "2026-12-24T13:37:53Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 56,
+      "title": "fix: keep server error details in Delivery API tools",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-24T13:30:36Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 55,
+      "title": "fix(folder): create-folder returns an error result when the create fails",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "findings": 0,
+          "at": "2026-12-24T13:29:33Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 54,
+      "title": "docs: sync endpoint analysis, CLAUDE.md and README with the code",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "pr": 54,
+          "findings": 1,
+          "at": "2026-12-24T13:28:56Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-24T13:32:21Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 53,
+      "title": "docs(tools): say which relations/references tool to use before deleting",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-12-24T13:28:49Z"
+        },
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-12-24T13:33:46Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-24T13:39:24Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 30,
+      "title": "Add an eval scenario for the form-submission collection",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-23T22:15:16Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 29,
+      "title": "Add an eval scenario for the umbraco-server collection",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-23T22:05:09Z"
+        }
+      ],
+      "kinds": {}
+    },
+    {
+      "repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev",
+      "pr": 28,
+      "title": "fix: get-chained-info reports failures from the chained call",
+      "state": "MERGED",
+      "rounds": [
+        {
+          "outcome": "review_findings",
+          "findings": 1,
+          "at": "2026-12-23T22:05:41Z"
+        },
+        {
+          "outcome": "review_passed",
+          "at": "2026-12-23T22:11:30Z"
+        }
+      ],
+      "kinds": {}
+    }
+  ]
+}
