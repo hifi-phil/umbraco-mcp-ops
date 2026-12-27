@@ -575,11 +575,17 @@ s.serve_forever()
   jq -cn '{type:"user", message:{content:"route=issue-build-loop repo=hifi-phil/umbraco-mcp-ops number=412 log_token=abc.def-1"}}' >"$TOK_T"
   jq -cn '{type:"user", message:{content:"route=rework-loop repo=hifi-phil/umbraco-mcp-ops number=412 log_token=abc.def-1"}}' >"$TOK_R"
   wkey() { { printf '%s' "abc.def-1" | sha256sum 2>/dev/null || printf '%s' "abc.def-1" | shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_'; }
-  wpost() { # <state> <transcript> <args...>
-    local st="$1" tr="$2"; shift 2
+  wpost() { # <state> <transcript> <args...>; writes the run's jev-check results unless NOJEV is set
+    local st="$1" tr="$2" jd pr; shift 2
+    jd="$(mktemp -d "$WORK/jev.XXXXXX")"
+    if [ -z "${NOJEV:-}" ] && [ "$1" != "--done" ]; then
+      if [ "$1" = "build_succeeded" ]; then pr="$(printf '%s' "$2" | jq -r '.pr')"; else pr=412; fi
+      printf '{"pr":%s}' "$pr" >"$jd/jev-check-requirements.json"
+      printf '{"pr":%s}' "$pr" >"$jd/jev-check-settle.json"
+    fi
     env -u WORK_LOG_TOKEN AGENT_OUTCOMES_LOG="$WORK/wl.log" AGENT_OUTCOMES_STATE="$st" AGENT_OUTCOMES_TRANSCRIPT="$tr" \
       AGENT_OUTCOMES_ENDPOINT="http://127.0.0.1:${PORT}/routine-signal" AGENT_OUTCOMES_TOKEN="tok" \
-      REVIEW_ROUNDS_FILE="$WORK/wl-rounds.json" bash "$POST_OUTCOME" "$@" 2>"$WORK/wl.err"
+      REVIEW_ROUNDS_FILE="${WL_ROUNDS:-$WORK/wl-rounds.json}" JEV_CHECK_RESULTS="${JEVDIR:-$jd}" bash "$POST_OUTCOME" "$@" 2>"$WORK/wl.err"
   }
   printf '%s' '{"pr":412,"head":"c3d4e5f","round":"first","base":null,"threads":[]}' >"$WORK/wl-rounds.json"
   RJ='{"outcome":"review_passed","rounds":{"head":"c3d4e5f","base":null,"settled":{}}}'
@@ -661,13 +667,34 @@ s.serve_forever()
   wl_refused worklog_pretoken_no_failed_line_refused "$WORK/wl-pre-nofail" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
   # the WORK_LOG_TOKEN path: an explicit token with its entry recorded
   mkdir -p "$WORK/wl-env"; echo "ok build" >"$WORK/wl-env/worklog-$(wkey)"
+  mkdir -p "$WORK/jev-env"; printf '{"pr":1}' >"$WORK/jev-env/jev-check-requirements.json"
   : >"$SERVER_LOG"
-  env WORK_LOG_TOKEN="abc.def-1" AGENT_OUTCOMES_LOG="$WORK/wl.log" AGENT_OUTCOMES_STATE="$WORK/wl-env" AGENT_OUTCOMES_TRANSCRIPT="$TRANSCRIPT" \
+  env WORK_LOG_TOKEN="abc.def-1" JEV_CHECK_RESULTS="$WORK/jev-env" AGENT_OUTCOMES_LOG="$WORK/wl.log" AGENT_OUTCOMES_STATE="$WORK/wl-env" AGENT_OUTCOMES_TRANSCRIPT="$TRANSCRIPT" \
     AGENT_OUTCOMES_ENDPOINT="http://127.0.0.1:${PORT}/routine-signal" AGENT_OUTCOMES_TOKEN="tok" \
     bash "$POST_OUTCOME" build_succeeded '{"outcome":"build_succeeded","pr":1}' >/dev/null 2>&1 \
     && { echo "PASS [worklog_env_token_path]"; pass=$((pass+1)); } || { echo "FAIL [worklog_env_token_path]"; fail=$((fail+1)); }
   mkdir -p "$WORK/wl-failed"; echo "failed build: the Worker answered 401" >"$WORK/wl-failed/worklog-$(wkey)"
   wl_allowed worklog_failed_build_sent "$WORK/wl-failed" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+
+  # 22b. jev-check: a logged run's build or review verdict needs the jev-check result for its PR
+  jev_refused() { # <name> <args...> (state wl-ok, token transcript)
+    local n="$1"; shift
+    : >"$SERVER_LOG"; wpost "$WORK/wl-ok" "$@" >/dev/null; local rc=$?
+    if [ "$rc" -ne 0 ] && grep -q 'no jev-check' "$WORK/wl.err" && [ ! -s "$SERVER_LOG" ]; then echo "PASS [$n]"; pass=$((pass+1)); else echo "FAIL [$n]: rc=$rc $(cat "$WORK/wl.err")"; fail=$((fail+1)); fi
+  }
+  NOJEV=1 jev_refused jev_missing_build_refused "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  NOJEV=1 jev_refused jev_missing_review_refused "$TOK_V" review_passed "$RJ"
+  mkdir -p "$WORK/jev-other"; printf '{"pr":2}' >"$WORK/jev-other/jev-check-requirements.json"
+  JEVDIR="$WORK/jev-other" jev_refused jev_other_pr_refused "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  printf '%s' '{"pr":412,"head":"c3d4e5f","round":"later","base":null,"threads":[]}' >"$WORK/wl-rounds-later.json"
+  mkdir -p "$WORK/jev-req"; printf '{"pr":412}' >"$WORK/jev-req/jev-check-requirements.json"
+  WL_ROUNDS="$WORK/wl-rounds-later.json" JEVDIR="$WORK/jev-req" jev_refused jev_later_round_needs_settle "$TOK_V" review_findings "$FJ"
+  WL_ROUNDS="$WORK/wl-rounds-later.json" wl_allowed jev_later_round_with_settle "$WORK/wl-ok" "$TOK_V" review_findings "$FJ"
+  JEVDIR="$WORK/jev-req" wl_allowed jev_first_round_requirements_only "$WORK/wl-ok" "$TOK_V" review_passed "$RJ"
+  printf '{"pr":1,"off":true}' >"$WORK/jev-other/jev-check-requirements.json"
+  JEVDIR="$WORK/jev-other" wl_allowed jev_off_result_counts "$WORK/wl-ok" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  NOJEV=1 wl_allowed jev_not_checked_without_token "$WS" "$TRANSCRIPT" build_succeeded '{"outcome":"build_succeeded","pr":1}'
+  NOJEV=1 wl_allowed jev_blocked_exempt "$WS" "$TOK_T" build_blocked '{"outcome":"build_blocked","reason":"x"}'
 
   # 23. A review verdict must settle every thread in review-loop's rounds file (#591)
   R23="$WORK/rounds.json"
