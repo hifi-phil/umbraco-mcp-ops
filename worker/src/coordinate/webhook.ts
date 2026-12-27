@@ -121,11 +121,25 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   // set labelOps() below must see in full (including a label this event
   // itself just added), even though deriveState() below needs it filtered.
   let currentLabels = await deps.getLabels(input.owner, input.repo, input.issueNumber);
-  // A comment counts only if the issue carried the label when it was made: the
-  // live labels already hold a label added straight after the comment, which
-  // would start a second round alongside the label's own (umbraco-mcp-ops#649, fixed by #655).
-  // Without the payload's snapshot, the live labels stand.
-  if (event === EVENTS.DISCUSSION_REPLY && input.payload.labels) currentLabels = input.payload.labels;
+  // A comment is a reply only if it was made after LABELS.AI_DISCUSSING was last added:
+  // the live labels already hold a label added straight after the comment, which
+  // would start a second round alongside the label's own (umbraco-mcp-ops#649).
+  // The delivery's own label snapshot can't tell: GitHub fills it at send time.
+  if (event === EVENTS.DISCUSSION_REPLY && currentLabels.includes(LABELS.AI_DISCUSSING)) {
+    const commentAt = input.payload.comment?.created_at;
+    if (commentAt) {
+      try {
+        const labelledAt = await deps.getLabelAddedAt(input.owner, input.repo, input.issueNumber, LABELS.AI_DISCUSSING);
+        // Same second counts as before: a real reply waits for a posted round.
+        if (labelledAt && Date.parse(commentAt) <= Date.parse(labelledAt)) {
+          currentLabels = currentLabels.filter((l) => l !== LABELS.AI_DISCUSSING);
+        }
+      } catch (e) {
+        // Events unreadable: the live labels stand, so a hiccup never silences a reply.
+        console.error(`reading when ${LABELS.AI_DISCUSSING} was added on ${input.owner}/${input.repo}#${input.issueNumber} failed:`, e instanceof Error ? e.message : e);
+      }
+    }
+  }
 
   // A PR loop asked for on a PR into the default branch runs nothing (#578). A
   // build's hand-off to review is checked where it reads the PR, below.
