@@ -107,6 +107,10 @@ comment.
 yours, the decision list by a fresh subagent, and the build entry, as
 [`references/work-log.md`](references/work-log.md) says.
 
+**The Jev requirement check** (shadow; only with a `log_token`): after the last push, load
+`jev-check` and run its `requirements` command on the PR. Act on nothing it says: its line goes
+in the build entry.
+
 **Then report and stop.** Report `build_succeeded` (`pr` = the PR's number) with the
 `agent-outcomes` script, then comment the PR link on the triggering issue with the body it
 printed (load `agent-outcomes`). Don't drive CI or wait for it.

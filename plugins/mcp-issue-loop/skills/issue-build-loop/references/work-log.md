@@ -21,4 +21,4 @@ templates, the categories and the `log-entry.sh` calls. The entries are required
    nobody wrote down, and returns what it wrote. Don't write the list yourself: you made the
    choices, so fresh eyes judge them better.
 4. **The build entry**, before the outcome comment: the commit, the local tests and their
-   counts, what the pre-PR checks found and fixed, and what wasn't verified.
+   counts, what the pre-PR checks found and fixed, what wasn't verified, and the `jev-check` line.

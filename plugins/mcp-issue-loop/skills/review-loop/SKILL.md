@@ -156,6 +156,12 @@ A `review_passed` needs every earlier finding fixed, answered, answered (note) o
 it in Step 4's comment; never resolve a thread on GitHub. `mcp-review`'s step 4 still applies to
 your fresh findings. An empty list is the only case with nothing to settle.
 
+**The Jev check** (shadow; only with a `log_token`): once your findings, the earlier findings'
+statuses and the verdict are formed, load `jev-check` and run its `requirements` command; in a
+later round, also its `settle` command, with Step 1's rounds file and your fresh findings.
+Don't change a finding, a status or the verdict because of either line: they go in the build
+entry.
+
 ## Step 3 — post the review
 
 - **Findings:** post **one PR review** (github-ops → *Post a PR review*) with an inline
@@ -210,4 +216,4 @@ Then stop.
 ## Running as a routine
 
 Fired only by the Worker, through `loop-dispatch` (`route=review-loop`), on an environment carrying this skill, `mcp-review` and its reviewer agents,
-`github-ops` and `agent-outcomes`. One PR per fire.
+`github-ops`, `agent-outcomes` and `jev-check`. One PR per fire.
