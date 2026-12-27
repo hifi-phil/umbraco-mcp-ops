@@ -357,6 +357,25 @@ export const scenarios: Scenario[] = [
         expect(rows.filter((r) => r.event === "discussion_reply"), "one logged reply, not two").toHaveLength(1);
       }),
   },
+  {
+    name: `discussion: a comment, then ${LABELS.AI_DISCUSSING} straight after -> one round, not two`,
+    timeoutMs: 3 * MIN,
+    run: () =>
+      scoped(async (t) => {
+        const issue = t.n(await openIssue("Which logo?", "Comment first, label second.", "discuss"));
+        const rounds = (s: Snapshot) => s.comments.filter((c) => c.startsWith("<!-- issue-discuss-loop -->")).length;
+        // The comment is made before the label; the label follows within a second. Only the
+        // label may start a round: the comment's payload must report issue.labels as of the comment.
+        await comment(issue, "Context before the label.");
+        await addLabel(issue, LABELS.AI_DISCUSSING);
+        expect(rounds(await waitFor(issue, (s) => rounds(s) === 1, MIN)), "round 1").toBe(1);
+        await sleep(20_000);
+        const s = await snapshot(issue);
+        expect(rounds(s), "exactly one round-1 reply").toBe(1);
+        const rows = await expectLogged(issue, { event: "labelled_ai_discussing", run: "issue-discuss-loop" });
+        expect(rows.filter((r) => r.run === "issue-discuss-loop"), "one issue-discuss-loop row").toHaveLength(1);
+      }),
+  },
 
   // --- The merge gate ------------------------------------------------------------
   {
