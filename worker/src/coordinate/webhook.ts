@@ -121,6 +121,11 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   // set labelOps() below must see in full (including a label this event
   // itself just added), even though deriveState() below needs it filtered.
   let currentLabels = await deps.getLabels(input.owner, input.repo, input.issueNumber);
+  // A comment counts only if the issue carried the label when it was made: the
+  // live labels already hold a label added straight after the comment, which
+  // would start a second round alongside the label's own (umbraco-mcp-ops#649, fixed by #655).
+  // Without the payload's snapshot, the live labels stand.
+  if (event === EVENTS.DISCUSSION_REPLY && input.payload.labels) currentLabels = input.payload.labels;
 
   // A PR loop asked for on a PR into the default branch runs nothing (#578). A
   // build's hand-off to review is checked where it reads the PR, below.

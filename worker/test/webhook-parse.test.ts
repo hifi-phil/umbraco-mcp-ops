@@ -133,6 +133,24 @@ describe("toWebhookPayload", () => {
   });
 });
 
+describe("an issue_comment.created delivery (GitHub's documented shape)", () => {
+  // issue.labels is an array of label objects, as GitHub documents for this event.
+  const delivery = {
+    action: "created",
+    issue: { number: 412, state: "open", labels: [{ id: 1, name: LABELS.AI_DISCUSSING, color: "ededed" }] },
+    comment: { body: "Option B", author_association: "OWNER", user: { login: "someone", type: "User" } },
+    repository: { name: "umbraco-mcp-ops", owner: { login: "hifi-phil" } },
+  };
+
+  it("the label snapshot comes out as the names on the issue when the comment was made", () => {
+    expect(toWebhookPayload(delivery, "issue_comment").labels).toEqual([LABELS.AI_DISCUSSING]);
+  });
+
+  it("a delivery whose issue had no labels gives an empty snapshot, not a missing one", () => {
+    expect(toWebhookPayload({ ...delivery, issue: { ...delivery.issue, labels: [] } }, "issue_comment").labels).toEqual([]);
+  });
+});
+
 describe("verifySignature", () => {
   const secret = "test-webhook-secret";
   const body = '{"hello":"world"}';
