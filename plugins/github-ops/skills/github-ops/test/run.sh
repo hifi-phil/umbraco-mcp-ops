@@ -205,5 +205,46 @@ printf '#!/bin/sh\ncase " $* " in *" --unshallow "*) exit 1;; esac\nexec %s "$@"
 out="$(PATH="$WORK/fakebin:$PATH" bash "$SCRIPT" -C "$S2" 2>&1)"; code=$?
 [ "$code" -eq 0 ] && [[ "$out" == *"deepening failed"* ]] && [ -n "$(rsha fix/shallowfail)" ] && ok base_shallow_deepen_fail_note || no base_shallow_deepen_fail_note "code=$code out=$out"
 
+# 8. pre-push-guard.sh (#649), installed as the repo's hooks path. A fake ssh serves the
+#    "network" remote from a local bare repo, so the hook sees an ssh:// URL with no network.
+GUARD="$HERE/../scripts/pre-push-guard.sh"
+P="$WORK/guard"; mkdir -p "$P/hooks" "$P/bin"
+cp "$GUARD" "$P/hooks/pre-push"; chmod +x "$P/hooks/pre-push"
+git init -q --bare "$P/net.git"; git init -q --bare "$P/local.git"
+printf '#!/bin/sh\nexec git-receive-pack "%s"\n' "$P/net.git" > "$P/bin/ssh"; chmod +x "$P/bin/ssh"
+export GIT_SSH_COMMAND="$P/bin/ssh"
+git init -q -b main "$P/w"; W="$P/w"
+git -C "$W" config core.hooksPath "$P/hooks"
+git -C "$W" remote add origin "ssh://git@example.invalid/acme/repo.git"
+git -C "$W" remote add bare "$P/local.git"
+git -C "$W" remote add bareurl "file://$P/local.git"
+git -C "$W" commit -q --allow-empty -m init
+git -C "$W" switch -q -c claude/guard-test && git -C "$W" commit -q --allow-empty -m w
+nsha() { git -C "$P/net.git" rev-parse --verify --quiet "refs/heads/$1"; }
+refused() { # refused <name> <command...>: exits non-zero, names push-branch.sh, origin unchanged
+  local name="$1"; shift; local out
+  out="$("$@" 2>&1)" && { no "$name" "push went through: $out"; return; }
+  [[ "$out" == *"push-branch.sh"* ]] && [ -z "$(nsha claude/guard-test)" ] && ok "$name" || no "$name" "$out"
+}
+refused guard_refuses_plain_push git -C "$W" push origin claude/guard-test
+refused guard_refuses_dash_u bash -c "cd '$W' && git push -u origin claude/guard-test"
+refused guard_refuses_force_with_lease git -C "$W" push --force-with-lease origin claude/guard-test
+refused guard_refuses_dash_c_config git -C "$W" -c push.default=current push origin
+for u in "https://github.com/acme/repo.git" "git@github.com:acme/repo.git" "ssh://git@github.com/acme/repo.git"; do
+  bash "$GUARD" origin "$u" </dev/null >/dev/null 2>&1 && no "guard_refuses_url:$u" "allowed" || ok "guard_refuses_url:$u"
+done
+git -C "$W" push -q bare claude/guard-test 2>/dev/null && ok guard_allows_local_path || no guard_allows_local_path "refused"
+git -C "$W" commit -q --allow-empty -m w2
+git -C "$W" push -q bareurl claude/guard-test 2>/dev/null && ok guard_allows_file_url || no guard_allows_file_url "refused"
+bash "$GUARD" bare ./rel.git </dev/null >/dev/null 2>&1 && bash "$GUARD" bare ../rel.git </dev/null >/dev/null 2>&1 && ok guard_allows_relative_paths || no guard_allows_relative_paths "refused"
+git -C "$W" log --grep push -q >/dev/null 2>&1; [ -z "$(nsha claude/guard-test)" ] && ok guard_ignores_lookalike || no guard_ignores_lookalike "pushed"
+# push-branch.sh's own push goes through the guard (it sets PUSH_BRANCH_SH=1).
+out="$(bash "$SCRIPT" -C "$W" 2>&1)" && [ "$(nsha claude/guard-test)" = "$(git -C "$W" rev-parse HEAD)" ] && ok guard_allows_push_branch || no guard_allows_push_branch "$out"
+# The repo's own pre-push hook still runs (a global hooks path would hide it otherwise).
+printf '#!/bin/sh\necho own-hook-ran >&2\nexit 1\n' > "$W/.git/hooks/pre-push"; chmod +x "$W/.git/hooks/pre-push"
+git -C "$W" commit -q --allow-empty -m w3
+out="$(git -C "$W" push bare claude/guard-test 2>&1)" && no guard_runs_repo_hook "push went through" || { [[ "$out" == *own-hook-ran* ]] && ok guard_runs_repo_hook || no guard_runs_repo_hook "$out"; }
+rm -f "$W/.git/hooks/pre-push"; unset GIT_SSH_COMMAND
+
 echo "push-branch tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
