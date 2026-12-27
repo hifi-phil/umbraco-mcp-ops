@@ -103,6 +103,51 @@ describe("getLabelAddedAt", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("asks for page 2 by number, and the newest event can be anywhere in the list, with or without a label or time", async () => {
+    const full = Array.from({ length: 100 }, () => ev("commented", "x", "2026-12-26T20:00:00Z"));
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(full), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify([
+            ev("labeled", LABELS.AI_DISCUSSING, "2026-12-26T21:50:00Z"),
+            { event: "labeled", created_at: "2026-12-26T21:55:00Z" },
+            { event: "labeled", label: { name: LABELS.AI_DISCUSSING } },
+            ev("labeled", LABELS.AI_DISCUSSING, "2026-12-26T21:40:00Z"),
+          ]),
+          { status: 200 },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await getLabelAddedAt(env, "hifi-phil", "umbraco-mcp-ops", 649, LABELS.AI_DISCUSSING)).toBe("2026-12-26T21:50:00Z");
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([
+      "https://api.github.com/repos/hifi-phil/umbraco-mcp-ops/issues/649/events?per_page=100&page=1",
+      "https://api.github.com/repos/hifi-phil/umbraco-mcp-ops/issues/649/events?per_page=100&page=2",
+    ]);
+  });
+
+  it("stops after 10 full pages and logs that it did; a shorter last page logs nothing", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const full = () => Array.from({ length: 100 }, () => ev("commented", "x", "2026-12-26T20:00:00Z"));
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(full()), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await getLabelAddedAt(env, "hifi-phil", "umbraco-mcp-ops", 649, LABELS.AI_DISCUSSING)).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+    expect((fetchMock.mock.calls[9] as unknown[])[0]).toContain("page=10");
+    expect(err).toHaveBeenCalledTimes(1);
+    expect(err).toHaveBeenCalledWith(expect.stringContaining("hifi-phil/umbraco-mcp-ops#649"));
+
+    err.mockClear();
+    const nine = vi.fn();
+    for (let i = 0; i < 9; i++) nine.mockResolvedValueOnce(new Response(JSON.stringify(full()), { status: 200 }));
+    nine.mockResolvedValueOnce(new Response(JSON.stringify([ev("commented", "x", "2026-12-26T20:00:00Z")]), { status: 200 }));
+    vi.stubGlobal("fetch", nine);
+    await getLabelAddedAt(env, "hifi-phil", "umbraco-mcp-ops", 649, LABELS.AI_DISCUSSING);
+    expect(err).not.toHaveBeenCalled();
+    err.mockRestore();
+  });
+
   it("a failed read throws", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 403 })));
     await expect(getLabelAddedAt(env, "hifi-phil", "umbraco-mcp-ops", 649, LABELS.AI_DISCUSSING)).rejects.toThrow(/403/);

@@ -106,8 +106,9 @@ export async function getLabels(
 /**
  * When `label` was last added to the issue or PR: the newest `labeled` event
  * for it in the issue events API, as an ISO time; null if there is none. Reads
- * up to 10 pages of 100 events (oldest first), so a very long history still
- * finds it; a failed read throws.
+ * at most 1,000 events (10 pages of 100, oldest first): past that an older
+ * `labeled` event may be the newest one seen, and a full last page is logged.
+ * A failed read throws.
  */
 export async function getLabelAddedAt(
   env: GitHubEnv,
@@ -124,6 +125,7 @@ export async function getLabelAddedAt(
       if (e.event === "labeled" && e.label?.name === label && e.created_at && (newest === null || e.created_at > newest)) newest = e.created_at;
     }
     if (events.length < 100) break;
+    if (page === 10) console.error(`reading when ${label} was added on ${owner}/${repo}#${issueNumber}: all 1,000 events read, a later one may be missing`);
   }
   return newest;
 }

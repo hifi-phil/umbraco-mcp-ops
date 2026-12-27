@@ -230,6 +230,20 @@ describe("coordinateWebhook — no event / no rule", () => {
       expect(deps.getLabelAddedAt).not.toHaveBeenCalled();
     });
 
+    it("the events are read only for a discussion reply, not for another event that carries a comment time", async () => {
+      const deps = depsWith(async () => "2026-12-26T21:34:15Z");
+      const labelled = input({
+        payload: {
+          action: "issues.labeled",
+          label: { name: LABELS.AI_DISCUSSING },
+          comment: { body: "x", created_at: "2026-12-26T21:34:14Z" },
+          issue: { state: "open", is_pr: false },
+        },
+      });
+      await coordinateWebhook(deps, labelled);
+      expect(deps.getLabelAddedAt).not.toHaveBeenCalled();
+    });
+
     it("the events are read only when the issue is in the discussing state", async () => {
       const deps = fakeDeps({ getLabels: vi.fn(async () => []), getLabelAddedAt: vi.fn(async () => "2026-12-26T21:34:15Z") });
       const result = await coordinateWebhook(deps, reply("2026-12-26T21:34:16Z"));

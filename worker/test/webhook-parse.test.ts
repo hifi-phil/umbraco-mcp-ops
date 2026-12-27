@@ -142,7 +142,7 @@ describe("an issue_comment.created delivery (GitHub's documented shape)", () => 
     repository: { name: "umbraco-mcp-ops", owner: { login: "hifi-phil" } },
   };
 
-  it("the label snapshot comes out as the names on the issue when the comment was made", () => {
+  it("the label snapshot comes out as the names on the issue as of when the delivery was sent (not necessarily when the comment was made)", () => {
     expect(toWebhookPayload(delivery, "issue_comment").labels).toEqual([LABELS.AI_DISCUSSING]);
   });
 
@@ -150,6 +150,11 @@ describe("an issue_comment.created delivery (GitHub's documented shape)", () => 
     const withTime = { ...delivery, comment: { ...delivery.comment, created_at: "2026-12-26T21:34:14Z" } };
     expect(toWebhookPayload(withTime, "issue_comment").comment?.created_at).toBe("2026-12-26T21:34:14Z");
     expect(toWebhookPayload(delivery, "issue_comment").comment?.created_at).toBeUndefined();
+  });
+
+  it("a created_at that isn't a string is dropped", () => {
+    const odd = { ...delivery, comment: { ...delivery.comment, created_at: 1766784854 } };
+    expect(toWebhookPayload(odd, "issue_comment").comment?.created_at).toBeUndefined();
   });
 
   it("a delivery whose issue had no labels gives an empty snapshot, not a missing one", () => {
