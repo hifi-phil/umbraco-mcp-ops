@@ -53,7 +53,10 @@ export const FLOOR = [
 ];
 
 /** @type {{ re: RegExp, tier: Tier, kind: string, why: string }[]} */
-/** Path rules, first match wins. The Worker holds the same list (graph/triage.ts) as a lower bound. */
+/**
+ * Path rules, first match wins. The Worker holds the same list (graph/triage.ts) as a lower bound.
+ * @type {{ re: RegExp, tier: Tier, kind: string, why: string }[]}
+ */
 export const RULES = [
   // Core first where a test-looking name sits in shipped code: the e2e harness gates releases,
   // and a package's src/evals ships (MCP-Base #403, umbraco-mcp-ops #230).

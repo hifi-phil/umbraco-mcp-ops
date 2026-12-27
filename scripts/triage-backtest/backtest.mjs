@@ -27,7 +27,7 @@ const truth = {};
 for (const f of readdirSync(join(here, "labels")))
   for (const l of readFileSync(join(here, "labels", f), "utf8").split("\n").filter(Boolean)) {
     const o = JSON.parse(l);
-    truth[o.key] = o;
+    truth[o.pr] = o;
   }
 const keys = readFileSync(join(here, `${set}.txt`), "utf8").split("\n").filter(Boolean);
 

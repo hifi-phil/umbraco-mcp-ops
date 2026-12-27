@@ -98,6 +98,10 @@ export function stdioTransport(cmd, ms) {
   const waiting = new Map();
   let buf = "";
   let stderr = "";
+  /** @type {string | null} */
+  let gone = null;
+  // A server that died: writing to it raises EPIPE, which 'close' below reports instead.
+  child.stdin.on("error", () => {});
   child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-2000)));
   child.stdout.on("data", (d) => {
     buf += d;
@@ -119,20 +123,23 @@ export function stdioTransport(cmd, ms) {
       else w.resolve(msg.result);
     }
   });
-  child.on("exit", (code) => {
-    for (const w of waiting.values()) w.reject(new Error(`server exited (${code})${stderr ? `: ${stderr.trim().split("\n").slice(-3).join(" | ")}` : ""}`));
+  // 'close', not 'exit': it comes once stderr is drained, so the reason is in the message.
+  child.on("close", (code) => {
+    gone = `server exited (${code})${stderr ? `: ${stderr.trim().split("\n").slice(-3).join(" | ")}` : ""}`;
+    for (const w of waiting.values()) w.reject(new Error(gone));
     waiting.clear();
   });
   let id = 0;
   /** @type {Request} */
   const request = (method, params) => {
+    if (gone) return Promise.reject(new Error(gone));
     const n = ++id;
     const answer = new Promise((resolve, reject) => waiting.set(n, { resolve, reject }));
     child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: n, method, params }) + "\n");
     return Promise.race([answer, timeout(ms, method)]);
   };
   const notify = async (/** @type {string} */ method) => {
-    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method }) + "\n");
+    if (!gone) child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method }) + "\n");
   };
   return { request, notify, close: () => child.kill() };
 }
