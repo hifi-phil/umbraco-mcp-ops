@@ -57,11 +57,12 @@ export type WebhookPayload = {
   action: string;
   sender?: { login: string; type: "Bot" | "User" };
   label?: { name: string };
-  // The labels on the item as of this event (GitHub's own snapshot), so a
-  // person's quick remove-then-add is read as each event saw it, not as the
-  // live labels that already hold both changes.
+  // The labels on the item in the delivery's own snapshot. GitHub fills it when the
+  // delivery is sent, not as of the event, so it can already hold a label added after
+  // this event: it can't tell which came first. Use the live labels, and the events
+  // API for when a label was added.
   labels?: string[];
-  comment?: { body: string; author_association?: string; user_type?: "Bot" | "User" };
+  comment?: { body: string; author_association?: string; user_type?: "Bot" | "User"; created_at?: string };
   issue?: { state?: "open" | "closed"; is_pr?: boolean };
   review?: { state: "approved" | "changes_requested" | "commented" };
   // head_sha: the PR's head as of this event. The Worker pins merges to the head

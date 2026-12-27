@@ -218,6 +218,8 @@ export class IssueCoordinator {
       lastActivityAt: async () => (ref ? transitions.lastActivityAt(this.env.DB, ref.owner, ref.repo, ref.issueNumber ?? -1) : null),
       getLabels: (owner: string, repo: string, issueNumber: number) =>
         githubClient.getLabels(this.env, owner, repo, issueNumber),
+      getLabelAddedAt: (owner: string, repo: string, issueNumber: number, label: string) =>
+        githubClient.getLabelAddedAt(this.env, owner, repo, issueNumber, label),
       addLabel: (owner: string, repo: string, issueNumber: number, label: string) =>
         githubClient.addLabel(this.env, owner, repo, issueNumber, label),
       removeLabel: (owner: string, repo: string, issueNumber: number, label: string) =>

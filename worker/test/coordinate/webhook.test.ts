@@ -166,55 +166,90 @@ describe("coordinateWebhook — no event / no rule", () => {
     expect(deps.fireRoutine).not.toHaveBeenCalled();
   });
 
-  it(`a comment made before ${LABELS.AI_DISCUSSING} was added (snapshot lacks it, live labels have it) fires nothing`, async () => {
-    const deps = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_DISCUSSING]) });
-    const result = await coordinateWebhook(
-      deps,
+  describe("a comment then the discussing label straight after (umbraco-mcp-ops#649)", () => {
+    // Labels as the live read returns them (the label is already on); the delivery's
+    // snapshot says so too, since GitHub fills it at send time.
+    const reply = (createdAt?: string) =>
       input({
         payload: {
           action: "issue_comment.created",
-          comment: { body: "More context", author_association: "OWNER", user_type: "User" },
-          issue: { state: "open", is_pr: false },
-          labels: [],
-        },
-      }),
-    );
-    expect(result).toMatchObject({ outcome: "ignored", event: EVENTS.DISCUSSION_REPLY });
-    expect(deps.logTransition).not.toHaveBeenCalled();
-    expect(deps.fireRoutine).not.toHaveBeenCalled();
-  });
-
-  it(`a comment whose snapshot carries ${LABELS.AI_DISCUSSING} fires one round`, async () => {
-    const deps = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_DISCUSSING]) });
-    const result = await coordinateWebhook(
-      deps,
-      input({
-        payload: {
-          action: "issue_comment.created",
-          comment: { body: "Option B", author_association: "OWNER", user_type: "User" },
+          comment: { body: "More context", author_association: "OWNER", user_type: "User", created_at: createdAt },
           issue: { state: "open", is_pr: false },
           labels: [LABELS.AI_DISCUSSING],
         },
-      }),
-    );
-    expect(result).toMatchObject({ outcome: "applied", event: EVENTS.DISCUSSION_REPLY });
-    expect(deps.fireRoutine).toHaveBeenCalledTimes(1);
-  });
+      });
+    const depsWith = (labelledAt: () => Promise<string | null>) =>
+      fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_DISCUSSING]), getLabelAddedAt: vi.fn(labelledAt) });
 
-  it(`a discussion reply with no label snapshot falls back to the live labels: one round`, async () => {
-    const deps = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_DISCUSSING]) });
-    const result = await coordinateWebhook(
-      deps,
-      input({
+    it("comment before the label -> no round", async () => {
+      const deps = depsWith(async () => "2026-12-26T21:34:15Z");
+      const result = await coordinateWebhook(deps, reply("2026-12-26T21:34:14Z"));
+      expect(result).toMatchObject({ outcome: "ignored", event: EVENTS.DISCUSSION_REPLY });
+      expect(deps.getLabelAddedAt).toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 412, LABELS.AI_DISCUSSING);
+      expect(deps.logTransition).not.toHaveBeenCalled();
+      expect(deps.fireRoutine).not.toHaveBeenCalled();
+    });
+
+    it("comment in the same second as the label -> no round", async () => {
+      const deps = depsWith(async () => "2026-12-26T21:34:15Z");
+      const result = await coordinateWebhook(deps, reply("2026-12-26T21:34:15Z"));
+      expect(result).toMatchObject({ outcome: "ignored", event: EVENTS.DISCUSSION_REPLY });
+      expect(deps.fireRoutine).not.toHaveBeenCalled();
+    });
+
+    it("comment after the label -> one round", async () => {
+      const deps = depsWith(async () => "2026-12-26T21:34:15Z");
+      const result = await coordinateWebhook(deps, reply("2026-12-26T21:34:16Z"));
+      expect(result).toMatchObject({ outcome: "applied", from: LABELS.AI_DISCUSSING, event: EVENTS.DISCUSSION_REPLY });
+      expect(deps.fireRoutine).toHaveBeenCalledTimes(1);
+    });
+
+    it("events unreadable -> the live labels stand: one round, and the failure is logged with owner/repo#n", async () => {
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      const deps = depsWith(async () => {
+        throw new Error("GitHub API GET failed: 503");
+      });
+      const result = await coordinateWebhook(deps, reply("2026-12-26T21:34:14Z"));
+      expect(result).toMatchObject({ outcome: "applied", event: EVENTS.DISCUSSION_REPLY });
+      expect(deps.fireRoutine).toHaveBeenCalledTimes(1);
+      expect(err).toHaveBeenCalledWith(expect.stringContaining("hifi-phil/umbraco-mcp-ops#412"), "GitHub API GET failed: 503");
+      err.mockRestore();
+    });
+
+    it("no labeled event found -> the live labels stand: one round", async () => {
+      const deps = depsWith(async () => null);
+      const result = await coordinateWebhook(deps, reply("2026-12-26T21:34:14Z"));
+      expect(result).toMatchObject({ outcome: "applied", event: EVENTS.DISCUSSION_REPLY });
+      expect(deps.fireRoutine).toHaveBeenCalledTimes(1);
+    });
+
+    it("a delivery without comment.created_at -> live labels stand, events not read", async () => {
+      const deps = depsWith(async () => "2026-12-26T21:34:15Z");
+      const result = await coordinateWebhook(deps, reply(undefined));
+      expect(result).toMatchObject({ outcome: "applied", event: EVENTS.DISCUSSION_REPLY });
+      expect(deps.getLabelAddedAt).not.toHaveBeenCalled();
+    });
+
+    it("the events are read only for a discussion reply, not for another event that carries a comment time", async () => {
+      const deps = depsWith(async () => "2026-12-26T21:34:15Z");
+      const labelled = input({
         payload: {
-          action: "issue_comment.created",
-          comment: { body: "No snapshot here", author_association: "OWNER", user_type: "User" },
+          action: "issues.labeled",
+          label: { name: LABELS.AI_DISCUSSING },
+          comment: { body: "x", created_at: "2026-12-26T21:34:14Z" },
           issue: { state: "open", is_pr: false },
         },
-      }),
-    );
-    expect(result).toMatchObject({ outcome: "applied", event: EVENTS.DISCUSSION_REPLY });
-    expect(deps.fireRoutine).toHaveBeenCalledTimes(1);
+      });
+      await coordinateWebhook(deps, labelled);
+      expect(deps.getLabelAddedAt).not.toHaveBeenCalled();
+    });
+
+    it("the events are read only when the issue is in the discussing state", async () => {
+      const deps = fakeDeps({ getLabels: vi.fn(async () => []), getLabelAddedAt: vi.fn(async () => "2026-12-26T21:34:15Z") });
+      const result = await coordinateWebhook(deps, reply("2026-12-26T21:34:16Z"));
+      expect(result).toMatchObject({ outcome: "ignored", event: EVENTS.DISCUSSION_REPLY });
+      expect(deps.getLabelAddedAt).not.toHaveBeenCalled();
+    });
   });
 
   it("another event reads the live labels, whatever its payload snapshot says", async () => {

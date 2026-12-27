@@ -63,7 +63,7 @@ export function toWebhookPayload(body: Record<string, unknown>, eventType: strin
   const sender = body.sender as { login?: string; type?: "Bot" | "User" } | undefined;
   const label = body.label as { name?: string } | undefined;
   const comment = body.comment as
-    | { body?: string; author_association?: string; user?: { type?: "Bot" | "User" } }
+    | { body?: string; author_association?: string; created_at?: string; user?: { type?: "Bot" | "User" } }
     | undefined;
   const issue = body.issue as { state?: "open" | "closed"; pull_request?: unknown; labels?: { name?: string }[] } | undefined;
   const review = body.review as { state?: "approved" | "changes_requested" | "commented" } | undefined;
@@ -82,7 +82,12 @@ export function toWebhookPayload(body: Record<string, unknown>, eventType: strin
     labels: Array.isArray(snapshot) ? snapshot.flatMap((l) => (l.name ? [l.name] : [])) : undefined,
     comment:
       comment?.body !== undefined
-        ? { body: comment.body, author_association: comment.author_association, user_type: comment.user?.type }
+        ? {
+            body: comment.body,
+            author_association: comment.author_association,
+            user_type: comment.user?.type,
+            created_at: typeof comment.created_at === "string" ? comment.created_at : undefined,
+          }
         : undefined,
     // GitHub sends PR conversation comments as issue_comment too; only a PR
     // "issue" carries a pull_request key.
