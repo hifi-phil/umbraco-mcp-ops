@@ -1,41 +1,44 @@
 ---
 name: github-ops
 description: >-
-  Shared how-to for GitHub operations in both environments this system runs in —
-  locally with the `gh` CLI + `git`, and on Claude web / in scheduled routines with
-  the GitHub MCP server (`mcp__github__*`, no `gh` there). Other skills — issue-build-loop,
+  Shared how-to for GitHub operations in every environment this system runs in —
+  locally with the `gh` CLI + `git`, in scheduled routines with `gh api` (REST only),
+  and on Claude web with the GitHub MCP server (`mcp__github__*`). Other skills — issue-build-loop,
   triage-learnings, merge-flow, auto-release-loop — point here instead
-  of each re-explaining the dual path. Load this whenever a loop needs to touch
+  of each re-explaining the paths. Load this whenever a loop needs to touch
   GitHub (list/create issues, open/merge PRs, check CI, push files) and you need the
   concrete command/tool for the current environment.
 ---
 
 # github-ops
 
-The loops in this marketplace run in **two environments**, and GitHub is reached
+The loops in this marketplace run in **three environments**, and GitHub is reached
 differently in each. This skill is the single source of truth for that mapping so no
 loop skill has to repeat it.
 
 ## Pick the mechanism by environment
 
-```mermaid
-flowchart LR
-    START{"is gh available?<br/>(run: command -v gh)"} -->|yes — dev machine| CLI["gh CLI + git<br/>→ references/gh-cli.md"]
-    START -->|no — Claude web / routine| MCP["GitHub MCP server<br/>(mcp__github__*)<br/>→ references/github-mcp.md"]
-```
-
 - **Local (dev machine):** `gh` and `git` are installed → use
   [`references/gh-cli.md`](references/gh-cli.md). Auth is your `gh` login.
-- **Claude web / scheduled routine:** `gh` is **not** available; the **GitHub MCP
+- **Scheduled routine:** `gh` is installed, but only **`gh api` (REST)** works (seen in the
+  ops and Forms routines, 26-12-2026). `gh pr`, `gh issue`, `gh api graphql` and
+  `gh auth status` are refused there (GraphQL is blocked from these sessions, and
+  `gh auth status` reports a failed login even though `gh api` works), so don't use them:
+  reach every operation through its REST endpoint, using the "In a routine: REST forms"
+  table in [`references/gh-cli.md`](references/gh-cli.md). Don't count on the
+  `mcp__github__*` tools here: the ops routine has none.
+- **Claude web:** `gh` is **not** installed (`command -v gh` fails); the **GitHub MCP
   server** is → use [`references/github-mcp.md`](references/github-mcp.md). Auth is
   the MCP server's connected GitHub App (no token to paste).
 
-Both are first-class. Detect with `command -v gh` (or: if the `mcp__github__*` tools are
-present, you're on the MCP path).
+Detect with `command -v gh`: it fails only on Claude web. A routine is a session a scheduled
+task started (the Worker's fire, through `loop-dispatch`); a dev machine is one a person runs.
+If a `gh pr` or `gh issue` call answers `GitHub GraphQL is not available`, you're in a routine:
+switch to the REST forms.
 
 **Plugin scripts under `plugins/*/scripts/` are not a third path** — they're the local path,
 scripted. They shell out to `gh`, so they inherit your login and need no token, and they only
-run where `gh` does. What *was* a third path — a bash script calling `api.github.com` with
+run where `gh` does (in a routine, only those that use `gh api`). What *was* a third path — a bash script calling `api.github.com` with
 `curl` and a `GH_TOKEN` — is gone, because the proxy-injected token never worked in scheduled
 routines. Don't reintroduce it.
 
@@ -91,7 +94,7 @@ These are policy, not mechanism — they apply whichever reference you use:
 
 ## File edits: check for a working tree first
 
-"No `gh`" does **not** mean "no clone". Claude web sessions and routines usually start
+Neither path means "no clone". Claude web sessions and routines usually start
 inside a checked-out clone with node/npm installed. Before editing repo files, run
 `git rev-parse --show-toplevel` (or `git status`) to check.
 
@@ -99,16 +102,16 @@ inside a checked-out clone with node/npm installed. Before editing repo files, r
   (`npm version`, `npm install --package-lock-only`, formatters, tests). Commit, then push
   the branch with **`bash ~/.claude/skills/github-ops/scripts/push-branch.sh`** (`-C <dir>` for another repo): it pushes the
   current branch only, never forces, and refuses `main`/`dev`. When origin has `dev` (`vN/dev` for a `vN/...` branch) it also refuses a branch cut from `main` (`vN/main`) and prints how to recover (cut from `origin/dev`, or merge `origin/dev` in). In a routine it's the only
-  push allowed to run without asking, so use it there rather than `git push`. If git's reason
+  push that goes through: a pre-push guard refuses a raw `git push` to the remote. If git's reason
   is missing auth, ignore the printed recovery and push the edited files with the MCP
   `push_files` tool instead. Otherwise, if the push
   is rejected, follow the recovery `push-branch.sh` prints. For fetch + merge, or a new branch
   name when the remote branch has unrelated history, do that and run it again. Stop and ask a
   person when it says it can't tell, that merging won't help (not a divergence), or that it
   couldn't fetch: running it again fails the same way. Never `--force` /
-  `--force-with-lease`, never `git pull` or a raw `git push`: those stop an unattended run at
-  a permission prompt.
-- **No working tree:** use the MCP content API (`get_file_contents` /
+  `--force-with-lease`, never `git pull` or a raw `git push`: those are refused or
+  stop an unattended run at a permission prompt.
+- **No working tree** (Claude web): use the MCP content API (`get_file_contents` /
   `create_or_update_file` / `push_files`). This only works for small files. A token-limit
   error on `get_file_contents` (lockfiles, generated code) means stop and re-check the
   environment. Don't hand-edit the error's saved output.

@@ -76,4 +76,10 @@ HOME="$h" OPS_SRC="$ops" SKILL_SYNC_LOG="$tmp/sync.log" timeout 120 bash "$sync"
 h2="$tmp/home2"; mkdir -p "$h2"
 HOME="$h2" OPS_SRC="$ops" SKILL_SYNC_LOG="$tmp/sync2.log" timeout 120 bash "$sync" >>"$tmp/sync.out" 2>&1
 jq -e '.permissions.denyInsteadOfPrompting == true' "$h2/.claude/settings.json" >/dev/null 2>&1 && echo "ok   sync-creates-settings-with-key" || { echo "FAIL sync-creates-settings-with-key"; fail=1; }
+# --- the pre-push guard (#649): installed, set as the global hooks path, idempotent; a foreign path is left alone ---
+[ -x "$h/.claude/git-hooks/pre-push" ] && echo "ok   sync-installs-pre-push-guard" || { echo "FAIL sync-installs-pre-push-guard"; fail=1; }
+[ "$(HOME="$h" git config --global --get-all core.hooksPath)" = "$h/.claude/git-hooks" ] && echo "ok   sync-sets-global-hooks-path" || { echo "FAIL sync-sets-global-hooks-path"; fail=1; }
+h3="$tmp/home3"; mkdir -p "$h3"; HOME="$h3" git config --global core.hooksPath /somewhere/else
+HOME="$h3" OPS_SRC="$ops" SKILL_SYNC_LOG="$tmp/sync3.log" timeout 120 bash "$sync" >>"$tmp/sync.out" 2>&1
+[ "$(HOME="$h3" git config --global --get core.hooksPath)" = "/somewhere/else" ] && grep -q "core.hooksPath is already /somewhere/else" "$tmp/sync3.log" && echo "ok   sync-keeps-foreign-hooks-path" || { echo "FAIL sync-keeps-foreign-hooks-path"; fail=1; }
 exit "$fail"

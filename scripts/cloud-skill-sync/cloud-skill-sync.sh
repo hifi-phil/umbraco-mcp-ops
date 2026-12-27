@@ -15,6 +15,9 @@
 #     proto-learning capture that runs locally as a plugin also runs in cloud
 #     sessions (installed plugins auto-wire their hooks; a copied skill does not,
 #     so the setup script wires them here).
+#   - github-ops' pre-push guard → $HOME/.claude/git-hooks/pre-push, set as the global
+#     core.hooksPath, so a raw `git push` to the remote is refused and every loop push goes
+#     through push-branch.sh (#649).
 # Cloud routines in this environment then load/invoke those skills, spawn the agents
 # (e.g. the release-reviewer used by auto-release-loop), and fire the capture hooks —
 # with no per-repo marketplace marker, no committed skill files, no manual upload, and
@@ -32,7 +35,7 @@
 # session); the environment *build* log is not visible to the session.
 set -u
 
-VERSION="41"                                  # log marker only: busting the env cache is the stub's `rebuild:`
+VERSION="42"                                  # log marker only: busting the env cache is the stub's `rebuild:`
 REPO="https://github.com/hifi-phil/umbraco-mcp-ops"
 SKILLS_DEST="$HOME/.claude/skills"
 AGENTS_DEST="$HOME/.claude/agents"
@@ -88,7 +91,8 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
     # through github-ops' push-branch.sh, which pushes only the
     # current branch, never forces and refuses main/dev. NOT `git push` itself: a prefix
     # rule can't rule out `--force` later in the line, a `+ref`, `--delete` or `--mirror`
-    # (release 2.2.4's review, #278), so any other push still needs a person. Each path is
+    # (release 2.2.4's review, #278), so any other push still needs a person, and the
+    # pre-push guard below refuses a raw push to the remote outright. Each path is
     # allowed in both spellings (~ and expanded). Idempotent; also removes the broad
     # `git push` rule an earlier version added.
     # No deny rules (#619 tried them in 2.5.0): routines run in auto mode, whose checker reads a
@@ -223,6 +227,29 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
       [ -n "${AGENT_OUTCOMES_ENDPOINT:-}" ] || echo "NOTE: AGENT_OUTCOMES_ENDPOINT isn't set in this environment: the agent-outcomes hooks will send nothing"
     else
       echo "NOT FOUND in source: agent-outcomes hooks"
+    fi
+    # The pre-push guard (#649): the harness tells a session to push with a raw `git push`,
+    # which skips push-branch.sh's checks, and auto mode approves it. A git hook catches every
+    # push form with no command parsing, and isn't a permission rule, so it can't trip the
+    # auto-mode checker the way the #619 deny rule did. Git reads core.hooksPath on each run,
+    # so this takes effect in the session that runs the refresh. A hooks path someone else
+    # set is left alone.
+    ppg="$(find "$OPS_DIR/plugins" -type f -path '*/github-ops/scripts/pre-push-guard.sh' 2>/dev/null | head -1)"
+    if [ -n "$ppg" ]; then
+      GIT_HOOKS="$HOME/.claude/git-hooks"
+      mkdir -p "$GIT_HOOKS" && cp "$ppg" "$GIT_HOOKS/pre-push" && chmod +x "$GIT_HOOKS/pre-push"
+      cur="$(git config --global --get core.hooksPath 2>/dev/null || true)"
+      if [ -z "$cur" ] || [ "$cur" = "$GIT_HOOKS" ]; then
+        if git config --global core.hooksPath "$GIT_HOOKS"; then
+          echo "installed git hook: pre-push guard (core.hooksPath=$GIT_HOOKS)"
+        else
+          echo "WARN: could not set core.hooksPath; pre-push guard NOT active"
+        fi
+      else
+        echo "WARN: core.hooksPath is already $cur; pre-push guard NOT installed"
+      fi
+    else
+      echo "NOT FOUND in source: github-ops pre-push-guard.sh"
     fi
     # The session-start refresh: copy session-refresh.sh out of the checkout (it's
     # removed below) and register it on SessionStart, synchronously, so a session's

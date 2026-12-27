@@ -60,7 +60,7 @@ bash plugins/branch-housekeeping/scripts/sweep.sh --out "$(mktemp -d)"
 It implements `classification.md` exactly and prints the finished digest on stdout. Prefer it
 whenever `gh` is there: one invocation, no judgement calls, and two runs stay comparable.
 
-**Cloud path** — no `gh`: work through `classification.md` using the `mcp__github__*` tools.
+**Cloud path** — where `gh` isn't installed (see `github-ops`): work through `classification.md` using the `mcp__github__*` tools.
 Same rules, same categories, same digest.
 
 `repos.conf` is **not** delivered to a cloud environment — `cloud-skill-sync` copies the skill
