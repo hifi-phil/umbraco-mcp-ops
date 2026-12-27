@@ -128,6 +128,7 @@ events that cause it:
 | `ai-ready` | `pr-open` | `build_succeeded` |
 | `ai-reviewing` | `ai-blocked` | `review_blocked` |
 | `ai-reviewing` | `ai-stuck` | `rework_cap_reached`, `watchdog_expired` |
+| `ai-reviewing` | `ai-triaging` | `review_passed_triage` |
 | `ai-reviewing` | `auto-reworking` | `review_ci_failed`, `review_findings` |
 | `ai-reviewing` | `ready-for-review` | `review_passed` |
 | `ai-stuck` | (closed) | `release_published`, `merged` |
@@ -135,11 +136,18 @@ events that cause it:
 | `ai-stuck` | `ai-blocked` | `build_blocked`, `review_blocked` |
 | `ai-stuck` | `ai-ready` | `labelled_ai_ready` |
 | `ai-stuck` | `ai-reviewing` | `labelled_ai_reviewing` |
+| `ai-stuck` | `ai-triaging` | `review_passed_triage` |
 | `ai-stuck` | `auto-merging` | `labelled_auto_merging` |
 | `ai-stuck` | `auto-releasing` | `labelled_auto_releasing` |
 | `ai-stuck` | `auto-reworking` | `labelled_auto_reworking` |
 | `ai-stuck` | `pr-open` | `build_succeeded` |
 | `ai-stuck` | `ready-for-review` | `review_passed` |
+| `ai-triaging` | (closed) | `merged` |
+| `ai-triaging` | `ai-reviewing` | `labelled_ai_reviewing` |
+| `ai-triaging` | `ai-stuck` | `wrong_base` |
+| `ai-triaging` | `auto-merging` | `triage_merge`, `labelled_auto_merging` |
+| `ai-triaging` | `auto-reworking` | `labelled_auto_reworking` |
+| `ai-triaging` | `ready-for-review` | `triage_hold`, `watchdog_expired` |
 | `auto-merging` | (closed) | `merged` |
 | `auto-merging` | `ai-stuck` | `watchdog_expired` |
 | `auto-merging` | `auto-reworking` | `merge_gate_failed_soft` |

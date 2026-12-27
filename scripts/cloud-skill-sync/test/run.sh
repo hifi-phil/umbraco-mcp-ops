@@ -69,6 +69,7 @@ jqt '.permissions.deny | length == 1' && echo "ok   sync-deny-idempotent" || { e
 jqt '.permissions.allow | ((index("Bash(npm ci:*)") == null) and (index("Bash(npm pack:*)") == null) and index("Bash(bash ~/.claude/skills/github-ops/scripts/push-branch.sh:*)") and index("Bash(ls:*)"))' && echo "ok   sync-allows-push-branch-not-npm" || { echo "FAIL sync-allows-push-branch-not-npm"; tail -20 "$tmp/sync.out" | sed "s/^/     /"; fail=1; }
 jqt '.permissions.allow | index("Bash(git push:*)") | not' && echo "ok   sync-drops-git-push-allow" || { echo "FAIL sync-drops-git-push-allow"; fail=1; }
 jqt '.permissions.allow | index("Bash(node ~/.claude/skills/jev-check/scripts/jev-check.mjs:*)")' && [ -f "$h/.claude/skills/jev-check/scripts/jev-check.mjs" ] && echo "ok   sync-installs-and-allows-jev-check" || { echo "FAIL sync-installs-and-allows-jev-check"; fail=1; }
+jqt '.permissions.allow | index("Bash(node ~/.claude/skills/triage-loop/scripts/triage.mjs:*)")' && [ -f "$h/.claude/skills/triage-loop/scripts/triage.mjs" ] && echo "ok   sync-installs-and-allows-triage" || { echo "FAIL sync-installs-and-allows-triage"; fail=1; }
 jqt '.permissions.denyInsteadOfPrompting == true' && echo "ok   sync-sets-deny-instead-of-prompting" || { echo "FAIL sync-sets-deny-instead-of-prompting"; fail=1; }
 jqt '.permissions.allow | index("Bash(ls:*)")' && jqt '.model == "x" and .permissions.defaultMode == "auto"' && echo "ok   sync-deny-key-keeps-others" || { echo "FAIL sync-deny-key-keeps-others"; fail=1; }
 before_s="$(cksum < "$s")"

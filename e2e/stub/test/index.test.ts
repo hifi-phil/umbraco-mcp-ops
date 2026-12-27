@@ -381,6 +381,13 @@ describe("act — auto-release-loop, and silent", () => {
     expect((approval[2] as { body: string }).body).toContain('"outcome":"release_approved","pr":90,"sha":"rel-head","version":"0.0.7","merge_method":"merge"');
   });
 
+  it("triage-loop -> rates the PR tier b at its head, reports triage_tiered", async () => {
+    const gh = fakeGh({ [`GET ${R}/pulls/7`]: { head: { sha: "pr-head" } } });
+    expect(await act(gh, fireFor("triage-loop"), null)).toBe("triage_tiered");
+    const tiered = gh.mock.calls.find(([m, p]) => m === "POST" && p.endsWith("/issues/7/comments"))!;
+    expect((tiered[2] as { body: string }).body).toContain('"outcome":"triage_tiered","tier":"b","head":"pr-head"');
+  });
+
   it("release-publish (the after part) -> tags the release PR's merge commit v<version>, reports release_published with the tag", async () => {
     const gh = fakeGh({ [`GET ${R}/pulls?state=closed&base=main&head=`]: [{ merge_commit_sha: "release-merge" }] });
     expect(await act(gh, fireFor("release-publish"), "approve")).toBe("release_published");

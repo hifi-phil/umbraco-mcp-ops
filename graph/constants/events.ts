@@ -63,6 +63,16 @@ export const EVENTS = {
   REVIEW_PASSED: "review_passed",
   REVIEW_FINDINGS: "review_findings",
   REVIEW_BLOCKED: "review_blocked",
+  // review_passed on a repo with triage switched on (coordinate/ reads the
+  // repo's control and raises this in place of REVIEW_PASSED): to
+  // LABELS.AI_TRIAGING, firing triage-loop.
+  REVIEW_PASSED_TRIAGE: "review_passed_triage",
+  // triage-loop's outcome: the PR's tier and the head it rated.
+  TRIAGE_TIERED: "triage_tiered",
+  // The Worker's decision on it (coordinate/triage.ts): the repo allows this
+  // tier to merge itself and the merge gate is clear, or it goes to a person.
+  TRIAGE_MERGE: "triage_merge",
+  TRIAGE_HOLD: "triage_hold",
   // Outcomes that replace a session's own last label write (the Worker is the
   // only thing that writes a lane label): rework-loop with nothing to push,
   // merge-flow's hard block the gate missed, issue-discuss-loop at its cap.

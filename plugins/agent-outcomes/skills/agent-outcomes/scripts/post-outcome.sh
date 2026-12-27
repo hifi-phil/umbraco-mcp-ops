@@ -220,6 +220,7 @@ if [ -z "$CTX" ]; then
     release_blocked|release_approved) ROUTINE=auto-release-loop ;;
     release_published) ROUTINE=release-publish ;;
     review_*) ROUTINE=review-loop ;;
+    triage_*) ROUTINE=triage-loop ;;
     rework_*) ROUTINE=rework-loop ;;
     merge_*) ROUTINE=merge-flow ;;
     discussion_*) ROUTINE=issue-discuss-loop ;;

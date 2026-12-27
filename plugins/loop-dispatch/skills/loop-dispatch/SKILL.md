@@ -91,6 +91,8 @@ specific issue/PR, and **follow that skill's instructions verbatim**:
 - `auto-reworking` PR label → **`/rework-loop`** for that PR.
 - `route=review-loop` on an `ai-reviewing` PR (only ever from the orchestrator, once the
   PR's CI is green) → **`/review-loop`** for that PR.
+- `route=triage-loop` on an `ai-triaging` PR (only ever from the orchestrator, once the
+  review passed on a repo with triage switched on) → **`/triage-loop`** for that PR.
 - `auto-releasing` issue → **`/auto-release-loop`**, version taken from the issue title.
 - `route=release-publish` on an `auto-releasing` issue (only ever from the orchestrator,
   after it merged the release PR) → **`/release-publish`**, or the publish skill the

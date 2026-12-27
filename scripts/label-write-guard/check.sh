@@ -13,7 +13,7 @@ root="${1:-plugins}"
 allow="${2:-$here/allowlist.txt}"
 
 # The lane labels in graph/constants/labels.ts (keep in step by hand).
-lanes='ai-stuck|merge-blocked|ai-ready|ai-reviewing|ai-blocked|ai-discussing|pr-open|auto-reworking|auto-merging|auto-releasing|ready-for-review|ready-for-release'
+lanes='ai-stuck|merge-blocked|ai-ready|ai-reviewing|ai-blocked|ai-discussing|pr-open|auto-reworking|auto-merging|auto-releasing|ready-for-review|ready-for-release|ai-triaging'
 verbs='\b(add|adds|added|adding|remove|removes|removed|removing|swap|swaps|swapped|swapping)\b'
 
 [ -d "$root" ] || { echo "no such dir: $root" >&2; exit 2; }
