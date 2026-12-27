@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -227,4 +227,7 @@ test("CLI: usage error exits 2; no key skips and exits 0", () => {
   const off = spawnSync(process.execPath, [SCRIPT, "requirements", "--repo", "o/r", "--pr", "1", "--out", join(dir, "o.json")], { encoding: "utf8", env: { ...env, JEV_CHECK: "off", TYPESAFE_API: "would-be-used" }, cwd: dir });
   assert.equal(off.status, 0);
   assert.equal(off.stdout.trim(), "jev-check requirements: off (JEV_CHECK=off)");
+  const written = JSON.parse(readFileSync(join(dir, "o.json"), "utf8"));
+  assert.equal(written.pr, 1, "the result file is written when off, for post-outcome.sh's gate");
+  assert.equal(written.off, true);
 });

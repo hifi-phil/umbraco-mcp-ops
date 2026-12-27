@@ -44,6 +44,12 @@
 # log can't pass; a write that really failed records `failed build` and still reports. Blocked
 # outcomes and runs without a log_token are not checked.
 #
+# The same runs' build_succeeded, review_passed and review_findings are refused unless the
+# jev-check skill's requirements command ran for the PR: $JEV_CHECK_RESULTS (default /tmp)
+# /jev-check-requirements.json with .pr = the outcome's pr (build) or the run's number (review).
+# A later review round (the rounds file's round is "later") needs jev-check-settle.json for the PR
+# too. Any result counts, off or skipped included: the check never blocks, but it can't be skipped.
+#
 # Env: CLAUDE_CONFIG_DIR (default ~/.claude, where the session transcripts are),
 # AGENT_OUTCOMES_ENDPOINT, AGENT_OUTCOMES_TOKEN, AGENT_OUTCOMES_STATE
 # (default ~/.cache/agent-outcomes), AGENT_OUTCOMES_LOG, AGENT_OUTCOMES_TRANSCRIPT
@@ -140,6 +146,7 @@ fi
 # write record has no build entry. The token is read from the first prompt of the explicit
 # transcript, else of the newest transcript whose run line is this run's.
 PRETOKEN_USED=""
+HAS_TOKEN=""
 check_worklog() {
   local tok="${WORK_LOG_TOKEN:-}" t key f
   if [ -z "$tok" ] && [ -n "${AGENT_OUTCOMES_TRANSCRIPT:-}" ] && [ -f "$AGENT_OUTCOMES_TRANSCRIPT" ]; then
@@ -154,6 +161,7 @@ check_worklog() {
     done
   fi
   [ -n "$tok" ] || return 0
+  HAS_TOKEN=1
   key="$( { printf '%s' "$tok" | sha256sum 2>/dev/null || printf '%s' "$tok" | shasum -a 256 2>/dev/null || printf '%s' "$tok" | cksum; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
   f="$STATE/worklog-$key"
   if [ -f "$f" ] && grep -q -E '^(ok|failed) build' "$f"; then return 0; fi
@@ -171,10 +179,25 @@ check_worklog() {
   die "this run has a log_token but no build entry in the work log — nothing sent. Write it with the work-log skill (log-entry.sh add build). A write that fails (Worker unreachable or refusing, or the token not found in a transcript that names this run) is recorded, and then you can report again, quoting the 'not logged:' line in your summary (a run with no readable transcript can't be recorded: pass --token or set WORK_LOG_TRANSCRIPT when you write the entry); a validation error (empty body, bad category) is not recorded, fix it and write again"
 }
 
+# check_jev: refuse (exit 1) when the jev-check result for this PR is missing (see the header).
+JEV_DIR="${JEV_CHECK_RESULTS:-/tmp}"
+check_jev() {
+  local want f cmd
+  if [ "$OUTCOME" = "build_succeeded" ]; then want="$(printf '%s' "$JSON" | jq -r '.pr // empty')"; else want="$ISSUE_CTX"; fi
+  for cmd in requirements settle; do
+    if [ "$cmd" = "settle" ]; then
+      [ "$OUTCOME" != "build_succeeded" ] && [ "$(jq -r '.round // empty' "$ROUNDS_FILE" 2>/dev/null)" = "later" ] || continue
+    fi
+    f="$JEV_DIR/jev-check-$cmd.json"
+    [ -f "$f" ] && [ -n "$want" ] && [ "$(jq -r '.pr // empty' "$f" 2>/dev/null)" = "$want" ] \
+      || die "this run has no jev-check $cmd result for PR #$want ($f) — nothing sent. Run the jev-check skill's $cmd command first; it never blocks (an off or skipped line counts), but it can't be left out"
+  done
+}
+
 if [ -n "$CTX" ]; then
   read -r ROUTINE_CTX OWNER_CTX REPO_CTX ISSUE_CTX <<<"$CTX"
   case "$OUTCOME" in
-    build_succeeded|review_passed|review_findings) check_worklog ;;
+    build_succeeded|review_passed|review_findings) check_worklog; [ -z "$HAS_TOKEN" ] || check_jev ;;
     done) [ "$ROUTINE_CTX" = "rework-loop" ] && check_worklog ;;
   esac
 fi
