@@ -154,6 +154,13 @@ export class IssueCoordinator {
       );
     }
 
+    // The Scheduler asking whether a fire here is waiting out a rate limit:
+    // no agent is fired on the repo meanwhile. A read, so it doesn't queue.
+    if (new URL(request.url).pathname === "/deferred") {
+      const pending = await this.ctx.storage.get<PendingFire>(PENDING_FIRE_KEY);
+      return Response.json({ deferred: pending?.deferUntil !== undefined });
+    }
+
     if (new URL(request.url).pathname === "/routine-signal") {
       let input: RoutineSignalInput;
       try {

@@ -2,13 +2,25 @@
 // from the dashboard, read by the Worker before it acts for a repo. No row
 // means the control's default: on for the sweep, off for merge triage and
 // each auto-merge tier (21-merge-triage.md), and off for build triage and its
-// two auto switches (22-build-triage.md).
+// two auto switches (22-build-triage.md). Each specialist agent has one too, off by
+// default, generated from its registry (graph/agents.ts, 23-specialist-agents.md).
 
 import * as controlsDb from "./db/controls";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import type { MergePolicy, Tier } from "@orchestrator/graph/merge-triage";
 import type { BuildTriageControls } from "@orchestrator/graph/build-triage";
+import { AGENTS, type AgentId } from "@orchestrator/graph/agents";
 import type { ControlRow } from "./db/controls";
+
+type Snake<S extends string> = S extends `${infer A}-${infer B}` ? `${A}_${Snake<B>}` : S;
+type AgentControl = `agent_${Snake<AgentId>}`;
+
+/** An agent's switch: `test-improver` is `agent_test_improver`. */
+export const agentControl = (id: AgentId) => `agent_${id.replace(/-/g, "_")}` as AgentControl;
+
+const agentControls = Object.fromEntries(
+  AGENTS.map(({ id, name, about }) => [agentControl(id), { name, about, default: false }]),
+) as Record<AgentControl, { name: string; about: string; default: false }>;
 
 /** Every control, with what the dashboard says about it. */
 export const CONTROLS = {
@@ -52,6 +64,7 @@ export const CONTROLS = {
     about: `A discuss verdict from build triage adds ${LABELS.AI_DISCUSSING} and starts the discussion, instead of only recommending it.`,
     default: false,
   },
+  ...agentControls,
 } as const;
 
 export type Control = keyof typeof CONTROLS;
@@ -65,6 +78,13 @@ export type { ControlRow } from "./db/controls";
  * where it's off. */
 export function reposWithControlOff(db: D1Database, control: Control): Promise<Set<string>> {
   return controlsDb.reposWithOff(db, control);
+}
+
+/** The repos ("owner/repo", lowercased) where this control is switched on.
+ * Only for a control that defaults off: a default-on control has no row
+ * where nobody touched it. */
+export function reposWithControlOn(db: D1Database, control: Control): Promise<Set<string>> {
+  return controlsDb.reposWithOn(db, control);
 }
 
 /** One repo's controls, each with its row if it was ever set (no row: its default). */

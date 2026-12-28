@@ -52,7 +52,7 @@ export type TransitionRow = {
   run: string | null;
   droppedReason: string | null; // null only when a rule actually fired
   mode: Mode; // whether this event's writes were real (see Deps.enforced)
-  // Who caused it: the webhook's sender, "watchdog" / "sweep" for the
+  // Who caused it: the webhook's sender, "watchdog" / "sweep" / "scheduler" for the
   // Worker's own, or "routine-signal" for a routine's explicit report; null
   // when unknown.
   actor?: string | null;
@@ -458,8 +458,9 @@ export type CoordinateInput = {
 export type IssueRef = Pick<CoordinateInput, "owner" | "repo" | "issueNumber">;
 
 /** What the Worker was doing when no webhook caused a row. "routine-signal":
- * a routine's explicit outcome or end (routine-signal.ts). */
-export type Acting = { actor?: "watchdog" | "sweep" | "routine-signal" };
+ * a routine's explicit outcome or end (routine-signal.ts). "scheduler": an
+ * agent's daily fire (scheduler.ts). */
+export type Acting = { actor?: "watchdog" | "sweep" | "routine-signal" | "scheduler" };
 
 /** Who caused a row: what the Worker was doing (`actor`, e.g. the watchdog
  * replaying a lost outcome) if set, else the webhook's sender. */

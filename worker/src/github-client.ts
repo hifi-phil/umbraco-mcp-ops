@@ -388,6 +388,23 @@ export async function commitInTag(env: GitHubEnv, owner: string, repo: string, s
   return status === "ahead" || status === "identical";
 }
 
+type ListedIssue = { number: number; updated_at: string; title: string; state: "open" | "closed"; body: string | null; labels: { name: string }[]; pull_request?: unknown };
+
+/** Every issue and PR carrying `label`, open ones only or closed too. */
+async function listWithLabel(env: GitHubEnv, owner: string, repo: string, label: string, state: "open" | "all"): Promise<ListedIssue[]> {
+  const found: ListedIssue[] = [];
+  for (let page = 1; ; page++) {
+    const res = await gh(
+      env,
+      "GET",
+      `/repos/${owner}/${repo}/issues?state=${state}&per_page=100&page=${page}&labels=${encodeURIComponent(label)}`,
+    );
+    const issues = (await res.json()) as ListedIssue[];
+    found.push(...issues);
+    if (issues.length < 100) return found;
+  }
+}
+
 /** Open issues and PRs carrying `label` (the sweep's candidates). */
 export async function openWithLabel(
   env: GitHubEnv,
@@ -395,15 +412,20 @@ export async function openWithLabel(
   repo: string,
   label: string,
 ): Promise<{ number: number; updatedAt: string; title: string }[]> {
-  const found: { number: number; updatedAt: string; title: string }[] = [];
-  for (let page = 1; ; page++) {
-    const res = await gh(
-      env,
-      "GET",
-      `/repos/${owner}/${repo}/issues?state=open&per_page=100&page=${page}&labels=${encodeURIComponent(label)}`,
-    );
-    const issues = (await res.json()) as Array<{ number: number; updated_at: string; title: string }>;
-    found.push(...issues.map((i) => ({ number: i.number, updatedAt: i.updated_at, title: i.title })));
-    if (issues.length < 100) return found;
-  }
+  return (await listWithLabel(env, owner, repo, label, "open")).map((i) => ({ number: i.number, updatedAt: i.updated_at, title: i.title }));
+}
+
+/** The issues (not PRs), open or closed, carrying `label` with `marker` in
+ * their body, oldest first: a specialist agent's home issue. */
+export async function issuesWithMarker(
+  env: GitHubEnv,
+  owner: string,
+  repo: string,
+  label: string,
+  marker: string,
+): Promise<{ number: number; open: boolean; labels: string[] }[]> {
+  return (await listWithLabel(env, owner, repo, label, "all"))
+    .filter((i) => !i.pull_request && i.body?.includes(marker))
+    .map((i) => ({ number: i.number, open: i.state === "open", labels: i.labels.map((l) => l.name) }))
+    .sort((a, b) => a.number - b.number);
 }

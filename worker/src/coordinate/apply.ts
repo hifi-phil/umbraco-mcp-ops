@@ -6,6 +6,7 @@ import { ALL_LABELS, LABELS, type Label } from "@orchestrator/graph/constants/la
 import { CONTEXTUAL_EVENTS, isWatched, reduce, type Rule, type State } from "@orchestrator/graph/graph";
 import { labelOps } from "@orchestrator/graph/github/to-github";
 import { type Event } from "@orchestrator/graph/constants/events";
+import { isAgentRoutine } from "@orchestrator/graph/agents";
 import {
   LABEL_JUST_ADDED_BY,
   actorOf,
@@ -30,7 +31,8 @@ import {
  * The exception is a rate limit ({@link FireRateLimited}): that stays armed
  * with `deferUntil`, returns "deferred" instead of throwing, and the
  * watchdog's alarm sends it (its fourth caller, with `redeferral`). A caller
- * that reports "running" must check for "deferred" first.
+ * that reports "running" must check for "deferred" first. An agent's daily
+ * fire is refused like any other instead: the Scheduler tries it again.
  */
 export async function fireWatched(
   deps: Deps,
@@ -45,7 +47,7 @@ export async function fireWatched(
   try {
     await deps.fireRoutine(ref.owner, ref.repo, ref.issueNumber, run);
   } catch (e) {
-    if (e instanceof FireRateLimited) return deferFire(deps, ref, run, e, extra, redeferral || alreadyDeferred);
+    if (e instanceof FireRateLimited && !isAgentRoutine(run)) return deferFire(deps, ref, run, e, extra, redeferral || alreadyDeferred);
     await deps.clearPendingFire();
     throw e;
   }
@@ -157,7 +159,7 @@ export async function applyEvent(
     return { outcome: "ambiguous_state" };
   }
 
-  const rule = reduce(current, event);
+  const rule = reduce(current, event, (input as Partial<CoordinateInput>).payload?.agent);
   if (!rule && CONTEXTUAL_EVENTS.has(event)) return { outcome: "ignored", from: current, event };
   if (!rule) {
     await deps.logTransition({
@@ -240,7 +242,7 @@ export async function applyEvent(
  * running, and the sweep may not re-fire it for hours. So it's said where a
  * person looks: a log row with the reason, and a comment on the issue. The
  * delivery still fails (the caller rethrows), so it can be redelivered.
- * The comment is the webhook path's only: the sweep and other retries keep
+ * The comment is the webhook path's only: the sweep, the Scheduler and other retries keep
  * the log row but stay quiet, or a persistent refusal would repeat it.
  * Reporting never masks the refusal: its own errors are only logged.
  */
@@ -268,7 +270,7 @@ async function reportRefusedFire(
   } catch (report) {
     console.error("refused-fire log failed:", report instanceof Error ? report.message : report);
   }
-  if (!at.deliveryId || at.actor === "sweep") return;
+  if (!at.deliveryId || at.actor === "sweep" || at.actor === "scheduler") return;
   // Only the label this event's webhook added can be re-added to retry; a
   // rule's target (e.g. AUTO_REWORKING after a failed gate) would start a
   // different transition.

@@ -29,6 +29,9 @@ export const ROUTINES = {
   // and reports build_triage_rated; never writes code, never writes labels.
   // Fired from LABELS.AI_BUILD_TRIAGING on repos with build triage switched on.
   BUILD_TRIAGE: "build-triage",
+  // The specialist agents (graph/agents.ts), fired daily from LABELS.AI_AGENT
+  // on repos with the agent switched on. Their skills land with #703.
+  AGENT_TEST_IMPROVER: "agent-test-improver",
 } as const;
 
 export type Routine = (typeof ROUTINES)[keyof typeof ROUTINES];

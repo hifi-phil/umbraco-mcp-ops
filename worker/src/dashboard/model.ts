@@ -249,10 +249,10 @@ export function effectText(toEffect: string | null): string {
 }
 
 /** Who caused a log row, for "· by …": the Worker's own (the watchdog, the
- * sweep), another app's bot, or a person (whom the view marks). */
+ * sweep, the scheduler), another app's bot, or a person (whom the view marks). */
 export function actorLabel(actor: string | null | undefined): { text: string; person: boolean } | null {
   if (!actor) return null;
-  if (actor === "watchdog" || actor === "sweep") return { text: `the ${actor}`, person: false };
+  if (actor === "watchdog" || actor === "sweep" || actor === "scheduler") return { text: `the ${actor}`, person: false };
   return { text: actor, person: !actor.endsWith("[bot]") };
 }
 

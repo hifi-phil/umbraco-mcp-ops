@@ -262,6 +262,12 @@ describe("translate — the release split", () => {
 });
 
 describe("translate — the Worker's own hand-offs between items", () => {
+  it("orchestrator.agent_scheduled -> agent_scheduled, only for a registered agent", () => {
+    expect(translate(payload({ action: "orchestrator.agent_scheduled", agent: "test-improver" }))).toBe(EVENTS.AGENT_SCHEDULED);
+    expect(translate(payload({ action: "orchestrator.agent_scheduled", agent: "other" }))).toBeNull();
+    expect(translate(payload({ action: "orchestrator.agent_scheduled" }))).toBeNull();
+  });
+
   it("orchestrator.pr_merged -> pr_merged, orchestrator.released -> released, each only with its data", () => {
     expect(translate(payload({ action: "orchestrator.pr_merged", shipped: { pr: 7, sha: "abc" } }))).toBe(EVENTS.PR_MERGED);
     expect(translate(payload({ action: "orchestrator.released", release: { version: "2.1.0", tag: "v2.1.0" } }))).toBe(EVENTS.RELEASED);

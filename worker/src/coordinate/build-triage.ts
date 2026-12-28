@@ -29,7 +29,7 @@ export async function buildTriageAfterDiscussion(deps: Deps, input: CoordinateIn
 }
 
 /** Builds in flight on a repo: an issue building, or a PR in review or rework. */
-async function buildsInFlight(deps: Deps, owner: string, repo: string): Promise<number> {
+export async function buildsInFlight(deps: Pick<Deps, "openWithLabel">, owner: string, repo: string): Promise<number> {
   const lists = await Promise.all([LABELS.AI_READY, LABELS.AI_REVIEWING, LABELS.AUTO_REWORKING].map((l) => deps.openWithLabel(owner, repo, l)));
   return new Set(lists.flat()).size;
 }

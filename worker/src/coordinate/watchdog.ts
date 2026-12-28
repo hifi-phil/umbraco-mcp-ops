@@ -135,7 +135,9 @@ export async function coordinateWatchdogExpired(deps: Deps, now = Date.now()): P
   if (deps.watchdogRetry && !pending.retried && !pending.lastStep && deps.enforced(EVENTS.WATCHDOG_EXPIRED)) {
     const labels = await deps.getLabels(pending.owner, pending.repo, pending.issueNumber);
     const state = deriveState(labels);
-    if (state !== "ambiguous" && reduce(state, EVENTS.WATCHDOG_EXPIRED) !== null) {
+    const expiry = state === "ambiguous" ? null : reduce(state, EVENTS.WATCHDOG_EXPIRED);
+    // Not an agent's home issue (a noop): it runs once a day, and tomorrow is its retry.
+    if (expiry && expiry.to.kind !== "noop") {
       const retried = await retryOnce(deps, pending);
       if (retried) return retried;
     }
@@ -176,12 +178,16 @@ export async function expirePendingFire(
 ): Promise<CoordinateResult> {
   const currentLabels = await deps.getLabels(pending.owner, pending.repo, pending.issueNumber);
   const state = deriveState(currentLabels);
-  const willStick = state !== "ambiguous" && reduce(state, EVENTS.WATCHDOG_EXPIRED) !== null;
+  const expiry = state === "ambiguous" ? null : reduce(state, EVENTS.WATCHDOG_EXPIRED);
+  const willStick = expiry !== null;
   const next = willStick
     ? ` Moving this to \`${LABELS.AI_STUCK}\`; re-add the trigger label to retry.`
     : ` Its current labels don't allow an automatic move to \`${LABELS.AI_STUCK}\` — needs a human look.`;
   // The alert is a write too: only real when watchdog_expired is enforced.
-  await depsFor(deps, EVENTS.WATCHDOG_EXPIRED).io.commentOnIssue(pending.owner, pending.repo, pending.issueNumber, message(next));
+  // None where the expiry changes nothing (an agent's home issue): the run just ends, logged.
+  if (expiry?.to.kind !== "noop") {
+    await depsFor(deps, EVENTS.WATCHDOG_EXPIRED).io.commentOnIssue(pending.owner, pending.repo, pending.issueNumber, message(next));
+  }
 
   // A rework started straight from a label has no CI-fix or review state to
   // say its push is still wanted, so the expiry itself is recorded. Before the
