@@ -111,7 +111,8 @@ JSON="$(printf '%s' "$JSON" | jq -c . | sed 's/`/\\u0060/g')"
 # The fire text is the session's first prompt. Look for it in order: an
 # explicit transcript, the last run the hooks recorded (recent), then the
 # newest session transcripts.
-LINE_RE='route=[a-z-]+ repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+'
+# A specialist agent's fire names the agent after the route (`route=agent agent=<id> repo=…`); the agent is dropped from the line, which keys the run.
+LINE_RE='route=[a-z-]+( agent=[a-z0-9-]+)? repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+'
 CTX=""
 SOURCE=""
 parse_line() {
@@ -124,7 +125,7 @@ parse_line() {
 }
 # first_prompt_line <transcript>: the run line from the session's first user entry only.
 first_prompt_line() {
-  jq -c 'select(.type == "user")' "$1" 2>/dev/null | head -n1 | grep -o -m1 -E "$LINE_RE" | head -n1
+  jq -c 'select(.type == "user")' "$1" 2>/dev/null | head -n1 | grep -o -m1 -E "$LINE_RE" | head -n1 | sed -E 's/ agent=[a-z0-9-]+//'
 }
 if [ -n "${AGENT_OUTCOMES_TRANSCRIPT:-}" ] && [ -f "$AGENT_OUTCOMES_TRANSCRIPT" ]; then
   line="$(first_prompt_line "$AGENT_OUTCOMES_TRANSCRIPT")"

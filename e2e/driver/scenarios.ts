@@ -7,7 +7,8 @@
 // phrases). Every scenario uses its own issues/PRs, so they run concurrently.
 
 import { expect } from "vitest";
-import { homeMarker } from "@orchestrator/graph/agents";
+import { readFileSync } from "node:fs";
+import { agentControl, homeMarker, parseAgents } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, outcomeComment } from "../stub/src/loops";
 import { runHook } from "./hook";
@@ -793,11 +794,14 @@ export const scenarios: Scenario[] = [
     timeoutMs: 10 * MIN + STUCK_WAIT,
     run: () =>
       scoped(async (t) => {
-        const home = t.n(
-          await openIssue("Specialist agent: test-improver", homeMarker("test-improver"), "silent", [LABELS.AI_AGENT]),
-        );
+        // The Worker reads plugins/specialist-agents/agents.json from main, the
+        // file this release ships: the scenario uses the first agent it lists.
+        const { agents } = parseAgents(readFileSync(new URL("../../plugins/specialist-agents/agents.json", import.meta.url), "utf8"));
+        const id = agents[0]?.id;
+        if (!id) throw new Error("plugins/specialist-agents/agents.json lists no agent");
+        const home = t.n(await openIssue(`Specialist agent: ${id}`, homeMarker(id), "silent", [LABELS.AI_AGENT]));
         (runLog.agentHomes ??= []).push(home);
-        await setControl("agent_test_improver", true);
+        await setControl(agentControl(id), true);
         try {
           // The other scenarios' builds and the sandbox's shared routine come
           // first, so ask until there's room. The deployed alarm may get there
@@ -808,9 +812,9 @@ export const scenarios: Scenario[] = [
             await forceAgents();
             if (!(await fired())) await sleep(10_000);
           }
-          await expectLogged(home, { event: "agent_scheduled", run: "agent-test-improver" });
+          await expectLogged(home, { event: "agent_scheduled", run: "agent" });
         } finally {
-          await setControl("agent_test_improver", false);
+          await setControl(agentControl(id), false);
         }
         const deadline = Date.now() + STUCK_WAIT;
         while (!(await transitions(home)).some((r) => r.event === "watchdog_expired") && Date.now() < deadline) await sleep(10_000);

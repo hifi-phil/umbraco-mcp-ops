@@ -55,9 +55,9 @@ export function routineTargetFor(env: RoutinesEnv, owner: string, repo: string):
 
 /** The workflow's text, word for word, with route-event.sh's result line,
  * and the run's log_token when there is one (work-log.ts). A merge-flow fire
- * also names the head a person approved (`sha=`, #594): it merges only that. */
-export function dispatchText(route: string, owner: string, repo: string, issueNumber: number, logToken?: string, sha?: string): string {
-  const result = `route=${route} repo=${owner}/${repo} number=${issueNumber}${sha ? ` sha=${sha}` : ""}`;
+ * also names the head a person approved (`sha=`, #594): it merges only that. An agent's fire names the agent (`agent=<id>`, after the route). */
+export function dispatchText(route: string, owner: string, repo: string, issueNumber: number, logToken?: string, sha?: string, agent?: string): string {
+  const result = `route=${route}${agent ? ` agent=${agent}` : ""} repo=${owner}/${repo} number=${issueNumber}${sha ? ` sha=${sha}` : ""}`;
   const log = logToken
     ? ` Record decisions and what was verified with the work-log skill: log_token=${logToken} (never post it anywhere).`
     : "";
@@ -78,9 +78,10 @@ export async function fireRoutine(
   route: string,
   logToken?: string,
   sha?: string,
+  agent?: string,
 ): Promise<void> {
   const target = routineTargetFor(env, owner, repo);
-  const body = JSON.stringify({ text: dispatchText(route, owner, repo, issueNumber, logToken, sha) });
+  const body = JSON.stringify({ text: dispatchText(route, owner, repo, issueNumber, logToken, sha, agent) });
 
   // Same retry policy as the workflow's curl (--retry 3 on any 5xx or
   // network error). A retried fire is safe: loop-dispatch re-checks the

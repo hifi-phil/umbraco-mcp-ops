@@ -1,36 +1,81 @@
-// The specialist agents (23-specialist-agents.md): each works one speciality on
-// a repo that switches it on, fired on a schedule against its own home issue
-// (LABELS.AI_AGENT). This list is the one place an agent is registered: its
-// switch (worker/src/controls.ts), its rule (graph.ts) and its daily fire
-// (worker/src/scheduler.ts) all come from it.
+// The specialist agents (23-specialist-agents.md), as the Worker and graph
+// know them: one generic thing, "an agent", never a named one. Which agents
+// exist is data: plugins/specialist-agents/agents.json, read by the Worker at
+// run time (worker/src/agents-config.ts) and checked here. An agent works one
+// speciality on a repo that switches it on, fired on a schedule against its
+// own home issue (LABELS.AI_AGENT).
 
-import { ROUTINES, type Routine } from "./constants/routines";
+export type AgentHook = "raise" | "discuss" | "review";
+const HOOKS: readonly AgentHook[] = ["raise", "discuss", "review"];
 
 export type Agent = {
-  id: string; // kebab-case
-  skill: Routine; // the route it's fired with, and the skill that runs
-  schedule: { hourCopenhagen: number } | null; // daily, from this hour (Europe/Copenhagen)
-  // The repo switch's text on the dashboard.
-  name: string;
-  about: string;
+  id: string; // kebab-case; its skill is `agent-<id>`
+  schedule: number | null; // the Copenhagen hour a daily run starts from; null: none
+  hooks: AgentHook[];
+  paths: string[]; // globs, for the review hook
+  budget: Record<string, number>; // e.g. { raisesPerDay: 1, openIssues: 1 }
+  repos?: Record<string, Record<string, unknown>>; // per-repo config, "owner/repo" keys
 };
 
-export const AGENTS = [
-  {
-    id: "test-improver",
-    skill: ROUTINES.AGENT_TEST_IMPROVER,
-    schedule: { hourCopenhagen: 6 },
-    name: "Agent: test improver",
-    about: "Once a day, from 06:00 Copenhagen time, fires the test-improver agent on its home issue. Needs an open home issue on the repo.",
-  },
-] as const satisfies readonly Agent[];
+export const AGENT_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+export const isAgentId = (v: unknown): v is string => typeof v === "string" && AGENT_ID.test(v);
 
-export type AgentId = (typeof AGENTS)[number]["id"];
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === "string");
 
-export const isAgentId = (v: unknown): v is AgentId => AGENTS.some((a) => a.id === v);
+/** One entry of agents.json, or why it isn't valid. */
+export function parseAgent(raw: unknown): { agent: Agent } | { error: string } {
+  if (!isObject(raw)) return { error: "not an object" };
+  if (!isAgentId(raw.id)) return { error: "id must be kebab-case" };
+  const { id, schedule, hooks, paths, budget, repos } = raw;
+  if (schedule !== undefined && (!Number.isInteger(schedule) || (schedule as number) < 0 || (schedule as number) > 23)) {
+    return { error: "schedule must be an hour, 0 to 23" };
+  }
+  if (hooks !== undefined && !(isStrings(hooks) && hooks.every((h) => (HOOKS as readonly string[]).includes(h)))) {
+    return { error: `hooks must be a list of ${HOOKS.join(", ")}` };
+  }
+  if (paths !== undefined && !isStrings(paths)) return { error: "paths must be a list of globs" };
+  if (budget !== undefined && !(isObject(budget) && Object.values(budget).every((n) => typeof n === "number"))) {
+    return { error: "budget must map names to numbers" };
+  }
+  if (repos !== undefined && !(isObject(repos) && Object.values(repos).every(isObject))) return { error: "repos must map owner/repo to an object" };
+  return {
+    agent: {
+      id,
+      schedule: (schedule as number | undefined) ?? null,
+      hooks: (hooks as AgentHook[] | undefined) ?? [],
+      paths: (paths as string[] | undefined) ?? [],
+      budget: (budget as Record<string, number> | undefined) ?? {},
+      ...(repos ? { repos: repos as Agent["repos"] } : {}),
+    },
+  };
+}
 
-/** Whether a route is an agent's: its fires are never deferred (worker's coordinate/apply.ts). */
-export const isAgentRoutine = (run: string): boolean => AGENTS.some((a) => a.skill === run);
+/** The whole file: the valid agents, and a line for each entry skipped. Not a list, or a repeated id: nothing valid. */
+export function parseAgents(json: string): { agents: Agent[]; errors: string[] } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    return { agents: [], errors: ["agents.json is not valid JSON"] };
+  }
+  const list = isObject(raw) ? raw.agents : raw;
+  if (!Array.isArray(list)) return { agents: [], errors: ["agents.json holds no list of agents"] };
+  const agents: Agent[] = [];
+  const errors: string[] = [];
+  list.forEach((entry, i) => {
+    const parsed = parseAgent(entry);
+    const name = isObject(entry) && typeof entry.id === "string" ? entry.id : `#${i + 1}`;
+    if ("error" in parsed) errors.push(`agent ${name}: ${parsed.error}`);
+    else if (agents.some((a) => a.id === parsed.agent.id)) errors.push(`agent ${name}: repeated id`);
+    else agents.push(parsed.agent);
+  });
+  return { agents, errors };
+}
+
+/** A repo's switch for an agent, as stored in repo_controls. */
+export const agentControl = (id: string): `agent:${string}` => `agent:${id}`;
+export const agentOfControl = (control: string): string | null => (control.startsWith("agent:") && isAgentId(control.slice(6)) ? control.slice(6) : null);
 
 /** What a home issue's body carries, so the Worker can tell whose it is. */
 export const homeMarker = (id: string): string => `<!-- specialist-agent:${id} -->`;
@@ -52,8 +97,8 @@ export function copenhagen(now: number): { date: string; hour: number } {
 }
 
 /** Whether a scheduled agent should run now: its hour has passed, and it hasn't run today. */
-export function isDue(schedule: Agent["schedule"], now: number, lastRan: string | undefined): boolean {
-  if (!schedule) return false;
+export function isDue(schedule: number | null, now: number, lastRan: string | undefined): boolean {
+  if (schedule === null) return false;
   const { date, hour } = copenhagen(now);
-  return hour >= schedule.hourCopenhagen && lastRan !== date;
+  return hour >= schedule && lastRan !== date;
 }

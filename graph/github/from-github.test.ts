@@ -262,9 +262,9 @@ describe("translate — the release split", () => {
 });
 
 describe("translate — the Worker's own hand-offs between items", () => {
-  it("orchestrator.agent_scheduled -> agent_scheduled, only for a registered agent", () => {
-    expect(translate(payload({ action: "orchestrator.agent_scheduled", agent: "test-improver" }))).toBe(EVENTS.AGENT_SCHEDULED);
-    expect(translate(payload({ action: "orchestrator.agent_scheduled", agent: "other" }))).toBeNull();
+  it("orchestrator.agent_scheduled -> agent_scheduled, only with a kebab-case agent id", () => {
+    expect(translate(payload({ action: "orchestrator.agent_scheduled", agent: "some-agent" }))).toBe(EVENTS.AGENT_SCHEDULED);
+    expect(translate(payload({ action: "orchestrator.agent_scheduled", agent: "Not Kebab" }))).toBeNull();
     expect(translate(payload({ action: "orchestrator.agent_scheduled" }))).toBeNull();
   });
 

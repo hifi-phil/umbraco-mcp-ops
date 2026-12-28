@@ -15,7 +15,7 @@
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { handleCallback, handleLogin, handleLogout, readSession, signInConfigured, signedOut } from "../auth";
-import { CONTROLS, controlsFor, isControl, reposWithControlOff, setControl } from "../controls";
+import { controlText, controlsFor, isControl, reposWithControlOff, setControl } from "../controls";
 import * as issueStatus from "../db/issue-status";
 import * as itemsDb from "../db/items";
 import * as logEntries from "../db/log-entries";
@@ -151,6 +151,17 @@ dashboard.get("/status/issue", (c) => {
 
 // --- a repository's controls ------------------------------------------------------
 
+/** The specialist agents in agents.json, from the Scheduler's cache; none if it can't be reached. */
+async function agentList(env: DashboardEnv): Promise<{ id: string }[]> {
+  if (!env.SCHEDULER) return [];
+  try {
+    const res = await env.SCHEDULER.get(env.SCHEDULER.idFromName("scheduler")).fetch("https://scheduler/agents");
+    return res.ok ? ((await res.json()) as { agents: { id: string }[] }).agents : [];
+  } catch {
+    return [];
+  }
+}
+
 dashboard.get("/status/repo", async (c) => {
   const env = c.env;
   const full = pickRepo(c.get("repos"), c.req.query("repo") ?? null);
@@ -161,11 +172,12 @@ dashboard.get("/status/repo", async (c) => {
     );
   }
   const [owner, repo] = full.split("/") as [string, string];
-  const [controls, activity] = await Promise.all([controlsFor(env.DB, owner, repo), transitions.forRepo(env.DB, owner, repo)]);
+  const agents = await agentList(env);
+  const [controls, activity] = await Promise.all([controlsFor(env.DB, owner, repo, agents), transitions.forRepo(env.DB, owner, repo)]);
   const enforced = env.SWEEP_MODE === "enforce" || (env.SWEEP_ENFORCE_REPOS ?? "").split(",").map((r) => r.trim().toLowerCase()).includes(full);
-  const saved = /^([a-z]+)-(on|off)$/.exec(c.req.query("saved") ?? "");
+  const saved = /^(.+)-(on|off)$/.exec(c.req.query("saved") ?? "");
   const [, control = "", value = ""] = saved ?? [];
-  const savedText = isControl(control) ? `${CONTROLS[control].name} is now ${value}.` : null;
+  const savedText = isControl(control) ? `${controlText(control).name} is now ${value}.` : null;
   return htmlResponse(<RepoPage repo={full} controls={controls} sweepEnforced={enforced} now={Date.now()} user={c.get("user")} saved={savedText} activity={activity} />);
 });
 

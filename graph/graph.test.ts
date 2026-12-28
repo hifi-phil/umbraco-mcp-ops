@@ -337,20 +337,18 @@ describe(`reduce — the watchdog and ${LABELS.AI_STUCK}`, () => {
     }
   });
 
-  it("no (state, event, agent) has two rules — reduce()'s first-match can't hide one", () => {
-    const keys = rules.map((r) => `${r.from}|${r.on}|${r.agent ?? ""}`);
+  it("no (state, event) has two rules — reduce()'s first-match can't hide one", () => {
+    const keys = rules.map((r) => `${r.from}|${r.on}`);
     expect(new Set(keys).size).toBe(keys.length);
   });
 });
 
 describe("reduce — the specialist agents", () => {
-  it(`${LABELS.AI_AGENT} + agent_scheduled -> stays put, fires that agent's route, and only for a known agent`, () => {
-    const rule = reduce(LABELS.AI_AGENT, EVENTS.AGENT_SCHEDULED, "test-improver");
+  it(`${LABELS.AI_AGENT} + agent_scheduled -> stays put and fires the one agent routine, whichever agent`, () => {
+    const rule = reduce(LABELS.AI_AGENT, EVENTS.AGENT_SCHEDULED);
     expect(rule?.to).toEqual(noop);
-    expect(rule?.run).toBe(ROUTINES.AGENT_TEST_IMPROVER);
-    expect(reduce(LABELS.AI_AGENT, EVENTS.AGENT_SCHEDULED, "someone-else")).toBeNull();
-    expect(reduce(LABELS.AI_AGENT, EVENTS.AGENT_SCHEDULED)).toBeNull();
-    expect(reduce("none", EVENTS.AGENT_SCHEDULED, "test-improver")).toBeNull();
+    expect(rule?.run).toBe(ROUTINES.AGENT);
+    expect(reduce("none", EVENTS.AGENT_SCHEDULED)).toBeNull();
   });
 
   it(`${LABELS.AI_AGENT} + watchdog_expired -> noop: watched, never ${LABELS.AI_STUCK}`, () => {

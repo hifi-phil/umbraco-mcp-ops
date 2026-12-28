@@ -6,7 +6,7 @@ import { ALL_LABELS, LABELS, type Label } from "@orchestrator/graph/constants/la
 import { CONTEXTUAL_EVENTS, isWatched, reduce, type Rule, type State } from "@orchestrator/graph/graph";
 import { labelOps } from "@orchestrator/graph/github/to-github";
 import { type Event } from "@orchestrator/graph/constants/events";
-import { isAgentRoutine } from "@orchestrator/graph/agents";
+import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import {
   LABEL_JUST_ADDED_BY,
   actorOf,
@@ -45,9 +45,9 @@ export async function fireWatched(
   const alreadyDeferred = await deferredFor(deps, run);
   await deps.setPendingFire({ owner: ref.owner, repo: ref.repo, issueNumber: ref.issueNumber, run, ...extra });
   try {
-    await deps.fireRoutine(ref.owner, ref.repo, ref.issueNumber, run);
+    await (extra.agent ? deps.fireRoutine(ref.owner, ref.repo, ref.issueNumber, run, extra.agent) : deps.fireRoutine(ref.owner, ref.repo, ref.issueNumber, run));
   } catch (e) {
-    if (e instanceof FireRateLimited && !isAgentRoutine(run)) return deferFire(deps, ref, run, e, extra, redeferral || alreadyDeferred);
+    if (e instanceof FireRateLimited && run !== ROUTINES.AGENT) return deferFire(deps, ref, run, e, extra, redeferral || alreadyDeferred);
     await deps.clearPendingFire();
     throw e;
   }
@@ -159,7 +159,7 @@ export async function applyEvent(
     return { outcome: "ambiguous_state" };
   }
 
-  const rule = reduce(current, event, (input as Partial<CoordinateInput>).payload?.agent);
+  const rule = reduce(current, event);
   if (!rule && CONTEXTUAL_EVENTS.has(event)) return { outcome: "ignored", from: current, event };
   if (!rule) {
     await deps.logTransition({
@@ -206,7 +206,9 @@ export async function applyEvent(
     // Armed before the fire (Phase 9): a crash between deciding to fire and
     // firing leaves the watchdog to notice, never a silent lost attempt.
     try {
-      fired = watched ? await fireWatched(deps, input, rule.run) : await fireUnwatched(deps, input, rule.run);
+      // An agent's fire names which agent (the event's payload; translate() checked it).
+      const agent = rule.run === ROUTINES.AGENT ? (input as Partial<CoordinateInput>).payload?.agent : undefined;
+      fired = watched ? await fireWatched(deps, input, rule.run, agent ? { agent } : {}) : await fireUnwatched(deps, input, rule.run);
     } catch (e) {
       await reportRefusedFire(deps, input, { deliveryId, actor, mode, current, event, rule }, e);
       throw e;

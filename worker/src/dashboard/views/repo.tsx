@@ -1,7 +1,7 @@
 // /status/repo: a repo's controls (each with who last changed it, and a
 // form to switch it) and its repository-level activity.
 
-import { CONTROLS, type Control } from "../../controls";
+import { controlText, type Control } from "../../controls";
 import type { LogRow } from "../../db/transitions";
 import { ago, effectText, when } from "../model";
 import { Layout } from "./layout";
@@ -50,9 +50,9 @@ export function RepoPage({
           <div class="control">
             <div class="control-text">
               <div class="control-name">
-                {CONTROLS[control].name} <span class={`tag ${enabled ? "positive" : "quiet"}`}>{enabled ? "On" : "Off"}</span>
+                {controlText(control).name} <span class={`tag ${enabled ? "positive" : "quiet"}`}>{enabled ? "On" : "Off"}</span>
               </div>
-              <p>{CONTROLS[control].about}</p>
+              <p>{controlText(control).about}</p>
               {control === "sweep" && (
                 <div class="sub">When on, it {sweepEnforced ? "re-fires (enforce)" : "only logs what it would re-fire (shadow)"} for this repository.</div>
               )}
@@ -69,7 +69,7 @@ export function RepoPage({
           </div>
         ))}
       </div>
-      <p class="sub below-small">More controls arrive here as agents and routines get their own switches.</p>
+      <p class="sub below-small">Each specialist agent in agents.json gets its own switch here.</p>
       <h2>Repository activity</h2>
       <div class="box table-box">
         <div class="wrap">

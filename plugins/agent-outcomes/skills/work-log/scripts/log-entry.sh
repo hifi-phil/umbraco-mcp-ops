@@ -128,7 +128,7 @@ first_prompt_token() {
 }
 # first_prompt_runline <transcript>: the `route= repo= number=` line of the first user entry.
 first_prompt_runline() {
-  first_user_entry "$1" | grep -o -m1 -E 'route=[a-z-]+ repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+' | head -n1
+  first_user_entry "$1" | grep -o -m1 -E 'route=[a-z-]+( agent=[a-z0-9-]+)? repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+' | head -n1 | sed -E 's/ agent=[a-z0-9-]+//'
 }
 RUNLINE=""
 if [ -z "$TOKEN" ]; then

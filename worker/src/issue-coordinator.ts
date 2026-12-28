@@ -238,7 +238,7 @@ export class IssueCoordinator {
         githubClient.commentOnIssue(this.env, owner, repo, issueNumber, body),
       commentsSince: (owner: string, repo: string, issueNumber: number, sinceIso: string) =>
         githubClient.commentsSince(this.env, owner, repo, issueNumber, sinceIso),
-      fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string) => {
+      fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string, agent?: string) => {
         // The run's log_token (work-log.ts), good for twice its watchdog. merge-flow gets none (routineGetsLogToken).
         const secret = this.env.ROUTINE_SIGNAL_SECRET;
         const token = secret && routineGetsLogToken(routine)
@@ -246,7 +246,7 @@ export class IssueCoordinator {
           : undefined;
         // merge-flow merges only the head a person approved (#594).
         const sha = routine === ROUTINES.MERGE_FLOW ? ((await this.ctx.storage.get<string>(APPROVED_HEAD_KEY)) ?? undefined) : undefined;
-        await fireRoutine(this.env, owner, repo, issueNumber, routine, token, sha);
+        await fireRoutine(this.env, owner, repo, issueNumber, routine, token, sha, agent);
       },
       workLogFor: (owner: string, repo: string, items: number[]) => logEntries.forItems(this.env.DB, owner, repo, items),
       builtByLoop: (owner: string, repo: string, issues: number[]) => transitions.builtByLoop(this.env.DB, owner, repo, issues),

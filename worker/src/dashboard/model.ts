@@ -13,6 +13,8 @@ export type DashboardEnv = AuthEnv &
     STATUS_SECRET?: string;
     // Only its keys are read here: the attached repos.
     REPO_ROUTINES_JSON?: string;
+    // The Scheduler: the dashboard asks it which agents agents.json lists.
+    SCHEDULER?: DurableObjectNamespace;
     // The e2e sandbox repos, which the dashboard tags and lists last.
     LOG_READ_REPOS?: string;
     SWEEP_MODE?: string;

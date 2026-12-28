@@ -429,3 +429,12 @@ export async function issuesWithMarker(
     .map((i) => ({ number: i.number, open: i.state === "open", labels: i.labels.map((l) => l.name) }))
     .sort((a, b) => a.number - b.number);
 }
+
+/** A text file's content on `ref` through the contents API; null if it isn't there. */
+export async function getFile(env: GitHubEnv, owner: string, repo: string, path: string, ref: string): Promise<string | null> {
+  const res = await gh(env, "GET", `/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, undefined, { allow404: true });
+  if (res.status === 404) return null;
+  const file = (await res.json()) as { type?: string; content?: string; encoding?: string };
+  if (file.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string") return null;
+  return new TextDecoder().decode(Uint8Array.from(atob(file.content.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+}

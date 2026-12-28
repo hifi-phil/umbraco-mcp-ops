@@ -2,10 +2,10 @@
 // Scheduler and issue coordinators over a real (SQLite) database, with only
 // GitHub and the routines API faked. See 23-specialist-agents.md.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { homeMarker } from "@orchestrator/graph/agents";
+import { agentControl, homeMarker } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
-import { agentControl, CONTROLS, setControl } from "../../src/controls";
+import { setControl } from "../../src/controls";
 import { TRIGGER_LABELS } from "../../src/coordinate";
 import * as transitions from "../../src/db/transitions";
 import { IssueCoordinator, type IssueCoordinatorEnv } from "../../src/issue-coordinator";
@@ -15,10 +15,12 @@ import { testDb } from "./sqlite-d1";
 const OWNER = "hifi-phil";
 const REPO = "Forms-Test";
 const FIRE_URL = "https://routines.example/fire";
-const SWITCH = agentControl("test-improver");
+const ID = "made-up";
+const SWITCH = agentControl(ID);
+const AGENTS_JSON = JSON.stringify({ agents: [{ id: ID, schedule: 6, hooks: ["raise"], budget: { raisesPerDay: 1 } }] });
 
 type Item = { number: number; labels: string[]; body?: string; state?: "open" | "closed"; pull_request?: object };
-const home = (over: Partial<Item> = {}): Item => ({ number: 5, labels: [LABELS.AI_AGENT], body: `The agent's home.\n${homeMarker("test-improver")}`, ...over });
+const home = (over: Partial<Item> = {}): Item => ({ number: 5, labels: [LABELS.AI_AGENT], body: `The agent's home.\n${homeMarker(ID)}`, ...over });
 
 function fakeCtx() {
   const store = new Map<string, unknown>();
@@ -36,17 +38,24 @@ function fakeCtx() {
 
 /** A repo with `items` on GitHub; `fireStatus` is what the routines API answers. */
 function world(items: Item[], env: Partial<IssueCoordinatorEnv & SchedulerEnv> = {}) {
-  const w = { items, fireStatus: 200, listStatus: 200, fires: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[], coordinatorSees: null as string[] | null };
+  const w = { items, agentsJson: AGENTS_JSON as string | null, agentsStatus: 200, agentsReads: [] as string[], fireStatus: 200, listStatus: 200, fires: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[], coordinatorSees: null as string[] | null };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       if (url === FIRE_URL) {
         if (w.fireStatus !== 200) return new Response("Try again in 30m21s.", { status: w.fireStatus });
-        w.fires.push(/route=\S+ repo=\S+ number=\d+/.exec(JSON.parse(init!.body as string).text)![0]);
+        w.fires.push(/route=\S+( agent=\S+)? repo=\S+ number=\d+/.exec(JSON.parse(init!.body as string).text)![0]);
         return Response.json({});
       }
       const { pathname, searchParams } = new URL(url);
+      if (method === "GET" && pathname.includes("/contents/")) {
+        // The agents.json, from the ops repo's main.
+        w.agentsReads.push(`${pathname}?ref=${searchParams.get("ref")}`);
+        if (w.agentsStatus !== 200) return new Response("no", { status: w.agentsStatus });
+        if (w.agentsJson === null) return new Response("not found", { status: 404 });
+        return Response.json({ type: "file", encoding: "base64", content: btoa(w.agentsJson) });
+      }
       if (method === "GET" && pathname.endsWith("/issues")) {
         if (w.listStatus !== 200) return new Response("no", { status: w.listStatus });
         const label = searchParams.get("labels")!;
@@ -104,7 +113,7 @@ function world(items: Item[], env: Partial<IssueCoordinatorEnv & SchedulerEnv> =
   });
 }
 
-const FIRED = `route=${ROUTINES.AGENT_TEST_IMPROVER} repo=${OWNER}/${REPO} number=5`;
+const FIRED = `route=${ROUTINES.AGENT} agent=${ID} repo=${OWNER}/${REPO} number=5`;
 const at = (iso: string) => vi.setSystemTime(new Date(iso));
 
 beforeEach(() => {
@@ -116,10 +125,79 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("the agent switches", () => {
-  it("each registry entry has a control, off by default", () => {
-    expect(SWITCH).toBe("agent_test_improver");
-    expect(CONTROLS[SWITCH]).toMatchObject({ name: "Agent: test improver", default: false });
+describe("the agents.json", () => {
+  const OPS = "/repos/hifi-phil/umbraco-mcp-ops/contents/plugins/specialist-agents/agents.json?ref=main";
+
+  it("is read from the ops repo's main, and cached for an hour", async () => {
+    const w = world([home()]);
+    await w.turn(true);
+    await w.scheduler.alarm();
+    await w.scheduler.alarm();
+    expect(w.agentsReads).toEqual([OPS]);
+    at("2026-12-28T06:11:00Z");
+    await w.scheduler.alarm();
+    expect(w.agentsReads, "an hour on: read again").toEqual([OPS, OPS]);
+  });
+
+  it("AGENTS_CONFIG_REPO moves where it is read", async () => {
+    const w = world([home()], { AGENTS_CONFIG_REPO: "someone/else" });
+    await w.scheduler.alarm();
+    expect(w.agentsReads[0]).toContain("/repos/someone/else/contents/");
+  });
+
+  it("an edit goes live within the hour: a new agent fires once it is switched on", async () => {
+    const w = world([home(), home({ number: 6, body: homeMarker("second-one") })]);
+    await w.turn(true);
+    await setControl(w.DB, OWNER, REPO, agentControl("second-one"), true, "octo");
+    await w.scheduler.alarm();
+    expect(w.fires).toEqual([FIRED]);
+    w.agentsJson = JSON.stringify([{ id: ID, schedule: 6 }, { id: "second-one", schedule: 6 }]);
+    at("2026-12-28T06:30:00Z");
+    await w.scheduler.alarm();
+    expect(w.fires).toEqual([FIRED, `route=${ROUTINES.AGENT} agent=second-one repo=${OWNER}/${REPO} number=6`]);
+  });
+
+  it("a missing file means no agents", async () => {
+    const w = world([home()]);
+    w.agentsJson = null;
+    await w.turn(true);
+    expect(await w.scheduler.agents()).toEqual({ fired: [], skipped: [], errors: [] });
+    expect(w.listed).not.toContain(LABELS.AI_AGENT);
+  });
+
+  it("an invalid entry is skipped and logged, the others still run", async () => {
+    const w = world([home()]);
+    w.agentsJson = JSON.stringify([{ id: "BAD ID" }, { id: ID, schedule: 6 }]);
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    await w.turn(true);
+    await w.scheduler.alarm();
+    expect(w.fires).toEqual([FIRED]);
+    expect(err).toHaveBeenCalledWith("agents.json:", "agent BAD ID: id must be kebab-case");
+    err.mockRestore();
+  });
+
+  it("can't be read: an error and no fire the first time; later the stale copy is used", async () => {
+    const w = world([home()]);
+    await w.turn(true);
+    w.agentsStatus = 500;
+    const first = await w.scheduler.agents();
+    expect(first.errors).toHaveLength(1);
+    expect(w.fires).toEqual([]);
+    w.agentsStatus = 200;
+    await w.scheduler.alarm();
+    expect(w.fires).toEqual([FIRED]);
+    w.agentsStatus = 500;
+    at("2026-12-29T09:00:00Z");
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    await w.scheduler.alarm();
+    err.mockRestore();
+    expect(w.fires, "the cached agent still runs").toHaveLength(2);
+  });
+
+  it("the Scheduler lists its agents for the dashboard's switches", async () => {
+    const w = world([]);
+    const res = await w.scheduler.fetch(new Request("https://scheduler/agents"));
+    expect(await res.json()).toMatchObject({ agents: [{ id: ID, schedule: 6 }] });
   });
 });
 
@@ -144,9 +222,9 @@ describe("the daily fire", () => {
     await w.scheduler.alarm();
     expect(w.fires).toEqual([FIRED]);
     expect(await w.log(5)).toMatchObject([
-      { event: "agent_scheduled", from_state: LABELS.AI_AGENT, run: ROUTINES.AGENT_TEST_IMPROVER, actor: "scheduler", dropped_reason: null, mode: "enforce" },
+      { event: "agent_scheduled", from_state: LABELS.AI_AGENT, run: ROUTINES.AGENT, actor: "scheduler", dropped_reason: null, mode: "enforce" },
     ]);
-    expect(w.item(5).store.get("pendingFire"), "watched").toMatchObject({ run: ROUTINES.AGENT_TEST_IMPROVER });
+    expect(w.item(5).store.get("pendingFire"), "watched").toMatchObject({ run: ROUTINES.AGENT });
     at("2026-12-28T22:50:00Z");
     await w.scheduler.alarm();
     at("2026-12-28T23:30:00Z"); // the 29th in Copenhagen, before the hour
@@ -200,7 +278,7 @@ describe("the daily fire", () => {
     await w.turn(true);
     expect((await sweep({})).agents).toBeUndefined();
     expect(w.fires).toEqual([]);
-    expect((await sweep({ forceAgents: true })).agents).toMatchObject({ fired: [`${OWNER}/${REPO}#5 test-improver`] });
+    expect((await sweep({ forceAgents: true })).agents).toMatchObject({ fired: [`${OWNER}/${REPO}#5 ${ID}`] });
     expect(w.fires).toEqual([FIRED]);
   });
 });

@@ -19,16 +19,18 @@
 // GitHub's 10 s timeout). Instead a sweep only slows the chain if no
 // /ensure arrived while it ran.
 
-import { AGENTS, copenhagen, homeMarker, isDue, type AgentId } from "@orchestrator/graph/agents";
+import { agentControl, copenhagen, homeMarker, isDue, type Agent } from "@orchestrator/graph/agents";
 import { AUTO_BUILD_CAP } from "@orchestrator/graph/build-triage";
 import { LABELS } from "@orchestrator/graph/constants/labels";
+import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { FIRING_LABELS } from "@orchestrator/graph/graph";
 import { buildsInFlight, deriveState, TRIGGER_LABELS, type CoordinateInput, type CoordinateResult, type ReconcileResult } from "./coordinate";
 import { issuesWithMarker, openWithLabel, type GitHubEnv } from "./github-client";
-import { agentControl, reposWithControlOff, reposWithControlOn } from "./controls";
+import { reposWithControlOff, reposWithControlOn } from "./controls";
+import { agentsConfig, type AgentsEnv, type CachedAgents } from "./agents-config";
 import * as transitions from "./db/transitions";
 
-export type SchedulerEnv = GitHubEnv & {
+export type SchedulerEnv = GitHubEnv & AgentsEnv & {
   ISSUE_COORDINATOR: DurableObjectNamespace;
   DB: D1Database;
   REPO_ROUTINES_JSON: string;
@@ -104,6 +106,10 @@ export class Scheduler {
       if (alarm === null || alarm > next) await this.ctx.storage.setAlarm(next);
       return Response.json({ ok: true });
     }
+    if (path === "/agents" && request.method === "GET") {
+      // The agents.json as cached (the dashboard's switches); a failed read is no agents, not an error.
+      return Response.json({ agents: await this.agentList().catch(() => []) });
+    }
     if (path === "/sweep" && request.method === "POST") {
       // An on-demand sweep (e2e), optionally just some repos. forceAgents: the
       // agent pass too, whatever the hour and whether or not they ran today.
@@ -134,6 +140,17 @@ export class Scheduler {
     } catch (e) {
       console.error("agent pass failed:", errorText(e));
     }
+  }
+
+  /** The agents.json, from the hour's cache or a fresh read (agents-config.ts); a skipped entry is logged when it is read. */
+  private async agentList(now = Date.now()): Promise<Agent[]> {
+    const { config, fresh, readError } = await agentsConfig(this.env, await this.ctx.storage.get<CachedAgents>("agentsConfig"), now);
+    if (fresh) {
+      await this.ctx.storage.put("agentsConfig", config);
+      for (const e of config.errors) console.error("agents.json:", e);
+    }
+    if (readError) console.error("agents.json: not re-read, using the cached copy:", readError);
+    return config.agents;
   }
 
   private repos(only?: string[]): string[] {
@@ -247,7 +264,14 @@ export class Scheduler {
   async agents(only?: string[], { force = false, now = Date.now() }: { force?: boolean; now?: number } = {}): Promise<AgentSummary> {
     const summary: AgentSummary = { fired: [], skipped: [], errors: [] };
     const today = copenhagen(now).date;
-    for (const agent of AGENTS) {
+    let agents: Agent[];
+    try {
+      agents = await this.agentList(now);
+    } catch (e) {
+      summary.errors.push(`agents.json: ${errorText(e)}`);
+      return summary;
+    }
+    for (const agent of agents) {
       let on: Set<string>;
       try {
         on = await reposWithControlOn(this.env.DB, agentControl(agent.id));
@@ -279,7 +303,7 @@ export class Scheduler {
   }
 
   /** The agent's open home issue, if the repo has room for a fire now; else why not. */
-  private async agentReady(owner: string, repo: string, id: AgentId): Promise<{ home: number } | { skip: string }> {
+  private async agentReady(owner: string, repo: string, id: string): Promise<{ home: number } | { skip: string }> {
     const homes = await issuesWithMarker(this.env, owner, repo, LABELS.AI_AGENT, homeMarker(id));
     if (homes.length === 0) return { skip: "no home issue" };
     const home = homes.find((h) => h.open);
@@ -304,7 +328,7 @@ export class Scheduler {
   }
 
   /** Hands the home issue its agent's fire; throws unless it was accepted. */
-  private async fireAgent(owner: string, repo: string, home: number, id: AgentId, today: string): Promise<void> {
+  private async fireAgent(owner: string, repo: string, home: number, id: string, today: string): Promise<void> {
     const input: CoordinateInput = {
       // One a day: if this pass dies before recording the run, the next one's
       // fire is a duplicate there. A refused fire releases the id.
@@ -322,7 +346,7 @@ export class Scheduler {
   }
 
   /** A skipped agent, in the repo's own activity (issue 0): once a day per reason, not every alarm. */
-  private async logAgentSkip(owner: string, repo: string, agent: (typeof AGENTS)[number], reason: string, today: string): Promise<void> {
+  private async logAgentSkip(owner: string, repo: string, agent: Agent, reason: string, today: string): Promise<void> {
     const key = `agentSkip:${owner}/${repo}:${agent.id}`.toLowerCase();
     const last = await this.ctx.storage.get<{ date: string; reasons: string[] }>(key);
     const reasons = last?.date === today ? last.reasons : [];
@@ -335,7 +359,7 @@ export class Scheduler {
       fromState: "-",
       event: "agent_skipped",
       toEffect: JSON.stringify({ agent: agent.id, skipped: reason }),
-      run: agent.skill,
+      run: ROUTINES.AGENT,
       droppedReason: reason,
       mode: "enforce",
       actor: "scheduler",

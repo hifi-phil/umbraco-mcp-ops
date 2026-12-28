@@ -1,32 +1,72 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { AGENTS, copenhagen, homeMarker, isAgentId, isAgentRoutine, isDue } from "./agents";
-import { ROUTINES } from "./constants/routines";
+import { agentControl, agentOfControl, copenhagen, homeMarker, isAgentId, isDue, parseAgents } from "./agents";
 
-describe("AGENTS — the registry", () => {
-  it("each agent has a kebab-case id of its own, and the skill named after it", () => {
-    expect(new Set(AGENTS.map((a) => a.id)).size).toBe(AGENTS.length);
-    for (const a of AGENTS) {
-      expect(a.id).toMatch(/^[a-z]+(-[a-z]+)*$/);
-      expect(a.skill).toBe(`agent-${a.id}`);
-    }
+describe("parseAgents — agents.json, checked", () => {
+  it("reads a valid entry, with defaults for what it leaves out", () => {
+    const { agents, errors } = parseAgents(JSON.stringify({ agents: [{ id: "made-up", schedule: 6, hooks: ["raise"], paths: ["**/x"], budget: { raisesPerDay: 1 }, repos: { "o/r": { k: 1 } } }, { id: "bare" }] }));
+    expect(errors).toEqual([]);
+    expect(agents).toEqual([
+      { id: "made-up", schedule: 6, hooks: ["raise"], paths: ["**/x"], budget: { raisesPerDay: 1 }, repos: { "o/r": { k: 1 } } },
+      { id: "bare", schedule: null, hooks: [], paths: [], budget: {} },
+    ]);
   });
 
-  it("test-improver runs daily at 06:00", () => {
-    expect(AGENTS.map((a) => [a.id, a.schedule])).toEqual([["test-improver", { hourCopenhagen: 6 }]]);
+  it("skips an invalid entry and says why, and keeps the rest", () => {
+    const { agents, errors } = parseAgents(
+      JSON.stringify([{ id: "ok" }, { id: "Bad Id" }, { id: "late", schedule: 24 }, { id: "hook", hooks: ["nope"] }, { id: "ok" }, "x", { id: "bud", budget: { a: "b" } }]),
+    );
+    expect(agents.map((a) => a.id)).toEqual(["ok"]);
+    expect(errors).toHaveLength(6);
+    expect(errors[0]).toContain("agent Bad Id");
+    expect(errors.join("\n")).toContain("repeated id");
   });
 
-  it("knows an agent's id, route and home marker", () => {
-    expect(isAgentId("test-improver")).toBe(true);
-    expect(isAgentId("other")).toBe(false);
-    expect(isAgentRoutine(ROUTINES.AGENT_TEST_IMPROVER)).toBe(true);
-    expect(isAgentRoutine(ROUTINES.ISSUE_BUILD_LOOP)).toBe(false);
-    expect(homeMarker("test-improver")).toBe("<!-- specialist-agent:test-improver -->");
+  it("a file that isn't JSON, or holds no list, has no agents", () => {
+    expect(parseAgents("{").agents).toEqual([]);
+    expect(parseAgents("{}").errors).toEqual(["agents.json holds no list of agents"]);
+  });
+
+  it("the shipped plugins/specialist-agents/agents.json is valid", () => {
+    const { agents, errors } = parseAgents(readFileSync(new URL("../plugins/specialist-agents/agents.json", import.meta.url), "utf8"));
+    expect(errors).toEqual([]);
+    expect(agents.length).toBeGreaterThan(0);
+  });
+});
+
+describe("ids, switches and markers", () => {
+  it("an id is kebab-case", () => {
+    expect(isAgentId("some-agent")).toBe(true);
+    expect(isAgentId("Some")).toBe(false);
+    expect(isAgentId("a b")).toBe(false);
+    expect(isAgentId(1)).toBe(false);
+  });
+  it("a switch is `agent:<id>` in repo_controls, and reads back", () => {
+    expect(agentControl("some-agent")).toBe("agent:some-agent");
+    expect(agentOfControl("agent:some-agent")).toBe("some-agent");
+    expect(agentOfControl("sweep")).toBeNull();
+    expect(agentOfControl("agent:BAD")).toBeNull();
+    expect(homeMarker("some-agent")).toBe("<!-- specialist-agent:some-agent -->");
+  });
+});
+
+describe("no pilot agent is named in the code", () => {
+  const walk = (dir: string): string[] =>
+    readdirSync(dir).flatMap((f) => {
+      if (f === "node_modules") return [];
+      const p = join(dir, f);
+      return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$/.test(f) ? [p] : [];
+    });
+  it("test-improver and line-porter appear nowhere under worker/src or graph/", () => {
+    const root = new URL("..", import.meta.url).pathname;
+    const hits = [...walk(join(root, "graph")), ...walk(join(root, "worker/src"))].filter((f) => /test-improver|line-porter/.test(readFileSync(f, "utf8")));
+    expect(hits).toEqual([]);
   });
 });
 
 describe("isDue — once a day, from the hour, in Copenhagen", () => {
   const at = (iso: string) => Date.parse(iso);
-  const six = { hourCopenhagen: 6 };
 
   it("the hour and date follow Copenhagen's, winter and summer, midnight included", () => {
     expect(copenhagen(at("2026-12-28T05:00:00Z"))).toEqual({ date: "2026-12-28", hour: 6 });
@@ -35,10 +75,10 @@ describe("isDue — once a day, from the hour, in Copenhagen", () => {
   });
 
   it("not before the hour, then until it has run that Copenhagen date", () => {
-    expect(isDue(six, at("2026-12-28T04:59:00Z"), undefined)).toBe(false);
-    expect(isDue(six, at("2026-12-28T05:00:00Z"), undefined)).toBe(true);
-    expect(isDue(six, at("2026-12-28T20:00:00Z"), "2026-12-27")).toBe(true);
-    expect(isDue(six, at("2026-12-28T20:00:00Z"), "2026-12-28")).toBe(false);
+    expect(isDue(6, at("2026-12-28T04:59:00Z"), undefined)).toBe(false);
+    expect(isDue(6, at("2026-12-28T05:00:00Z"), undefined)).toBe(true);
+    expect(isDue(6, at("2026-12-28T20:00:00Z"), "2026-12-27")).toBe(true);
+    expect(isDue(6, at("2026-12-28T20:00:00Z"), "2026-12-28")).toBe(false);
     expect(isDue(null, at("2026-12-28T20:00:00Z"), undefined), "no schedule").toBe(false);
   });
 });

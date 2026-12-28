@@ -24,7 +24,7 @@ run_context() {
     # Only the session's first prompt: a later tool result that quotes a route line
     # (a nested analyzer reading the loop's transcript) isn't this session's run.
     line="$(jq -c 'select(.type == "user")' "$transcript" 2>/dev/null | head -n1 \
-      | grep -o -m1 -E 'route=[a-z-]+ repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+' | head -n1)"
+      | grep -o -m1 -E 'route=[a-z-]+( agent=[a-z0-9-]+)? repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+' | head -n1)"
   fi
   if [ -n "$line" ]; then
     local routine owner repo number

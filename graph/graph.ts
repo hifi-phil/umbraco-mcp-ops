@@ -25,7 +25,6 @@
 // separate stage with a different input (the labels actually present right
 // now) and output; see github/to-github.ts.
 
-import { AGENTS, type AgentId } from "./agents";
 import { EVENTS, type Event } from "./constants/events";
 import { LABELS, type Label } from "./constants/labels";
 import { ROUTINES, type Routine } from "./constants/routines";
@@ -38,7 +37,6 @@ export type Rule = {
   on: Event;
   to: Effect;
   run?: Routine; // which loop/routine to fire, if any
-  agent?: AgentId; // only for this specialist agent's event (LABELS.AI_AGENT)
   verifiedBy: "deterministic" | "external-judgment"; // see 02-design-principles.md
 };
 
@@ -615,17 +613,8 @@ export const rules: Rule[] = [
   ),
 
   // --- the specialist agents (graph/agents.ts): a home issue never changes state ---
-  // Its daily fire. One rule per agent: the event says whose it is.
-  ...AGENTS.map(
-    (a): Rule => ({
-      from: LABELS.AI_AGENT,
-      on: EVENTS.AGENT_SCHEDULED,
-      to: noop,
-      run: a.skill,
-      agent: a.id,
-      verifiedBy: "deterministic", // the repo's switch and the clock
-    }),
-  ),
+  // An agent's daily fire: the event's `agent` says whose, the one routine runs it.
+  { from: LABELS.AI_AGENT, on: EVENTS.AGENT_SCHEDULED, to: noop, run: ROUTINES.AGENT, verifiedBy: "deterministic" }, // the repo's switch and the clock
   // The watchdog only ends the run: never LABELS.AI_STUCK, tomorrow's fire is the retry.
   { from: LABELS.AI_AGENT, on: EVENTS.WATCHDOG_EXPIRED, to: noop, verifiedBy: "deterministic" },
 
@@ -757,7 +746,6 @@ export const FIRING_LABELS: readonly Label[] = [
   ...new Set(rules.filter((r) => r.run).map((r) => (r.to.kind === "label" ? r.to.value : r.from))),
 ].filter((s): s is Label => s !== "none");
 
-/** `agent`: whose event it is, for a rule that's one agent's only. */
-export function reduce(current: State, event: Event, agent?: string): Rule | null {
-  return rules.find((r) => r.from === current && r.on === event && (r.agent === undefined || r.agent === agent)) ?? null;
+export function reduce(current: State, event: Event): Rule | null {
+  return rules.find((r) => r.from === current && r.on === event) ?? null;
 }

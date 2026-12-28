@@ -26,9 +26,9 @@ describe("db/controls — a repo's switches, against real SQLite", () => {
 
   it("reposWithOn: just the repos where that control is on", async () => {
     const db = testDb();
-    await controls.set(db, "O", "A", "agent_test_improver", true, "x");
-    await controls.set(db, "o", "b", "agent_test_improver", false, "x");
+    await controls.set(db, "O", "A", "agent:some-agent", true, "x");
+    await controls.set(db, "o", "b", "agent:some-agent", false, "x");
     await controls.set(db, "o", "c", "other", true, "x");
-    expect([...(await controls.reposWithOn(db, "agent_test_improver"))]).toEqual(["o/a"]);
+    expect([...(await controls.reposWithOn(db, "agent:some-agent"))]).toEqual(["o/a"]);
   });
 });
