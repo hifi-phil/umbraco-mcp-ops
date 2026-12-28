@@ -774,7 +774,11 @@ fi
 AGENT_T="$WORK/agent-run.jsonl"
 jq -cn '{type:"user", message:{content:"loop-dispatch. route=agent agent=made-up repo=o/r number=5. Run the skill."}}' >"$AGENT_T"
 AGENT_CTX="$(
-  EVENT="$(jq -cn --arg t "$AGENT_T" '{session_id:"agent-sess", transcript_path:$t}')" STATE="$WORK/agent-state" LOG="$WORK/agent.log"
+  # signal-lib.sh reads these (shellcheck can't follow the source); export so they count as used.
+  EVENT="$(jq -cn --arg t "$AGENT_T" '{session_id:"agent-sess", transcript_path:$t}')"
+  STATE="$WORK/agent-state"
+  LOG="$WORK/agent.log"
+  export EVENT STATE LOG
   # shellcheck source=/dev/null
   . "$PLUGIN_ROOT/hooks/signal-lib.sh"
   run_context strict
