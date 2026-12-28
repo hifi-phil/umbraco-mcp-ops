@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ROUTINES } from "../constants/routines";
 import { EVENTS } from "../constants/events";
 import { LABELS } from "../constants/labels";
-import { BOT_LOGIN, COMMENT_SIGNATURE, translate, type WebhookPayload } from "./from-github";
+import { BOT_LOGIN, COMMENT_SIGNATURE, parseOutcomeArtifact, translate, type WebhookPayload } from "./from-github";
 
 function payload(overrides: Partial<WebhookPayload>): WebhookPayload {
   return { action: "unknown", sender: { login: "a-human", type: "User" }, ...overrides };
@@ -379,5 +379,34 @@ describe("translate — discussion rounds (loop-dispatch's gates 2–7)", () => 
   it("an outcome artifact still wins over the reply check", () => {
     const body = outcomeComment(ROUTINES.ISSUE_BUILD_LOOP, { outcome: "build_succeeded", pr: 123 });
     expect(translate(reply({}, { body }))).toBe(EVENTS.BUILD_SUCCEEDED);
+  });
+});
+
+describe("parseOutcomeArtifact — collapsed-evidence layout", () => {
+  const outcome = { outcome: "build_triage_rated", verdict: "build", reason: "Small, clear change." };
+  const body = [
+    "Build triage report: build. Evidence below.",
+    "",
+    "<details>",
+    "<summary>Evidence</summary>",
+    "",
+    "1. Needs a person? No: the issue names the files.",
+    "2. Clear requirements? Yes: three testable bullets.",
+    "</details>",
+    "",
+    "<!-- agent-outcome:build-triage -->",
+    "```json",
+    JSON.stringify(outcome),
+    "```",
+  ].join("\n");
+
+  it("returns the same outcome with the evidence collapsed above the marker", () => {
+    expect(parseOutcomeArtifact(body)).toEqual(parseOutcomeArtifact(outcomeComment("build-triage", outcome)));
+    expect(parseOutcomeArtifact(body)).not.toBeNull();
+  });
+
+  it("fails if the evidence holds a json fence (the first fence wins)", () => {
+    const bad = body.replace("1. Needs", "```json\n{}\n```\n1. Needs");
+    expect(parseOutcomeArtifact(bad)).toBeNull();
   });
 });

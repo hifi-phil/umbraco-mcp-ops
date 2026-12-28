@@ -54,7 +54,20 @@ The fire names the issue (`route=build-triage … number=<n>`). Check it's still
    ```
 
    `reason` goes into the orchestrator's comment as it stands, so write it for the person reading
-   the issue. In the comment text, give each question's answer and its evidence on one line.
+   the issue. Build the comment in this order:
+   1. One line, `Build triage report: <verdict>. Evidence below.`
+   2. A collapsed block holding each question's answer and its evidence on one line, with a blank line after `<summary>` so Markdown renders inside it:
+
+      ```
+      <details>
+      <summary>Evidence</summary>
+
+      1. ...
+      </details>
+      ```
+
+      The evidence must not contain a `json` code fence: `parseOutcomeArtifact` reads the first one in the comment.
+   3. After `</details>`, the marker and fenced JSON that `post-outcome.sh` prints, unchanged.
 
 The orchestrator doesn't re-check your verdict. With the repo's `auto_build` switch on, `build`
 starts a build at once, so give it only when all three answers are clear. Your report is the
