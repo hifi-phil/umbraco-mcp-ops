@@ -1,0 +1,29 @@
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 94, "cause": "person", "issue_fault": "no", "what": "Never built; parked, then closed as stale."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 101, "cause": "person", "issue_fault": "partly", "what": "Discussion showed the framing broke; maintenance lines moved to each repo's CLAUDE.md."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 155, "cause": "person", "issue_fault": "no", "what": "A deliberate impossible-build test issue."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 317, "cause": "issue", "issue_fault": "yes", "what": "The agreed plan assumed a changelog that doesn't exist and no merge path on MCP."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 328, "cause": "builder", "issue_fault": "no", "what": "Clear plan; real edge-case bugs in the build."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 342, "cause": "issue", "issue_fault": "yes", "what": "Asked to list items mcp-review never returns; no way to tell review-loop threads apart."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 345, "cause": "issue", "issue_fault": "yes", "what": "False premise that one session reads the whole thread; a late reply is lost."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 349, "cause": "builder", "issue_fault": "no", "what": "Clear issue; new recovery code brought new edge cases."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 365, "cause": "issue", "issue_fault": "yes", "what": "Several problems across 7 skills; grep wasn't a real done bar."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 366, "cause": "reviewer", "issue_fault": "partly", "what": "Adversarial hardening beyond the guard's threat model."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 384, "cause": "builder", "issue_fault": "partly", "what": "Missed reset paths of a prescribed flag."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 392, "cause": "issue", "issue_fault": "yes", "what": "Made a sniffed completion authoritative: a security hole."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 393, "cause": "builder", "issue_fault": "partly", "what": "New bugs in rework; the issue also misread when Stop fires and bundled a lot."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 410, "cause": "issue", "issue_fault": "yes", "what": "Asked to delete text already gone on dev."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 428, "cause": "issue", "issue_fault": "yes", "what": "Prescribed GitHub API fields the MCP path doesn't have."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 440, "cause": "builder", "issue_fault": "partly", "what": "Skill-text rework cascade."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 497, "cause": "infra", "issue_fault": "no", "what": "Merge event never registered; the watchdog moved a merged PR to ai-stuck."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 498, "cause": "issue", "issue_fault": "partly", "what": "Verification relied on a gitignored local file the cloud builder can't read."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 499, "cause": "person", "issue_fault": "partly", "what": "A tested hypothesis that failed its bar."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 503, "cause": "issue", "issue_fault": "yes", "what": "Off-diff items can't take inline comments; the issue never said how to report them."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 537, "cause": "issue", "issue_fault": "partly", "what": "Each plan bet on untested GitHub Actions behaviour."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 559, "cause": "issue", "issue_fault": "yes", "what": "Wrong head branch for the sync PR; no trust rule."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 599, "cause": "issue", "issue_fault": "yes", "what": "Assumed a background Agent call has no result yet; it returns at once."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 608, "cause": "issue", "issue_fault": "partly", "what": "Failure before the token is known wasn't covered."}
+{"repo": "hifi-phil/umbraco-mcp-ops", "issue": 609, "cause": "builder", "issue_fault": "no", "what": "Valid findings cascaded through skill-text rework."}
+{"repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev", "issue": 43, "cause": "infra", "issue_fault": "partly", "what": "CI instance returns null page numbers; no .NET 11 on the builder."}
+{"repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev", "issue": 46, "cause": "infra", "issue_fault": "partly", "what": "Stale dev checkout; the issue kept a seeded test known to fail."}
+{"repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev", "issue": 80, "cause": "infra", "issue_fault": "no", "what": "Auto mode denied the build subagent (git push)."}
+{"repo": "hifi-phil/Ops-Test-Umbraco-Forms-MCP-Dev", "issue": 81, "cause": "infra", "issue_fault": "no", "what": "The builder believed there was no dev branch; the base guard stopped it."}
