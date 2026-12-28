@@ -274,8 +274,6 @@ export type Deps = {
   // A PR's branches, head and merge state, and the repo's default branch:
   // what the release split checks before (and instead of) merging.
   getPullDetails(owner: string, repo: string, pr: number): Promise<PullDetails>;
-  // A PR's changed paths, or null when GitHub can't list them all (triage).
-  getPullFiles(owner: string, repo: string, pr: number): Promise<string[] | null>;
   // Whether triage is on for this item's repo, and which tiers may merge
   // themselves (repo controls; both off unless a person switched them on).
   triageControls(): Promise<{ on: boolean; policy: MergePolicy }>;

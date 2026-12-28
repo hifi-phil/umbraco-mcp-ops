@@ -34,16 +34,12 @@ The PR's tier is its riskiest file's tier.
    on either side, and the lockfile's `dev` flags. Then Jev answers only the questions whose
    yes would raise the tier. The agent checks the result against the diff, may raise it but
    never lower it, and reports `triage_tiered {tier, head, driver}`.
-3. **The Worker** (`coordinate/triage.ts`, `graph/triage.ts`) decides from facts it reads
-   itself:
-   - its own guardrail list, which makes the PR tier a whatever the session said;
-   - the same path rules the script uses, as a lower bound, so a session can't rate code as
-     docs (only manifests and lockfiles, which need their contents, are left to the session);
-   - the repo's `auto_merge_d|c|b` controls;
-   - that the head is still the one rated;
-   - the merge gate (no conflict, no requested changes, CI not red).
-4. **The outcome.** A clear yes gives `auto-merging`: merge-flow, pinned to the rated head.
-   Anything else gives `ready-for-review`, with a comment saying why. A triage run that never
+3. **The Worker** (`coordinate/triage.ts`) stays dumb. All the triage logic is the skill's: the
+   guardrail list, the path and dependency rules, and the Jev questions. The Worker only looks the
+   reported tier up in the repo's `auto_merge_d|c|b` controls; tier a never merges itself.
+4. **The outcome.** An allowed tier gives `auto-merging`, and merge-flow merges only the rated
+   head (the approved-head pin it uses for a person's approval). Anything else gives
+   `ready-for-review`, with a comment saying why. A triage run that never
    reports also goes to `ready-for-review`, not `ai-stuck`.
 
 **Dependabot PRs.** On a repo with triage on, a PR Dependabot opens is handed a review the way
@@ -128,8 +124,6 @@ test files. Sonnet cost about $0.01–0.05 a PR through the CLI.
 
 ## Still to do
 
-- The release gate: a smoke test of every tool on stdio and hosted, run in each MCP repo's CI,
-  so a bad self-merge to `dev` can't reach a release.
 - Switch `triage` and `auto_merge_d` on per repo, then run the two-week live comparison before
   turning c on.
 - Email for the daily summary.

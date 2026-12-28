@@ -11,9 +11,9 @@ description: >-
 # triage-loop
 
 The review already judged whether the change is **right**. Triage answers a different
-question: **if it's wrong, how far does the damage spread?** The orchestrator uses the answer,
-with its own guardrail list and the repo's switches, to merge the PR itself or hand it to a
-person (`docs/agent-orchestration/21-triage-auto-merge.md`).
+question: **if it's wrong, how far does the damage spread?** The rating is entirely this
+skill's. The orchestrator only looks your tier up in the repo's switches, then merges the PR or
+hands it to a person (`docs/agent-orchestration/21-triage-auto-merge.md`).
 
 | Tier | What it covers |
 |---|---|
@@ -61,8 +61,10 @@ The fire names the PR (`route=triage-loop … number=<n>`). Check it's still ope
    comment text, put the script's one-line summary and any raise you made: the daily merge
    summary quotes them.
 
-The orchestrator decides from there. It re-checks the guardrail list and the path rules
-itself: a single guardrail file makes the PR tier a, and no file can be rated below its path
-tier, whatever you report. It checks the repo's switches (tier a
-never merges itself) and the merge gate. Then it either merges the PR or hands it to a person
-with the reason. Your report is the whole of your part.
+The orchestrator doesn't re-check your rating, so it has to be right:
+- a guardrail file always makes the PR tier a;
+- nothing you do lowers what the script found.
+
+It looks the tier up in the repo's switches (tier a never merges itself). Then it either sends
+the PR to merge-flow, pinned to `head`, or hands it to a person with the reason. Your report is
+the whole of your part.

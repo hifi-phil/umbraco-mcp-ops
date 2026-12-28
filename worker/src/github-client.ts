@@ -408,21 +408,3 @@ export async function openWithLabel(
     if (issues.length < 100) return found;
   }
 }
-
-/** A PR's changed file paths (renames give both names), or null when GitHub
- * lists only part of them (its cap is 3000) or can't say: triage then
- * treats the PR as tier a. */
-export async function getPullFiles(env: GitHubEnv, owner: string, repo: string, pr: number): Promise<string[] | null> {
-  const paths: string[] = [];
-  try {
-    for (let page = 1; page <= 30; page++) {
-      const res = await gh(env, "GET", `/repos/${owner}/${repo}/pulls/${pr}/files?per_page=100&page=${page}`);
-      const files = (await res.json()) as Array<{ filename: string; previous_filename?: string }>;
-      for (const f of files) paths.push(f.filename, ...(f.previous_filename ? [f.previous_filename] : []));
-      if (files.length < 100) return paths;
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
