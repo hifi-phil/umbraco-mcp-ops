@@ -62,8 +62,9 @@ export const RULES = [
   // and a package's src/evals ships (MCP-Base #403, umbraco-mcp-ops #230).
   { re: /^e2e\//, tier: "a", kind: "core", why: "the e2e harness that gates releases" },
   { re: /^packages\/[^/]+\/src\/(?!(.*\/)?__tests__\/)(?!.*\.(test|spec)\.[cm]?[jt]sx?$)/, tier: "a", kind: "core", why: "a published package's source" },
-  { re: /(^|\/)[^/]*\.Tests?(\.[A-Za-z]+)*\/|Tests?\.cs$/, tier: "c", kind: "test", why: "test code" },
-  { re: /(^|\/)(__tests__|__snapshots__|__fixtures__|fixtures|test|tests|evals?)\//, tier: "c", kind: "test", why: "test code" },
+  // CLAUDE.md / AGENTS.md skip the test rules below so they reach the agent-instructions rule (tier b), after the tier-a rules.
+  { re: /(?!([\s\S]*\/)?(CLAUDE|AGENTS)\.md$)(^|\/)[^/]*\.Tests?(\.[A-Za-z]+)*\/|Tests?\.cs$/, tier: "c", kind: "test", why: "test code" },
+  { re: /(?!([\s\S]*\/)?(CLAUDE|AGENTS)\.md$)(^|\/)(__tests__|__snapshots__|__fixtures__|fixtures|test|tests|evals?)\//, tier: "c", kind: "test", why: "test code" },
   { re: /\.(test|spec|eval)\.[cm]?[jt]sx?$|\.snap$/, tier: "c", kind: "test", why: "test code" },
   { re: /(^|\/)(jest|vitest|playwright)\.config\.[cm]?[jt]s$/, tier: "c", kind: "test", why: "test config" },
   { re: /^graph\/|^worker\/src\//, tier: "a", kind: "core", why: "the orchestrator's state machine or Worker" },
@@ -75,6 +76,7 @@ export const RULES = [
   { re: /^template\//, tier: "a", kind: "core", why: "the scaffolding template new servers start from" },
   { re: /(^|\/)(tsconfig[^/]*\.json|server\.json|(vite|esbuild|rollup|tsup|webpack)\.config\.[cm]?[jt]s)$/, tier: "a", kind: "core", why: "build or server config" },
   { re: /(^|\/)SKILL\.md$|^plugins\/[^/]+\/skills\/|^\.claude\/(skills|agents|commands)\//, tier: "b", kind: "feature", why: "a skill agents act on" },
+  { re: /(^|\/)(CLAUDE|AGENTS)\.md$/, tier: "b", kind: "feature", why: "agent instructions every session in the repo follows" },
   { re: /^src\/.*\/tools\//, tier: "b", kind: "feature", why: "one MCP tool or collection" },
   { re: /^(demo-site|umbraco|scripts)\//, tier: "b", kind: "feature", why: "supporting code CI runs" },
   { re: /\.md$|^docs\/|(^|\/)(LICENSE|\.gitignore|\.gitattributes|\.editorconfig|\.prettierrc[^/]*)$|^\.vscode\//, tier: "d", kind: "docs", why: "docs or repo metadata" },
