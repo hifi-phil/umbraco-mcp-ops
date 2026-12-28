@@ -17,8 +17,8 @@ hands it to a person (`docs/agent-orchestration/21-merge-triage.md`).
 
 | Tier | What it covers |
 |---|---|
-| a | Guardrails (CI, hooks, permissions, infrastructure, the outcome and dispatch plugins); code every feature runs through (server entry, auth, shared helpers, the generated API client, a published package's source, the orchestrator); a runtime dependency added, removed, a major or a prerelease bump |
-| b | One feature's code: an MCP tool (its description and schema too, since an LLM reads them), a loop skill; a runtime minor or patch bump; a test change that weakens a test |
+| a | Guardrails (CI, hooks, permissions, infrastructure, the outcome and dispatch plugins, the secret-scanning config, `.github/scripts/`); code every feature runs through (server entry, auth, shared helpers, the generated API client, a published package's source, the orchestrator, database migrations); a runtime dependency added, removed, a major or a prerelease bump |
+| b | One feature's code: an MCP tool (its description and schema too, since an LLM reads them), a loop skill, a plugin's agent or command definition; `CLAUDE.md` or `AGENTS.md` at any depth (agent instructions); a runtime minor or patch bump; a test change that weakens a test |
 | c | Tests only, none weakened |
 | d | Dev dependencies, docs, repo metadata |
 

@@ -65,7 +65,9 @@ export function toWebhookPayload(body: Record<string, unknown>, eventType: strin
   const comment = body.comment as
     | { body?: string; author_association?: string; created_at?: string; user?: { type?: "Bot" | "User" } }
     | undefined;
-  const issue = body.issue as { state?: "open" | "closed"; pull_request?: unknown; labels?: { name?: string }[] } | undefined;
+  const issue = body.issue as
+    | { state?: "open" | "closed"; pull_request?: unknown; labels?: { name?: string }[]; author_association?: string }
+    | undefined;
   const review = body.review as { state?: "approved" | "changes_requested" | "commented" } | undefined;
   const pullRequest = body.pull_request as
     | { merged?: boolean; body?: string | null; merge_commit_sha?: string | null; labels?: { name?: string }[]; head?: { sha?: string } }
@@ -91,7 +93,13 @@ export function toWebhookPayload(body: Record<string, unknown>, eventType: strin
         : undefined,
     // GitHub sends PR conversation comments as issue_comment too; only a PR
     // "issue" carries a pull_request key.
-    issue: issue ? { state: issue.state, is_pr: issue.pull_request !== undefined } : undefined,
+    issue: issue
+      ? {
+          state: issue.state,
+          is_pr: issue.pull_request !== undefined,
+          ...(issue.author_association ? { author_association: issue.author_association } : {}),
+        }
+      : undefined,
     review: review?.state ? { state: review.state } : undefined,
     // The description and merge commit too: a merged PR hands its commit to
     // each issue its description closes (coordinate/stages.ts).

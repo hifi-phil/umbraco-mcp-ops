@@ -73,6 +73,19 @@ export const EVENTS = {
   // tier to merge itself and the merge gate is clear, or it goes to a person.
   MERGE_TRIAGE_ALLOWED: "merge_triage_allowed",
   MERGE_TRIAGE_HELD: "merge_triage_held",
+  // A trusted author opened an issue on a repo with build triage switched on
+  // (coordinate/ turns issues.opened into this): to LABELS.AI_BUILD_TRIAGING,
+  // firing build-triage.
+  BUILD_TRIAGE_REQUESTED: "build_triage_requested",
+  // build-triage's outcome: its verdict on the issue.
+  BUILD_TRIAGE_RATED: "build_triage_rated",
+  // The Worker's step on it (coordinate/build-triage.ts, graph/build-triage.ts):
+  // start the build or the discussion the repo's switches allow, recommend it
+  // with the label left to a person, or hold it for a person.
+  BUILD_TRIAGE_BUILD: "build_triage_build",
+  BUILD_TRIAGE_DISCUSS: "build_triage_discuss",
+  BUILD_TRIAGE_RECOMMENDED: "build_triage_recommended",
+  BUILD_TRIAGE_HELD: "build_triage_held",
   // Outcomes that replace a session's own last label write (the Worker is the
   // only thing that writes a lane label): rework-loop with nothing to push,
   // merge-flow's hard block the gate missed, issue-discuss-loop at its cap.

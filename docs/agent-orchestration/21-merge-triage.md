@@ -14,13 +14,14 @@ whether the change is right; triage only decides how much a person needs to look
 
 The PR's tier is its riskiest file's tier.
 - **a: guardrails and core.**
-  - CI (`.github/workflows`, other pipeline files), hooks, permissions, terraform, `wrangler.toml`, `.env`, and the `agent-outcomes` and `loop-dispatch` plugins.
-  - Code everything runs through: server entry, auth, shared helpers, the generated API client, a published package's source, `graph/`, `worker/src/`, `e2e/`.
+  - CI (`.github/workflows`, other pipeline files), hooks, permissions, terraform, `wrangler.toml`, `.env`, `.gitleaks.toml` (the secret-scanning config), `.github/scripts/` (CI helper scripts), and the `agent-outcomes` and `loop-dispatch` plugins.
+  - Code everything runs through: server entry, auth, shared helpers, the generated API client, a published package's source, `graph/`, `worker/src/`, `e2e/`, and database `migrations/` directories at any depth (except under a test directory, which stays c).
   - A runtime dependency added, removed, or bumped to a new major or a prerelease.
   - Tier a never merges itself.
 - **b: one feature.**
   - An MCP tool, including its description and schema, since an LLM reads them.
-  - A loop skill.
+  - A loop skill, or a plugin's own `agents/` or `commands/` definitions.
+  - `CLAUDE.md` or `AGENTS.md` at any depth: agent instructions every session in the repo follows.
   - A runtime minor or patch bump.
   - A test change that weakens a test.
 - **c: tests only,** none weakened.

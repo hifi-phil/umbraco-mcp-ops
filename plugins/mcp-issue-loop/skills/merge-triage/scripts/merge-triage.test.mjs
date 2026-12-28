@@ -24,6 +24,16 @@ test("paths: guardrails, core, tests, features, docs", () => {
   assert.equal(pathTier("plugins/mcp-issue-loop/skills/review-loop/SKILL.md")?.tier, "b");
   assert.equal(pathTier("docs/agent-orchestration/20-x.md")?.tier, "d");
   assert.equal(pathTier("README.md")?.tier, "d");
+  for (const p of ["plugins/release-flow/agents/release-reviewer.md", "plugins/mcp-issue-loop/agents/security-reviewer.md", "plugins/skill-tighten/agents/lossless-reviewer.md", "plugins/skill-tighten/agents/skill-creator-validator.md", "plugins/skill-tighten/agents/skill-tightener-reviewer.md", "plugins/branch-housekeeping/commands/clean-branches.md"]) assert.equal(pathTier(p)?.tier, "b", p);
+  for (const p of [".gitleaks.toml", "sub/.gitleaks.toml", ".github/scripts/wait-for-sqlserver.sh"]) assert.deepEqual(pathTier(p), { tier: "a", floor: true, kind: "floor", why: "a guardrail" }, p);
+  for (const p of ["worker/migrations/0001_init.sql", "src/db/migrations/x.sql"]) assert.equal(pathTier(p)?.tier, "a", p);
+  assert.equal(pathTier("tests/migrations/x.sql")?.tier, "c");
+  for (const p of ["CLAUDE.md", "worker/CLAUDE.md", "AGENTS.md"]) assert.equal(pathTier(p)?.tier, "b", p);
+  for (const p of ["tests/CLAUDE.md", "evals/AGENTS.md", "src/foo/__tests__/CLAUDE.md"]) assert.equal(pathTier(p)?.tier, "b", p);
+  assert.equal(pathTier("tests/a\nb/CLAUDE.md")?.tier, "b");
+  assert.equal(pathTier("e2e/CLAUDE.md")?.tier, "a");
+  assert.equal(pathTier("tests/foo.test.ts")?.tier, "c");
+  for (const p of ["CONTRIBUTING.md", "docs/x.md", "NOTCLAUDE.md"]) assert.equal(pathTier(p)?.tier, "d", p);
   assert.equal(pathTier("something/odd.bin"), null);
 });
 
@@ -107,6 +117,16 @@ test("triage: a PR too big to list is tier a; a normal one reads manifests at ba
   assert.equal(r.tier, "d");
   assert.equal(r.head, "h".repeat(40));
   assert.match(summary(r, "/tmp/x", { requests: 0, tokens: 0, ms: 1000 }, "off"), /^triage: tier d; driver: package\.json: dev dependencies only; Jev off/);
+});
+
+test("triage: CLAUDE.md with only d files is tier b, driven by CLAUDE.md", async () => {
+  const gh = (path) => {
+    if (/\/pulls\/\d+$/.test(path)) return JSON.stringify({ title: "t", base: { sha: "b" }, head: { sha: "h".repeat(40) }, changed_files: 2 });
+    return JSON.stringify([f("README.md"), f("CLAUDE.md")]);
+  };
+  const r = await triage({ gh, judge: null }, { repo: "o/r", pr: 1 });
+  assert.equal(r.tier, "b");
+  assert.match(summary(r, "/tmp/x", { requests: 0, tokens: 0, ms: 1000 }, "off"), /^triage: tier b; driver: CLAUDE\.md/);
 });
 
 test("CLI: usage errors exit 2", () => {

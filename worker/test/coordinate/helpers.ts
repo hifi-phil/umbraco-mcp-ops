@@ -79,6 +79,7 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
     commitInTag: vi.fn(async () => true),
     getPullDetails: vi.fn(async () => ({ headRef: "claude/build", headSha: "abc1234def", baseRef: "dev", defaultBranch: "main", merged: false, open: true })),
     mergeTriageControls: vi.fn(async () => ({ on: false, policy: new Set() as MergePolicy })),
+    buildTriageControls: vi.fn(async () => ({ on: false, autoBuild: false, autoDiscuss: false })),
     mergePull: vi.fn(async () => {}),
     workLogFor: vi.fn(async () => []),
     builtByLoop: vi.fn(async () => []),

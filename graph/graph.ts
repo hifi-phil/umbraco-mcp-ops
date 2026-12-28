@@ -377,6 +377,92 @@ export const rules: Rule[] = [
     verifiedBy: "external-judgment",
   },
   { from: LABELS.AI_MERGE_TRIAGING, on: EVENTS.MERGED, to: close, verifiedBy: "deterministic" },
+
+  // --- build triage (graph/build-triage.ts): only on repos with build triage switched on ---
+  // coordinate/ turns a trusted author's issues.opened into BUILD_TRIAGE_REQUESTED there.
+  {
+    from: "none",
+    on: EVENTS.BUILD_TRIAGE_REQUESTED,
+    to: label(LABELS.AI_BUILD_TRIAGING),
+    run: ROUTINES.BUILD_TRIAGE,
+    verifiedBy: "deterministic", // the repo's switch and the author's write access, read from GitHub
+  },
+  {
+    // build-triage reported: its run is over (no `run`, so the pending fire clears).
+    // coordinate/build-triage.ts then raises the step the repo's switches allow.
+    from: LABELS.AI_BUILD_TRIAGING,
+    on: EVENTS.BUILD_TRIAGE_RATED,
+    to: noop,
+    verifiedBy: "external-judgment", // build-triage's verdict
+  },
+  {
+    from: LABELS.AI_BUILD_TRIAGING,
+    on: EVENTS.BUILD_TRIAGE_BUILD,
+    to: label(LABELS.AI_READY),
+    run: ROUTINES.ISSUE_BUILD_LOOP,
+    verifiedBy: "external-judgment", // build-triage's verdict, which the repo lets start a build
+  },
+  {
+    from: LABELS.AI_BUILD_TRIAGING,
+    on: EVENTS.BUILD_TRIAGE_DISCUSS,
+    to: label(LABELS.AI_DISCUSSING),
+    run: ROUTINES.ISSUE_DISCUSS_LOOP,
+    verifiedBy: "external-judgment",
+  },
+  {
+    // The repo doesn't let triage start this lane: the verdict is a comment,
+    // and the label is a person's to add.
+    from: LABELS.AI_BUILD_TRIAGING,
+    on: EVENTS.BUILD_TRIAGE_RECOMMENDED,
+    to: unlabel,
+    verifiedBy: "deterministic",
+  },
+  {
+    // A decision for a person, or an overlap with open work.
+    from: LABELS.AI_BUILD_TRIAGING,
+    on: EVENTS.BUILD_TRIAGE_HELD,
+    to: label(LABELS.AI_BLOCKED),
+    verifiedBy: "deterministic",
+  },
+  {
+    // A triage that never reported costs only the automation: a person decides.
+    from: LABELS.AI_BUILD_TRIAGING,
+    on: EVENTS.WATCHDOG_EXPIRED,
+    to: label(LABELS.AI_BLOCKED),
+    verifiedBy: "deterministic",
+  },
+  // A person can choose while triage runs, as from "none".
+  {
+    from: LABELS.AI_BUILD_TRIAGING,
+    on: EVENTS.LABELLED_AI_READY,
+    to: label(LABELS.AI_READY),
+    run: ROUTINES.ISSUE_BUILD_LOOP,
+    verifiedBy: "external-judgment",
+  },
+  {
+    from: LABELS.AI_BUILD_TRIAGING,
+    on: EVENTS.LABELLED_AI_DISCUSSING,
+    to: label(LABELS.AI_DISCUSSING),
+    run: ROUTINES.ISSUE_DISCUSS_LOOP,
+    verifiedBy: "external-judgment",
+  },
+  { from: LABELS.AI_BUILD_TRIAGING, on: EVENTS.ISSUE_CLOSED, to: noop, verifiedBy: "deterministic" },
+  // Leaving LABELS.AI_BLOCKED on an issue (a triage hold, or a build that gave up):
+  // a person adds the lane's label, and it replaces LABELS.AI_BLOCKED.
+  {
+    from: LABELS.AI_BLOCKED,
+    on: EVENTS.LABELLED_AI_READY,
+    to: label(LABELS.AI_READY),
+    run: ROUTINES.ISSUE_BUILD_LOOP,
+    verifiedBy: "external-judgment", // a human decided
+  },
+  {
+    from: LABELS.AI_BLOCKED,
+    on: EVENTS.LABELLED_AI_DISCUSSING,
+    to: label(LABELS.AI_DISCUSSING),
+    run: ROUTINES.ISSUE_DISCUSS_LOOP,
+    verifiedBy: "external-judgment",
+  },
   // A person's move on a PR the review passed. Each takes LABELS.READY_FOR_REVIEW
   // off: they approve the merge, ask for changes, or run the review again; or
   // the PR merges.

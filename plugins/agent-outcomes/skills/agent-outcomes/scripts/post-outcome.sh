@@ -216,6 +216,8 @@ if [ -z "$CTX" ]; then
   log "no run context — outcome $OUTCOME printed, not sent"
   # The catalog's outcome names say which routine reports them.
   case "$OUTCOME" in
+    # Before build_*: build-triage's outcomes share issue-build-loop's prefix.
+    build_triage_*) ROUTINE=build-triage ;;
     build_*) ROUTINE=issue-build-loop ;;
     release_blocked|release_approved) ROUTINE=auto-release-loop ;;
     release_published) ROUTINE=release-publish ;;

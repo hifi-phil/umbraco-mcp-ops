@@ -22,8 +22,9 @@
 //
 // merge-blocked marks a PR that can't merge without a human: a merge conflict
 // or requested changes, found when auto-merging is added or while it waits.
-// Separate from ai-blocked, which means the build loop gave up on an issue
-// (or, on a PR, that the review blocked it: the approach needs a person).
+// Separate from ai-blocked, which means an agent can't go on without a person:
+// the build loop gave up on an issue, build triage found a decision for a person
+// or an overlap with open work, or (on a PR) the review blocked the approach.
 //
 // ai-reviewing is on a PR while it waits for, or is under, the review-loop's
 // adversarial review (15-agent-splits.md): added by the build (or a person,
@@ -53,11 +54,16 @@ export const LABELS = {
   // (LABELS.AUTO_MERGING, when the repo allows that tier) or hands it to a
   // person (LABELS.READY_FOR_REVIEW). See graph/merge-triage.ts.
   AI_MERGE_TRIAGING: "ai-merge-triaging",
+  // A new issue, on a repo with build triage switched on: build-triage judges
+  // whether it may go straight to a build, then the Worker applies the verdict
+  // the repo's switches allow (LABELS.AI_READY, LABELS.AI_DISCUSSING), leaves the
+  // label to a person, or holds it (LABELS.AI_BLOCKED). See graph/build-triage.ts.
+  AI_BUILD_TRIAGING: "ai-build-triaging",
 } as const;
 
 export type Label = (typeof LABELS)[keyof typeof LABELS];
 
-/** Same thirteen values as LABELS, as an array — for anything that needs to
+/** Same fourteen values as LABELS, as an array — for anything that needs to
  * iterate all of them (a dashboard, a check against a live repo's actual
  * label set, a "does this string name a tracked label" guard). */
 export const ALL_LABELS: readonly Label[] = Object.values(LABELS);

@@ -14,6 +14,7 @@
 // they're unfinished. See 11-outcome-artifact.md.
 
 import { isTier, type Tier } from "./merge-triage";
+import { isVerdict, type Verdict } from "./build-triage";
 
 export type Outcome =
   | { outcome: "build_succeeded"; pr: number }
@@ -32,6 +33,9 @@ export type Outcome =
   // merge-triage: the blast-radius tier (graph/merge-triage.ts) of the PR at `head`,
   // and the file or fact that set it.
   | { outcome: "merge_triage_tiered"; tier: Tier; head: string; driver?: string }
+  // build-triage: its verdict on a new issue (graph/build-triage.ts), why, and for
+  // person / hold the decision needed or the issue or PR it overlaps.
+  | { outcome: "build_triage_rated"; verdict: Verdict; reason: string; decision?: string; overlap?: string }
   // The Worker owns every label write (phase 1 of 3): the sessions that used
   // to take a label off themselves report it instead.
   // rework-loop with nothing to push: the Worker takes LABELS.AUTO_REWORKING off.
@@ -84,6 +88,10 @@ export function parseOutcomeShape(value: unknown): Outcome | null {
     return typeof v.driver === "string"
       ? { outcome: "merge_triage_tiered", tier: v.tier, head: v.head, driver: v.driver.slice(0, 300) }
       : { outcome: "merge_triage_tiered", tier: v.tier, head: v.head };
+  }
+  if (v.outcome === "build_triage_rated" && isVerdict(v.verdict) && typeof v.reason === "string") {
+    const text = (k: "decision" | "overlap") => (typeof v[k] === "string" && v[k] !== "" ? { [k]: (v[k] as string).slice(0, 300) } : {});
+    return { outcome: "build_triage_rated", verdict: v.verdict, reason: v.reason.slice(0, 500), ...text("decision"), ...text("overlap") };
   }
   if (v.outcome === "rework_no_change" && typeof v.reason === "string") {
     return { outcome: "rework_no_change", reason: v.reason };
