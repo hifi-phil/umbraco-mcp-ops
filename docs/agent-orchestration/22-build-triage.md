@@ -43,8 +43,11 @@ listing unverified claims in 16 of 23 runs.
 **What the plan rests on.** Every claim about the code, and every assumption about behaviour the
 code can't show (a GitHub or MCP API, a branch's protection, what another tool returns, when a hook
 or session fires, what the cloud builder can see). Each is marked `verified` (read in the code),
-`sample` (the issue quotes a real sample) or `unverified`. Anything `unverified` means `discuss`:
-settling those is what the discussion is for. `build` needs everything verified or sampled.
+`sample` (the issue quotes a real sample), `checked-first` or `unverified`. `checked-first` is for a
+claim only a run can settle: the plan checks it against the real system as its first step, before
+anything relies on it, and says the build reports `build_blocked` and stops if it's false. The issue
+must state both, and `where` quotes them. Anything `unverified` means `discuss`: settling those is
+what the discussion is for. `build` needs everything verified, sampled or checked first.
 
 The order is `person`, then `hold`, then `discuss`, then `build`. Anything malformed or missing
 counts against `build`.
@@ -161,8 +164,7 @@ samples) are how `build` rises, not a looser rule.
 
 ## Still to do
 
-- Re-triage when `ai-discussing` is removed, and on `issues.edited` while an issue is untriaged.
-- The per-repo cap on auto-started builds.
+- Re-triage on `issues.edited` while an issue is untriaged.
 - Measure the three shares per repo against the targets.
 
 ## Out of scope

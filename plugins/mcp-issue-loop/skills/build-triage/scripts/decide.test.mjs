@@ -29,6 +29,17 @@ test("malformed or missing evidence never builds", () => {
   assert.equal(decide({ ...ok, clear: /** @type {any} */ ("yes") }).verdict, "discuss");
 });
 
+test("checked-first counts like verified, but only with a quote and never alongside unverified", () => {
+  const cf = { claim: "the Location header is sent", status: /** @type {const} */ ("checked-first"), where: "Step 1: call the endpoint and check Location. If missing, stop and report." };
+  assert.equal(decide({ ...ok, rests_on: [cf] }).verdict, "build");
+  const mixed = decide({ ...ok, rests_on: [cf, { claim: "dev has no branch rules", status: "unverified" }] });
+  assert.equal(mixed.verdict, "discuss");
+  assert.match(mixed.reason, /Not yet verified: dev has no branch rules\./);
+  assert.equal(decide({ ...ok, rests_on: [{ ...cf, where: "" }] }).verdict, "discuss");
+  assert.equal(decide({ ...ok, rests_on: [{ ...cf, where: "  " }] }).verdict, "discuss");
+  assert.equal(decide({ ...ok, rests_on: [{ claim: cf.claim, status: "checked-first" }] }).verdict, "discuss");
+});
+
 test("not clear or more than one problem: discuss", () => {
   assert.equal(decide({ ...ok, clear: false }).verdict, "discuss");
   assert.equal(decide({ ...ok, one: false }).verdict, "discuss");

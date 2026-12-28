@@ -49,19 +49,26 @@ The fire names the issue (`route=build-triage … number=<n>`). Check it's still
    4. **Overlap with open work?** List the repo's open PRs and the files each changes (the
       `github-ops` skill). If the change this issue needs would edit the same files as one of
       them, name that PR.
-3. **List what the plan rests on.** Every claim the issue makes about the code, and every
+3. **List what the plan rests on.** Leave out any claim the plan explicitly says it doesn't depend
+   on. (An empty list still means `discuss`.) Every claim the issue makes about the code, and every
    assumption about behaviour the code can't show: how an outside system or the runtime behaves
    (a GitHub or MCP API's fields and events, a branch's protection, what a tool or another skill
    returns, when a hook or session fires, what a transcript or webhook looks like, what the cloud
    builder can see). Mark each one:
    - `verified`: you read it in the code; give the file and line;
    - `sample`: the issue quotes a real sample of it (a payload, transcript lines, command output);
+   - `checked-first`: only running code can settle it, and the issue's plan checks it against the
+     real system as its **first step**, before anything relies on it, and says what the build does
+     if it's false: report `build_blocked` with the observed response, and stop (no workaround).
+     Use it only when the issue body states both the check and the stop rule, and put a **quote**
+     of the plan's check line and stop line in `where` (not a file reference), for the person
+     reading the evidence block. A plan that merely trusts the claim is `unverified`;
    - `unverified`: anything else. Don't guess it true: settling these is what discussion is for.
 4. **Decide.** Write your answers to `/tmp/build-triage-answers.json`:
 
    ```json
    {"decision":"<what a person must decide, or null>","overlap":"<#PR, or null>","clear":true,"one":true,
-    "rests_on":[{"claim":"<claim or assumption>","status":"verified|sample|unverified","where":"<file:line or quote>"}],
+    "rests_on":[{"claim":"<claim or assumption>","status":"verified|sample|checked-first|unverified","where":"<file:line or quote; for checked-first, quote the plan's check and stop lines>"}],
     "reason":"<one or two sentences for the person reading the issue>"}
    ```
 
