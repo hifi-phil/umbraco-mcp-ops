@@ -43,6 +43,7 @@ unresolved. If you only read one file, read 07.
 | [19-deploy.md](19-deploy.md) | *(new)* Deploying from a release | `deploy.yml`, called when a release publishes: tofu plan and apply with the state encrypted in a private repo, then the e2e suite, with the result on the release issue. The one-time setup a person does |
 | [20-review-pipeline.md](20-review-pipeline.md) | *(new)* Review pipeline | The phased plan for review and plain writing: fixed checks in CI first, Jev triage per hunk, Claude only for escalations, one `review` check the Worker reads
 | [21-merge-triage.md](21-merge-triage.md) | *(new)* Merge triage and auto-merge | A separate agent rates a reviewed PR's blast radius (a to d); the Worker merges the tiers a repo allows, with its own guardrail floor. The backtest that tested Jev against rules and Sonnet
+| [22-build-triage.md](22-build-triage.md) | *(new)* Build triage | An agent decides whether an issue may go straight to a build, to discussion, or to a person; the Worker applies the verdict the repo's switches allow. Who answers a discussion next: the agent that raised the issue. |
 | [18-retries.md](18-retries.md) | *(new)* Retries | What recovers from what, as of 2.3.1: the fire call's own retries, the alarm retry, the sweep, the watchdog and its one retry (per repo, off until heartbeats are confirmed), the loop caps and the idempotent steps; how they stay out of each other's way (one `fireWatched`); and what still needs a person |
 
 ## The one-paragraph version

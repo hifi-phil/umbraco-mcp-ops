@@ -1,10 +1,13 @@
 // Per-repo controls (migrations/0005_repo_controls.sql): switches people flip
 // from the dashboard, read by the Worker before it acts for a repo. No row
 // means the control's default: on for the sweep, off for merge triage and
-// each auto-merge tier (21-merge-triage.md).
+// each auto-merge tier (21-merge-triage.md), and off for build triage and its
+// two auto switches (22-build-triage.md).
 
 import * as controlsDb from "./db/controls";
+import { LABELS } from "@orchestrator/graph/constants/labels";
 import type { MergePolicy, Tier } from "@orchestrator/graph/merge-triage";
+import type { BuildTriageControls } from "@orchestrator/graph/build-triage";
 import type { ControlRow } from "./db/controls";
 
 /** Every control, with what the dashboard says about it. */
@@ -32,6 +35,21 @@ export const CONTROLS = {
   auto_merge_b: {
     name: "Auto-merge tier b",
     about: "A triaged tier b PR (one feature's code) merges itself once its merge gate is clear.",
+    default: false,
+  },
+  build_triage: {
+    name: "Build triage",
+    about: "A new issue from someone with write access goes to build-triage, which says whether it can go straight to a build, needs discussion or needs a person. On its own, every verdict is a comment.",
+    default: false,
+  },
+  auto_build: {
+    name: "Auto-build",
+    about: `A build verdict from build triage adds ${LABELS.AI_READY} and starts the build, instead of only recommending it.`,
+    default: false,
+  },
+  auto_discuss: {
+    name: "Auto-discuss",
+    about: `A discuss verdict from build triage adds ${LABELS.AI_DISCUSSING} and starts the discussion, instead of only recommending it.`,
     default: false,
   },
 } as const;
@@ -72,4 +90,11 @@ export async function mergeTriageControls(db: D1Database, owner: string, repo: s
   if (on("auto_merge_c")) policy.add("c");
   if (on("auto_merge_b")) policy.add("b");
   return { on: on("merge_triage"), policy };
+}
+
+/** Whether build triage is on for a repo, and which lanes it may start itself. */
+export async function buildTriageControls(db: D1Database, owner: string, repo: string): Promise<BuildTriageControls> {
+  const all = await controlsFor(db, owner, repo);
+  const on = (c: Control) => all.find((x) => x.control === c)?.enabled ?? false;
+  return { on: on("build_triage"), autoBuild: on("auto_build"), autoDiscuss: on("auto_discuss") };
 }

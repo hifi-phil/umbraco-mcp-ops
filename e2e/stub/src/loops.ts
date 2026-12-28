@@ -39,6 +39,7 @@ export type Action =
   | "review_findings"
   | "review_blocked"
   | "merge_triage_tiered"
+  | "build_triage_rated"
   | "heartbeat"
   | "completion"
   | "blocked"
@@ -133,6 +134,8 @@ export async function act(gh: Gh, fire: Fire, hint: string | null, signal?: Sign
       return publishRelease(gh, fire, hint);
     case "merge-triage":
       return triage(gh, fire);
+    case "build-triage":
+      return buildTriage(gh, fire);
     default:
       return "none";
   }
@@ -282,6 +285,13 @@ export async function mergeIfGreen(gh: Gh, f: Fire, mergeRetryMs = MERGE_RETRY_M
  * review_findings_always never passes (the cap); review_block blocks;
  * review_pass, review_ci_fail and merge (a build's PR) pass.
  */
+/** build-triage on a repo with build triage switched on: every issue needs a
+ * person, so the orchestrator holds it (nothing builds on its own in e2e). */
+async function buildTriage(gh: Gh, f: Fire): Promise<Action> {
+  await comment(gh, f, outcomeComment("build-triage", { outcome: "build_triage_rated", verdict: "person", reason: "e2e stub", decision: "nothing" }));
+  return "build_triage_rated";
+}
+
 /** merge-triage on a repo with triage switched on: rates every PR tier b, so
  * the orchestrator hands it to a person (no tier b auto-merge by default). */
 async function triage(gh: Gh, f: Fire): Promise<Action> {

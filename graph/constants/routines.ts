@@ -25,6 +25,10 @@ export const ROUTINES = {
   // merge_triage_tiered; never reviews code, never writes labels. Fired from
   // LABELS.AI_MERGE_TRIAGING on repos with triage switched on.
   MERGE_TRIAGE: "merge-triage",
+  // Judges whether a new issue may go straight to a build (graph/build-triage.ts)
+  // and reports build_triage_rated; never writes code, never writes labels.
+  // Fired from LABELS.AI_BUILD_TRIAGING on repos with build triage switched on.
+  BUILD_TRIAGE: "build-triage",
 } as const;
 
 export type Routine = (typeof ROUTINES)[keyof typeof ROUTINES];

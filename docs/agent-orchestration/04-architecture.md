@@ -120,8 +120,14 @@ events that cause it:
 <!-- transitions:start (generated from graph/graph.ts by graph/transitions.test.ts) -->
 | From | To | On |
 |---|---|---|
+| `ai-blocked` | `ai-discussing` | `labelled_ai_discussing` |
+| `ai-blocked` | `ai-ready` | `labelled_ai_ready` |
 | `ai-blocked` | `ai-reviewing` | `labelled_ai_reviewing` |
 | `ai-blocked` | `ai-stuck` | `wrong_base` |
+| `ai-build-triaging` | (none) | `build_triage_recommended` |
+| `ai-build-triaging` | `ai-blocked` | `build_triage_held`, `watchdog_expired` |
+| `ai-build-triaging` | `ai-discussing` | `build_triage_discuss`, `labelled_ai_discussing` |
+| `ai-build-triaging` | `ai-ready` | `build_triage_build`, `labelled_ai_ready` |
 | `ai-discussing` | (none) | `discussion_capped` |
 | `ai-merge-triaging` | (closed) | `merged` |
 | `ai-merge-triaging` | `ai-reviewing` | `labelled_ai_reviewing` |
@@ -161,6 +167,7 @@ events that cause it:
 | `auto-reworking` | `auto-merging` | `ci_fix_pushed` |
 | `merge-blocked` | `ai-stuck` | `wrong_base` |
 | `merge-blocked` | `auto-merging` | `labelled_auto_merging` |
+| (none) | `ai-build-triaging` | `build_triage_requested` |
 | (none) | `ai-discussing` | `labelled_ai_discussing` |
 | (none) | `ai-ready` | `labelled_ai_ready` |
 | (none) | `ai-reviewing` | `labelled_ai_reviewing` |

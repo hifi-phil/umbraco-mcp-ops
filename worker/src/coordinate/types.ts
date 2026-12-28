@@ -10,6 +10,7 @@
 // takes, the row and result types, and the mode switches (shadow/enforce).
 
 import type { MergePolicy } from "@orchestrator/graph/merge-triage";
+import type { BuildTriageControls } from "@orchestrator/graph/build-triage";
 import { LABELS, type Label } from "@orchestrator/graph/constants/labels";
 import type { LogEntry } from "../db/log-entries";
 import { type Rule, type State } from "@orchestrator/graph/graph";
@@ -270,6 +271,9 @@ export type Deps = {
   // Whether triage is on for this item's repo, and which tiers may merge
   // themselves (repo controls; both off unless a person switched them on).
   mergeTriageControls(): Promise<{ on: boolean; policy: MergePolicy }>;
+  // Whether build triage is on for this item's repo, and which lanes it may
+  // start itself (repo controls; all off unless a person switched them on).
+  buildTriageControls(): Promise<BuildTriageControls>;
   // The release split: merge a PR the way the project says, pinned to `sha`
   // (GitHub refuses if the head moved); throws with GitHub's reason.
   mergePull(owner: string, repo: string, pr: number, sha: string, method: MergeMethod): Promise<void>;
