@@ -53,6 +53,20 @@ describe("ids, switches and markers", () => {
   });
 });
 
+describe("agents.json and the agent skills match", () => {
+  const root = new URL("..", import.meta.url).pathname;
+  const skills = join(root, "plugins/specialist-agents/skills");
+  const ids = parseAgents(readFileSync(join(root, "plugins/specialist-agents/agents.json"), "utf8")).agents.map((a) => a.id);
+  const dirs = readdirSync(skills).filter((d) => d.startsWith("agent-"));
+  it("every entry has plugins/specialist-agents/skills/agent-<id>/SKILL.md", () => {
+    const missing = ids.filter((id) => !dirs.includes(`agent-${id}`) || !statSync(join(skills, `agent-${id}`, "SKILL.md"), { throwIfNoEntry: false }));
+    expect(missing).toEqual([]);
+  });
+  it("every agent skill has an entry", () => {
+    expect(dirs.filter((d) => !ids.includes(d.slice("agent-".length)))).toEqual([]);
+  });
+});
+
 describe("no pilot agent is named in the code", () => {
   const walk = (dir: string): string[] =>
     readdirSync(dir).flatMap((f) => {
