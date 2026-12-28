@@ -13,6 +13,8 @@
 // differently (a native push webhook; a live gate re-check), not because
 // they're unfinished. See 11-outcome-artifact.md.
 
+import { isTier, type Tier } from "./merge-triage";
+
 export type Outcome =
   | { outcome: "build_succeeded"; pr: number }
   | { outcome: "build_blocked"; reason: string }
@@ -27,6 +29,9 @@ export type Outcome =
   | { outcome: "review_passed" }
   | { outcome: "review_findings"; findings: number }
   | { outcome: "review_blocked"; reason: string }
+  // merge-triage: the blast-radius tier (graph/merge-triage.ts) of the PR at `head`,
+  // and the file or fact that set it.
+  | { outcome: "merge_triage_tiered"; tier: Tier; head: string; driver?: string }
   // The Worker owns every label write (phase 1 of 3): the sessions that used
   // to take a label off themselves report it instead.
   // rework-loop with nothing to push: the Worker takes LABELS.AUTO_REWORKING off.
@@ -74,6 +79,11 @@ export function parseOutcomeShape(value: unknown): Outcome | null {
   }
   if (v.outcome === "review_blocked" && typeof v.reason === "string") {
     return { outcome: "review_blocked", reason: v.reason };
+  }
+  if (v.outcome === "merge_triage_tiered" && isTier(v.tier) && typeof v.head === "string" && /^[0-9a-f]{40}$/.test(v.head)) {
+    return typeof v.driver === "string"
+      ? { outcome: "merge_triage_tiered", tier: v.tier, head: v.head, driver: v.driver.slice(0, 300) }
+      : { outcome: "merge_triage_tiered", tier: v.tier, head: v.head };
   }
   if (v.outcome === "rework_no_change" && typeof v.reason === "string") {
     return { outcome: "rework_no_change", reason: v.reason };
