@@ -36,7 +36,7 @@ function fakeCtx() {
 
 /** A repo with `items` on GitHub; `fireStatus` is what the routines API answers. */
 function world(items: Item[], env: Partial<IssueCoordinatorEnv & SchedulerEnv> = {}) {
-  const w = { items, fireStatus: 200, listStatus: 200, fires: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[] };
+  const w = { items, fireStatus: 200, listStatus: 200, fires: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[], coordinatorSees: null as string[] | null };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -59,6 +59,7 @@ function world(items: Item[], env: Partial<IssueCoordinatorEnv & SchedulerEnv> =
         );
       }
       const n = Number(/issues\/(\d+)/.exec(pathname)?.[1]);
+      if (method === "GET" && pathname.endsWith("/labels") && w.coordinatorSees) return Response.json(w.coordinatorSees.map((name) => ({ name })));
       if (method === "GET" && pathname.endsWith("/labels")) return Response.json(w.items.find((i) => i.number === n)!.labels.map((name) => ({ name })));
       if (method === "GET" && pathname.endsWith("/comments")) return Response.json([]);
       if (method === "POST" && pathname.endsWith("/comments")) {
@@ -174,6 +175,20 @@ describe("the daily fire", () => {
     expect(w.fires).toHaveLength(1);
     await w.scheduler.alarm();
     expect([...w.store.values()], "recorded this time").toContain("2026-12-28");
+  });
+
+  it("the labels moved between the check and the issue's own read: nothing fired, so the next alarm fires it, not 'deduped'", async () => {
+    const w = world([home()]);
+    await w.turn(true);
+    w.coordinatorSees = [LABELS.AI_BLOCKED];
+    const first = await w.scheduler.agents();
+    expect(first.errors).toHaveLength(1);
+    expect(first.fired).toEqual([]);
+    expect(w.fires).toEqual([]);
+    w.coordinatorSees = null;
+    await w.scheduler.alarm();
+    expect(w.fires).toEqual([FIRED]);
+    expect([...w.store.values()]).toContain("2026-12-28");
   });
 
   it("force (e2e) ignores the hour and today's run, nothing else, and only on the sweep that asks for it", async () => {
