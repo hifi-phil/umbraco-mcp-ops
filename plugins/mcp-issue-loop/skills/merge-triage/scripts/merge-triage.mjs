@@ -50,6 +50,8 @@ export const FLOOR = [
   /(^|\/)wrangler\.toml$/,
   /(^|\/)\.env(\.|$)/,
   /^plugins\/(agent-outcomes|loop-dispatch)\//,
+  /(^|\/)\.gitleaks\.toml$/,
+  /^\.github\/scripts\//,
 ];
 
 /** @type {{ re: RegExp, tier: Tier, kind: string, why: string }[]} */
@@ -67,6 +69,7 @@ export const RULES = [
   { re: /(?!([\s\S]*\/)?(CLAUDE|AGENTS)\.md$)(^|\/)(__tests__|__snapshots__|__fixtures__|fixtures|test|tests|evals?)\//, tier: "c", kind: "test", why: "test code" },
   { re: /\.(test|spec|eval)\.[cm]?[jt]sx?$|\.snap$/, tier: "c", kind: "test", why: "test code" },
   { re: /(^|\/)(jest|vitest|playwright)\.config\.[cm]?[jt]s$/, tier: "c", kind: "test", why: "test config" },
+  { re: /(^|\/)migrations\//, tier: "a", kind: "core", why: "database migrations: schema changes are applied on deploy" },
   { re: /^graph\/|^worker\/src\//, tier: "a", kind: "core", why: "the orchestrator's state machine or Worker" },
   { re: /^src\/(index|worker|server[^/]*|startup[^/]*|collections)\.[cm]?[jt]s$/, tier: "a", kind: "core", why: "server entry point or registry" },
   { re: /^src\/(auth[^/]*|helpers|config|lib)\//, tier: "a", kind: "core", why: "shared helpers, auth or config every tool uses" },
@@ -75,7 +78,7 @@ export const RULES = [
   { re: /^packages\/[^/]+\/src\//, tier: "a", kind: "core", why: "a published package's source" },
   { re: /^template\//, tier: "a", kind: "core", why: "the scaffolding template new servers start from" },
   { re: /(^|\/)(tsconfig[^/]*\.json|server\.json|(vite|esbuild|rollup|tsup|webpack)\.config\.[cm]?[jt]s)$/, tier: "a", kind: "core", why: "build or server config" },
-  { re: /(^|\/)SKILL\.md$|^plugins\/[^/]+\/skills\/|^\.claude\/(skills|agents|commands)\//, tier: "b", kind: "feature", why: "a skill agents act on" },
+  { re: /(^|\/)SKILL\.md$|^plugins\/[^/]+\/(skills|agents|commands)\/|^\.claude\/(skills|agents|commands)\//, tier: "b", kind: "feature", why: "a skill, agent or command definition agents act on" },
   { re: /(^|\/)(CLAUDE|AGENTS)\.md$/, tier: "b", kind: "feature", why: "agent instructions every session in the repo follows" },
   { re: /^src\/.*\/tools\//, tier: "b", kind: "feature", why: "one MCP tool or collection" },
   { re: /^(demo-site|umbraco|scripts)\//, tier: "b", kind: "feature", why: "supporting code CI runs" },

@@ -24,6 +24,10 @@ test("paths: guardrails, core, tests, features, docs", () => {
   assert.equal(pathTier("plugins/mcp-issue-loop/skills/review-loop/SKILL.md")?.tier, "b");
   assert.equal(pathTier("docs/agent-orchestration/20-x.md")?.tier, "d");
   assert.equal(pathTier("README.md")?.tier, "d");
+  for (const p of ["plugins/release-flow/agents/release-reviewer.md", "plugins/mcp-issue-loop/agents/security-reviewer.md", "plugins/skill-tighten/agents/lossless-reviewer.md", "plugins/skill-tighten/agents/skill-creator-validator.md", "plugins/skill-tighten/agents/skill-tightener-reviewer.md", "plugins/branch-housekeeping/commands/clean-branches.md"]) assert.equal(pathTier(p)?.tier, "b", p);
+  for (const p of [".gitleaks.toml", "sub/.gitleaks.toml", ".github/scripts/wait-for-sqlserver.sh"]) assert.deepEqual(pathTier(p), { tier: "a", floor: true, kind: "floor", why: "a guardrail" }, p);
+  for (const p of ["worker/migrations/0001_init.sql", "src/db/migrations/x.sql"]) assert.equal(pathTier(p)?.tier, "a", p);
+  assert.equal(pathTier("tests/migrations/x.sql")?.tier, "c");
   for (const p of ["CLAUDE.md", "worker/CLAUDE.md", "AGENTS.md"]) assert.equal(pathTier(p)?.tier, "b", p);
   for (const p of ["tests/CLAUDE.md", "evals/AGENTS.md", "src/foo/__tests__/CLAUDE.md"]) assert.equal(pathTier(p)?.tier, "b", p);
   assert.equal(pathTier("tests/a\nb/CLAUDE.md")?.tier, "b");
