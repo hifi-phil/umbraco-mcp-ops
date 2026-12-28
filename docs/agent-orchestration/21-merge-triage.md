@@ -51,18 +51,6 @@ versions against what the repo uses, and whether the lockfile moved only what th
 - Red CI goes to rework-loop as for any PR. Its push then makes the PR code, which triage rates
   above d.
 
-**The daily summary.** The Scheduler DO's alarm also runs the summary. With `SUMMARY_REPO`
-set (terraform `summary_repo`, default the ops repo when it has a routine), the alarm is never
-set later than 08:00 Europe/Copenhagen. Once that time has passed:
-- it reads the PRs triage sent to merge-flow since the last summary: one D1 read through the
-  `created_at` index;
-- it fires `scheduled=merge-summary since=… prs=…` to that repo's routine. The `merge-summary`
-  skill then posts each PR's tier, review, CI and merge state to Slack `#mcp-ops-pr-releases`.
-
-On a day nothing merged itself, it fires nothing. A failed fire keeps the window and tries again
-at the next sweep. The fire has no `route= … number=` line, so the outcome and early-end hooks
-ignore it. Email comes later.
-
 All four controls are off until a person switches them on, with a `repo_controls` row per
 repo.
 
@@ -126,4 +114,3 @@ test files. Sonnet cost about $0.01–0.05 a PR through the CLI.
 
 - Switch `merge_triage` and `auto_merge_d` on per repo, then run the two-week live comparison before
   turning c on.
-- Email for the daily summary.

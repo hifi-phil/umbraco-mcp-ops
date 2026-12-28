@@ -58,8 +58,7 @@ The fire names the PR (`route=merge-triage … number=<n>`). Check it's still op
    ```
 
    Take `head` from `/tmp/merge-triage.json`. The orchestrator merges only that commit. In the
-   comment text, put the script's one-line summary and any raise you made: the daily merge
-   summary quotes them.
+   comment text, put the script's one-line summary and any raise you made.
 
 The orchestrator doesn't re-check your rating, so it has to be right:
 - a guardrail file always makes the PR tier a;
