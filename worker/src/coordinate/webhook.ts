@@ -7,8 +7,7 @@ import { reduce, type State } from "@orchestrator/graph/graph";
 import { translate } from "@orchestrator/graph/github/from-github";
 import { deriveMergeGateOutcome, failedCheckNames, hardBlockReason } from "@orchestrator/graph/github/merge-gate";
 import { EVENTS, type Event } from "@orchestrator/graph/constants/events";
-import { ROUTINES } from "@orchestrator/graph/constants/routines";
-import { actorOf, depsFor, type CoordinateInput, type CoordinateResult, type Deps, type PullDetails } from "./types";
+import { actorOf, DEPENDABOT, depsFor, REVIEW_ROUTINES, type CoordinateInput, type CoordinateResult, type Deps, type PullDetails } from "./types";
 import { applyEvent, deriveState } from "./apply";
 import { blockMerge, handToRework, settledGateFacts } from "./merge-gate";
 import { reviewFindings, reviewGate } from "./review-gate";
@@ -98,6 +97,12 @@ async function processWebhook(deps: Deps, input: CoordinateInput): Promise<Coord
 async function processEvent(deps: Deps, input: CoordinateInput): Promise<CoordinateResult> {
   if (input.payload.action === "check_suite.completed") {
     return handleCheckSuiteCompleted(deps, input);
+  }
+  // A PR Dependabot opened, on a repo with triage switched on: handed a review the way a
+  // build's PR is (the label, the CI gate, then dependabot-review), so a pass feeds triage.
+  if (input.payload.action === "pull_request.opened" && input.payload.sender?.login === DEPENDABOT) {
+    if (!(await deps.mergeTriageControls()).on) return { outcome: "no_event" };
+    input = { ...input, payload: { ...input.payload, action: "orchestrator.review_requested", reviewRequest: { requestedBy: input.issueNumber } } };
   }
 
   const botLogin = await deps.botLogin();
@@ -330,7 +335,8 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     // on) and have fired the review already. Applying the label's rule now
     // would clear that pending fire and fire a second review (e2e #729,
     // 05-10-2026), so the label is already handled.
-    if ((await deps.getPendingFire())?.run === ROUTINES.REVIEW_LOOP) return { outcome: "stale_label", event };
+    const pending = (await deps.getPendingFire())?.run;
+    if (pending && REVIEW_ROUTINES.has(pending)) return { outcome: "stale_label", event };
     if (await retryFromStuck(deps, deriveState(currentLabels.filter((l) => l !== LABELS.AI_REVIEWING)))) {
       await deps.setReviewLoop(null);
       await deps.setCiFix(null);

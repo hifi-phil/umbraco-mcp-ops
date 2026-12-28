@@ -185,6 +185,11 @@ export function translate(payload: WebhookPayload, { botLogin = BOT_LOGIN }: { b
             return EVENTS.REVIEW_BLOCKED;
           case "merge_triage_tiered":
             return EVENTS.MERGE_TRIAGE_TIERED;
+          // dependabot-review's verdicts are the review's, for the graph.
+          case "dependabot_passed":
+            return EVENTS.REVIEW_PASSED;
+          case "dependabot_held":
+            return EVENTS.REVIEW_BLOCKED;
           case "rework_no_change":
             return EVENTS.REWORK_NO_CHANGE;
           case "merge_blocked":

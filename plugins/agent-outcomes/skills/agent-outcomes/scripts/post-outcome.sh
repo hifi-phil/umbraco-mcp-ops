@@ -220,6 +220,7 @@ if [ -z "$CTX" ]; then
     release_blocked|release_approved) ROUTINE=auto-release-loop ;;
     release_published) ROUTINE=release-publish ;;
     review_*) ROUTINE=review-loop ;;
+    dependabot_*) ROUTINE=dependabot-review ;;
     rework_*) ROUTINE=rework-loop ;;
     # Before merge_*: merge-triage's outcomes share merge-flow's prefix.
     merge_triage_*) ROUTINE=merge-triage ;;

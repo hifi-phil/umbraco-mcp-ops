@@ -25,6 +25,11 @@ export const ROUTINES = {
   // merge_triage_tiered; never reviews code, never writes labels. Fired from
   // LABELS.AI_MERGE_TRIAGING on repos with triage switched on.
   MERGE_TRIAGE: "merge-triage",
+  // Reviews a Dependabot PR (the bump, its changelog, what the repo uses of
+  // it) instead of review-loop, and reports dependabot_passed or
+  // dependabot_held. Fired from LABELS.AI_REVIEWING's CI gate on a PR
+  // Dependabot opened.
+  DEPENDABOT_REVIEW: "dependabot-review",
 } as const;
 
 export type Routine = (typeof ROUTINES)[keyof typeof ROUTINES];
