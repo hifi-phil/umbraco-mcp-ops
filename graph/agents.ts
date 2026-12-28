@@ -51,16 +51,16 @@ export function parseAgent(raw: unknown): { agent: Agent } | { error: string } {
   };
 }
 
-/** The whole file: the valid agents, and a line for each entry skipped. Not a list, or a repeated id: nothing valid. */
-export function parseAgents(json: string): { agents: Agent[]; errors: string[] } {
+/** The whole file: the valid agents, and a line for each entry skipped. A repeated id keeps the first. `unusable` is set when the file as a whole can't be read (not JSON, or no list), not just an entry. */
+export function parseAgents(json: string): { agents: Agent[]; errors: string[]; unusable?: true } {
   let raw: unknown;
   try {
     raw = JSON.parse(json);
   } catch {
-    return { agents: [], errors: ["agents.json is not valid JSON"] };
+    return { agents: [], errors: ["agents.json is not valid JSON"], unusable: true };
   }
   const list = isObject(raw) ? raw.agents : raw;
-  if (!Array.isArray(list)) return { agents: [], errors: ["agents.json holds no list of agents"] };
+  if (!Array.isArray(list)) return { agents: [], errors: ["agents.json holds no list of agents"], unusable: true };
   const agents: Agent[] = [];
   const errors: string[] = [];
   list.forEach((entry, i) => {

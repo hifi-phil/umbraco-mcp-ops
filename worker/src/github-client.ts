@@ -430,11 +430,13 @@ export async function issuesWithMarker(
     .sort((a, b) => a.number - b.number);
 }
 
-/** A text file's content on `ref` through the contents API; null if it isn't there. */
+/** A text file's content on `ref` through the contents API; null if it isn't there (404). Throws if GitHub answers with anything else than a file (a directory, `encoding: "none"` for a file over 1 MB). */
 export async function getFile(env: GitHubEnv, owner: string, repo: string, path: string, ref: string): Promise<string | null> {
   const res = await gh(env, "GET", `/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(ref)}`, undefined, { allow404: true });
   if (res.status === 404) return null;
   const file = (await res.json()) as { type?: string; content?: string; encoding?: string };
-  if (file.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string") return null;
+  if (file.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string") {
+    throw new Error(`${owner}/${repo}:${path}@${ref} is not a readable file (type ${file.type ?? "?"}, encoding ${file.encoding ?? "?"})`);
+  }
   return new TextDecoder().decode(Uint8Array.from(atob(file.content.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
 }

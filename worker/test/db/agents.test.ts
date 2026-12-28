@@ -38,7 +38,7 @@ function fakeCtx() {
 
 /** A repo with `items` on GitHub; `fireStatus` is what the routines API answers. */
 function world(items: Item[], env: Partial<IssueCoordinatorEnv & SchedulerEnv> = {}) {
-  const w = { items, agentsJson: AGENTS_JSON as string | null, agentsStatus: 200, agentsReads: [] as string[], fireStatus: 200, listStatus: 200, fires: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[], coordinatorSees: null as string[] | null };
+  const w = { items, agentsJson: AGENTS_JSON as string | null, agentsStatus: 200, agentsReply: null as object | null, agentsReads: [] as string[], fireStatus: 200, listStatus: 200, fires: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[], coordinatorSees: null as string[] | null };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -52,9 +52,12 @@ function world(items: Item[], env: Partial<IssueCoordinatorEnv & SchedulerEnv> =
       if (method === "GET" && pathname.includes("/contents/")) {
         // The agents.json, from the ops repo's main.
         w.agentsReads.push(`${pathname}?ref=${searchParams.get("ref")}`);
-        if (w.agentsStatus !== 200) return new Response("no", { status: w.agentsStatus });
-        if (w.agentsJson === null) return new Response("not found", { status: 404 });
-        return Response.json({ type: "file", encoding: "base64", content: btoa(w.agentsJson) });
+        // Shapes from GitHub's "Get repository content" docs (docs.github.com/en/rest/repos/contents): a file's
+        // `content` is base64 wrapped with "\n" every 60 characters; errors are JSON `{message, documentation_url}`.
+        if (w.agentsStatus !== 200) return Response.json({ message: "Server Error" }, { status: w.agentsStatus });
+        if (w.agentsJson === null) return Response.json({ message: "Not Found" }, { status: 404 });
+        if (w.agentsReply) return Response.json(w.agentsReply);
+        return Response.json({ type: "file", encoding: "base64", content: (btoa(w.agentsJson).match(/.{1,60}/g) ?? []).join("\n") + "\n" });
       }
       if (method === "GET" && pathname.endsWith("/issues")) {
         if (w.listStatus !== 200) return new Response("no", { status: w.listStatus });
@@ -163,6 +166,42 @@ describe("the agents.json", () => {
     await w.turn(true);
     expect(await w.scheduler.agents()).toEqual({ fired: [], skipped: [], errors: [] });
     expect(w.listed).not.toContain(LABELS.AI_AGENT);
+  });
+
+  it("a missing file is logged, naming repo, path and ref", async () => {
+    const w = world([home()]);
+    w.agentsJson = null;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await w.scheduler.agents();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("plugins/specialist-agents/agents.json@main not found"));
+    warn.mockRestore();
+  });
+
+  it.each([
+    ["a directory", { type: "dir" }],
+    ["encoding none", { type: "file", encoding: "none", content: "" }],
+  ])("%s instead of the file is an error, not no agents", async (_n, reply) => {
+    const w = world([home()]);
+    w.agentsReply = reply;
+    await w.turn(true);
+    const res = await w.scheduler.agents();
+    expect(res.errors).toHaveLength(1);
+    expect(res.errors[0]).toMatch(/not a readable file/);
+    expect(w.fires).toEqual([]);
+  });
+
+  it("a corrupt file keeps the last good copy", async () => {
+    const w = world([home()]);
+    await w.turn(true);
+    await w.scheduler.alarm();
+    expect(w.fires).toEqual([FIRED]);
+    w.agentsJson = '[{"id": "x",}';
+    at("2026-12-29T09:00:00Z");
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    await w.scheduler.alarm();
+    expect(err).toHaveBeenCalledWith(expect.stringContaining("not re-read, using the cached copy"), expect.stringContaining("not valid JSON"));
+    err.mockRestore();
+    expect(w.fires, "the cached agent still runs").toHaveLength(2);
   });
 
   it("an invalid entry is skipped and logged, the others still run", async () => {

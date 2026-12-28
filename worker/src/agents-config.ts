@@ -17,12 +17,19 @@ export type AgentsEnv = GitHubEnv & { AGENTS_CONFIG_REPO?: string };
 export type AgentsConfig = { agents: Agent[]; errors: string[] };
 export type CachedAgents = AgentsConfig & { at: number };
 
-/** The file as it is now: a missing file means no agents, an invalid entry is skipped and named in `errors`. Throws if GitHub can't be read. */
+/** The file as it is now: a missing file means no agents (logged, since a 404 is also what an App without access gets), an invalid entry is skipped and named in `errors`. Throws if GitHub can't be read or the file as a whole is unusable. */
 export async function fetchAgentsConfig(env: AgentsEnv): Promise<AgentsConfig> {
   const [owner, repo] = (env.AGENTS_CONFIG_REPO ?? DEFAULT_AGENTS_REPO).split("/");
   if (!owner || !repo) throw new Error("AGENTS_CONFIG_REPO must be owner/repo");
   const text = await getFile(env, owner, repo, AGENTS_FILE, AGENTS_REF);
-  return text === null ? { agents: [], errors: [] } : parseAgents(text);
+  if (text === null) {
+    console.warn(`agents.json: ${owner}/${repo}:${AGENTS_FILE}@${AGENTS_REF} not found (missing file, or the App can't read the repo): no agents`);
+    return { agents: [], errors: [] };
+  }
+  const { unusable, ...parsed } = parseAgents(text);
+  // A corrupt file must not replace the last good copy: throw, so agentsConfig keeps the cache.
+  if (unusable) throw new Error(`${AGENTS_FILE}: ${parsed.errors[0]}`);
+  return parsed;
 }
 
 /** `cached` if it is under an hour old; else a fresh read. A failed read falls back to the stale copy, if there is one, and is thrown if not. */

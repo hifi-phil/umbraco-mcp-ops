@@ -26,6 +26,8 @@ describe("parseAgents — agents.json, checked", () => {
   it("a file that isn't JSON, or holds no list, has no agents", () => {
     expect(parseAgents("{").agents).toEqual([]);
     expect(parseAgents("{}").errors).toEqual(["agents.json holds no list of agents"]);
+    expect(parseAgents("{}").unusable).toBe(true);
+    expect(parseAgents("[]").unusable).toBeUndefined();
   });
 
   it("the shipped plugins/specialist-agents/agents.json is valid", () => {

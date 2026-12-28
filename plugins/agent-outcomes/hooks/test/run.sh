@@ -769,6 +769,18 @@ else
   echo "FAIL [hooks_json_registration]"; fail=$((fail+1))
 fi
 
+# A specialist agent's fire text names the agent after the route (`route=agent agent=<id> repo=o/r number=5`):
+# run_context drops the agent from the run it prints.
+AGENT_T="$WORK/agent-run.jsonl"
+jq -cn '{type:"user", message:{content:"loop-dispatch. route=agent agent=made-up repo=o/r number=5. Run the skill."}}' >"$AGENT_T"
+AGENT_CTX="$(
+  EVENT="$(jq -cn --arg t "$AGENT_T" '{session_id:"agent-sess", transcript_path:$t}')" STATE="$WORK/agent-state" LOG="$WORK/agent.log"
+  # shellcheck source=/dev/null
+  . "$PLUGIN_ROOT/hooks/signal-lib.sh"
+  run_context strict
+)"
+if [ "$AGENT_CTX" = "agent o r 5" ]; then echo "PASS [run_context_agent_fire]"; pass=$((pass+1)); else echo "FAIL [run_context_agent_fire]: got '$AGENT_CTX'"; fail=$((fail+1)); fi
+
 echo "-----"
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
