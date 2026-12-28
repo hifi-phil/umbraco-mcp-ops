@@ -1,11 +1,11 @@
 // Triage: on a repo with triage switched on, a passed review goes to
-// triage-loop; its triage_tiered outcome merges the PR (the repo allows the
+// merge-triage; its merge_triage_tiered outcome merges the PR (the repo allows the
 // tier) or hands it to a person. The rating itself is the skill's.
 import { describe, expect, it, vi } from "vitest";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
-import type { MergePolicy } from "@orchestrator/graph/triage";
+import type { MergePolicy } from "@orchestrator/graph/merge-triage";
 import { coordinateWebhook, type Deps } from "../../src/coordinate";
 import { fakeDeps, input } from "./helpers";
 
@@ -24,22 +24,22 @@ const outcome = (routine: string, json: Record<string, unknown>, association = "
     },
   });
 const tiered = (tier: string, extra: Record<string, unknown> = {}, association?: string) =>
-  outcome("triage-loop", { outcome: "triage_tiered", tier, head: HEAD, driver: "README.md: docs", ...extra }, association);
+  outcome("merge-triage", { outcome: "merge_triage_tiered", tier, head: HEAD, driver: "README.md: docs", ...extra }, association);
 
 const controls = (on: boolean, tiers: string[] = []) => vi.fn(async () => ({ on, policy: new Set(tiers) as MergePolicy }));
 const triaging = (over: Partial<Deps> = {}) =>
   fakeDeps({
-    getLabels: vi.fn(async () => [LABELS.AI_TRIAGING]),
-    triageControls: controls(true, ["d"]),
+    getLabels: vi.fn(async () => [LABELS.AI_MERGE_TRIAGING]),
+    mergeTriageControls: controls(true, ["d"]),
     ...over,
   });
 
 describe("review_passed with triage", () => {
-  it("triage switched on: to AI_TRIAGING, firing triage-loop", async () => {
-    const d = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_REVIEWING]), triageControls: controls(true) });
-    expect(await coordinateWebhook(d, outcome("review-loop", { outcome: "review_passed" }))).toMatchObject({ outcome: "applied", event: EVENTS.REVIEW_PASSED_TRIAGE });
-    expect(d.addLabel).toHaveBeenCalledWith(OWNER, REPO, PR, LABELS.AI_TRIAGING);
-    expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, PR, ROUTINES.TRIAGE_LOOP);
+  it("triage switched on: to AI_MERGE_TRIAGING, firing merge-triage", async () => {
+    const d = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_REVIEWING]), mergeTriageControls: controls(true) });
+    expect(await coordinateWebhook(d, outcome("review-loop", { outcome: "review_passed" }))).toMatchObject({ outcome: "applied", event: EVENTS.REVIEW_PASSED_MERGE_TRIAGE });
+    expect(d.addLabel).toHaveBeenCalledWith(OWNER, REPO, PR, LABELS.AI_MERGE_TRIAGING);
+    expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, PR, ROUTINES.MERGE_TRIAGE);
   });
 
   it("triage off (the default): straight to a person, as before", async () => {
@@ -50,10 +50,10 @@ describe("review_passed with triage", () => {
   });
 });
 
-describe("triage_tiered", () => {
+describe("merge_triage_tiered", () => {
   it("an allowed tier: AUTO_MERGING, merge-flow fired, the rated head approved", async () => {
     const d = triaging();
-    expect(await coordinateWebhook(d, tiered("d"))).toMatchObject({ outcome: "applied", event: EVENTS.TRIAGE_MERGE });
+    expect(await coordinateWebhook(d, tiered("d"))).toMatchObject({ outcome: "applied", event: EVENTS.MERGE_TRIAGE_ALLOWED });
     expect(d.addLabel).toHaveBeenCalledWith(OWNER, REPO, PR, LABELS.AUTO_MERGING);
     expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, PR, ROUTINES.MERGE_FLOW);
     expect(d.setApprovedHead).toHaveBeenCalledWith(HEAD);
@@ -61,14 +61,14 @@ describe("triage_tiered", () => {
   });
 
   it("tier a never merges itself, even if a switch says so", async () => {
-    const d = triaging({ triageControls: vi.fn(async () => ({ on: true, policy: new Set(["a", "b", "c", "d"]) as unknown as MergePolicy })) });
-    expect(await coordinateWebhook(d, tiered("a"))).toMatchObject({ event: EVENTS.TRIAGE_HOLD });
+    const d = triaging({ mergeTriageControls: vi.fn(async () => ({ on: true, policy: new Set(["a", "b", "c", "d"]) as unknown as MergePolicy })) });
+    expect(await coordinateWebhook(d, tiered("a"))).toMatchObject({ event: EVENTS.MERGE_TRIAGE_HELD });
     expect(d.commentOnIssue).toHaveBeenCalledWith(OWNER, REPO, PR, expect.stringMatching(/tier a never merges itself/));
   });
 
   it("a tier the repo doesn't allow goes to a person", async () => {
     const d = triaging();
-    expect(await coordinateWebhook(d, tiered("c"))).toMatchObject({ event: EVENTS.TRIAGE_HOLD });
+    expect(await coordinateWebhook(d, tiered("c"))).toMatchObject({ event: EVENTS.MERGE_TRIAGE_HELD });
     expect(d.commentOnIssue).toHaveBeenCalledWith(OWNER, REPO, PR, expect.stringMatching(/doesn't let tier c merge itself/));
   });
 

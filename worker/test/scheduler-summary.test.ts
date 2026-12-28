@@ -1,4 +1,4 @@
-// The daily merge summary on the Scheduler's alarm (21-triage-auto-merge.md).
+// The daily merge summary on the Scheduler's alarm (21-merge-triage.md).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { copenhagenOffsetMinutes, nextSummaryAt, Scheduler, type SchedulerEnv } from "../src/scheduler";
 import { summaryText } from "../src/routines-client";
@@ -54,7 +54,7 @@ function setup(merges: { owner: string; repo: string; issue_number: number }[], 
         bind: (...args: unknown[]) => {
           queries.push({ sql, args });
           return {
-            all: async () => ({ results: sql.includes("triage_merge") ? merges : [] }),
+            all: async () => ({ results: sql.includes("merge_triage_allowed") ? merges : [] }),
             run: async () => ({}),
           };
         },
@@ -99,7 +99,7 @@ describe("the merge summary", () => {
     expect(t.fires).toHaveLength(1);
     expect(t.fires[0]).toContain("scheduled=merge-summary since=2026-12-26T07:00:02.000Z prs=hifi-phil/ops-test-umbraco-forms-mcp-dev#130,hifi-phil/umbraco-mcp-ops#680");
     expect(t.fires[0]).not.toMatch(/route=[a-z-]+ repo=\S+ number=\d+/);
-    const read = t.queries.find((q) => q.sql.includes("triage_merge"))!;
+    const read = t.queries.find((q) => q.sql.includes("merge_triage_allowed"))!;
     expect(read.args).toEqual(["2026-12-26 07:00:02"]);
     expect(t.queries.some((q) => q.args.includes("merge_summary"))).toBe(true);
     expect(t.kv.get("summaryDue")).toBe(at("2026-12-28T07:00:00Z"));

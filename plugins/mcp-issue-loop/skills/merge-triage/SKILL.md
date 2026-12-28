@@ -1,19 +1,19 @@
 ---
-name: triage-loop
+name: merge-triage
 description: >-
   Rate a reviewed PR's blast radius, tier a (riskiest) to d (least risky), and report
-  triage_tiered so the orchestrator can decide whether it merges itself. Runs triage.mjs (fixed
+  merge_triage_tiered so the orchestrator can decide whether it merges itself. Runs merge-triage.mjs (fixed
   rules on paths and package manifests, then Jev on what paths can't settle), checks its result,
   and may only raise the tier. Never reviews code, never merges, never writes labels. Fired only
-  by the agent-orchestration Worker (route=triage-loop) on an ai-triaging PR.
+  by the agent-orchestration Worker (route=merge-triage) on an ai-merge-triaging PR.
 ---
 
-# triage-loop
+# merge-triage
 
 The review already judged whether the change is **right**. Triage answers a different
 question: **if it's wrong, how far does the damage spread?** The rating is entirely this
 skill's. The orchestrator only looks your tier up in the repo's switches, then merges the PR or
-hands it to a person (`docs/agent-orchestration/21-triage-auto-merge.md`).
+hands it to a person (`docs/agent-orchestration/21-merge-triage.md`).
 
 | Tier | What it covers |
 |---|---|
@@ -26,19 +26,19 @@ The PR's tier is its riskiest file's tier.
 
 ## Input
 
-The fire names the PR (`route=triage-loop … number=<n>`). Check it's still open and carries
-`ai-triaging`; if not, it's a quiet no-op, with no report.
+The fire names the PR (`route=merge-triage … number=<n>`). Check it's still open and carries
+`ai-merge-triaging`; if not, it's a quiet no-op, with no report.
 
 ## Steps
 
 1. **Run the script once.**
 
    ```
-   node ~/.claude/skills/triage-loop/scripts/triage.mjs --repo <owner/repo> --pr <n>
+   node ~/.claude/skills/merge-triage/scripts/merge-triage.mjs --repo <owner/repo> --pr <n>
    ```
 
    It prints one line (tier, the driver, and Jev's requests, tokens and seconds) and writes
-   the full result to `/tmp/triage.json`: each file's tier, why, and which questions Jev was
+   the full result to `/tmp/merge-triage.json`: each file's tier, why, and which questions Jev was
    asked.
    - Jev runs only on public repos, and only on questions whose yes would raise the tier:
      whether a test change weakens a test, whether a feature file reaches beyond its feature,
@@ -54,10 +54,10 @@ The fire names the PR (`route=triage-loop … number=<n>`). Check it's still ope
 3. **Report.** Post the outcome with the `agent-outcomes` skill:
 
    ```json
-   {"outcome":"triage_tiered","tier":"<a|b|c|d>","head":"<the full head SHA the script rated>","driver":"<file: why>"}
+   {"outcome":"merge_triage_tiered","tier":"<a|b|c|d>","head":"<the full head SHA the script rated>","driver":"<file: why>"}
    ```
 
-   Take `head` from `/tmp/triage.json`. The orchestrator merges only that commit. In the
+   Take `head` from `/tmp/merge-triage.json`. The orchestrator merges only that commit. In the
    comment text, put the script's one-line summary and any raise you made: the daily merge
    summary quotes them.
 

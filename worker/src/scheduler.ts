@@ -18,7 +18,7 @@
 // GitHub's 10 s timeout). Instead a sweep only slows the chain if no
 // /ensure arrived while it ran.
 //
-// The same alarm runs the daily merge summary (21-triage-auto-merge.md):
+// The same alarm runs the daily merge summary (21-merge-triage.md):
 // with SUMMARY_REPO set, the alarm is never set later than the next 08:00
 // Europe/Copenhagen. Once that's passed, the PRs triage sent to merge-flow
 // since the last summary (D1, one indexed read) go to SUMMARY_REPO's

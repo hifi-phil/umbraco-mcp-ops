@@ -17,4 +17,5 @@ paths = [
   '''^e2e/driver/hook\.ts$''',
   '''^worker/test/github-app\.test\.ts$''',
   '''^scripts/triage-backtest/labels/''',
+  '''^scripts/merge-triage-backtest/labels/''',
 ]

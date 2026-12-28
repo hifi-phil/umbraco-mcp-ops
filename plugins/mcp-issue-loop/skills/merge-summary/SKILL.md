@@ -12,15 +12,15 @@ description: >-
 The Worker's scheduler fires this at 08:00 Europe/Copenhagen with the PRs triage sent to
 merge-flow since the last summary: `scheduled=merge-summary since=<ISO time> prs=<owner/repo#n,…>`.
 It's the record of what merged without a person, so a person can read it in one go
-(`docs/agent-orchestration/21-triage-auto-merge.md`).
+(`docs/agent-orchestration/21-merge-triage.md`).
 
 ## Steps
 
 1. **Gather, per PR in `prs`**, with github-ops:
    - its title, its link, and whether it merged (and when) or is still open. merge-flow can fail
      after triage sent it.
-   - **The tier and why:** from the orchestrator's `🤖 Triage: tier X (…)` comment.
-   - **Jev:** the triage-loop's outcome comment text, which carries the script's one-line
+   - **The tier and why:** from the orchestrator's `🤖 Merge triage: tier X (…)` comment.
+   - **Jev:** the merge-triage's outcome comment text, which carries the script's one-line
      summary (requests, and anything Jev raised).
    - **The review that passed it:** `review-loop`, from the outcome
      marker on its verdict comment.

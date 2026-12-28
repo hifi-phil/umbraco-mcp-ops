@@ -14,7 +14,7 @@ import { blockMerge, handToRework, settledGateFacts } from "./merge-gate";
 import { reviewFindings, reviewGate } from "./review-gate";
 import { exportWorkLog, handOffMerged, handOffRelease, handOffReview, prMerged, released } from "./stages";
 import { releaseApproved, retryReleasePublish, trustedAuthor } from "./release";
-import { triageTiered } from "./triage";
+import { mergeTriageTiered } from "./merge-triage";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { alreadyApplied, logDeduped, rememberApplied, reportedOutcome } from "./outcome-dedupe";
 import { safeRef, targetsDefaultBranch } from "./base-guard";
@@ -340,9 +340,9 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     if (labelled.outcome !== "applied") return labelled;
     // What's on the PR now: the rule took off whichever state it came from,
     // LABELS.AI_STUCK, LABELS.AI_BLOCKED, LABELS.READY_FOR_REVIEW or
-    // LABELS.AI_TRIAGING (a person asking for another review of a passed PR). Leaving one in would read as
+    // LABELS.AI_MERGE_TRIAGING (a person asking for another review of a passed PR). Leaving one in would read as
     // two states, and the gate would never fire the review.
-    const now = currentLabels.filter((l) => l !== LABELS.AI_STUCK && l !== LABELS.AI_BLOCKED && l !== LABELS.READY_FOR_REVIEW && l !== LABELS.AI_TRIAGING);
+    const now = currentLabels.filter((l) => l !== LABELS.AI_STUCK && l !== LABELS.AI_BLOCKED && l !== LABELS.READY_FOR_REVIEW && l !== LABELS.AI_MERGE_TRIAGING);
     const gated = await reviewGate(deps, input, now);
     return gated.outcome === "no_event" ? labelled : gated;
   }
@@ -395,12 +395,12 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     return built;
   }
 
-  if (event === EVENTS.TRIAGE_TIERED) return triageTiered(deps, input, currentLabels);
+  if (event === EVENTS.MERGE_TRIAGE_TIERED) return mergeTriageTiered(deps, input, currentLabels);
 
   if (event === EVENTS.REVIEW_PASSED) {
-    // On a repo with triage switched on, a pass goes to triage-loop instead
-    // of straight to a person (graph/triage.ts).
-    const passEvent = (await deps.triageControls()).on ? EVENTS.REVIEW_PASSED_TRIAGE : event;
+    // On a repo with triage switched on, a pass goes to merge-triage instead
+    // of straight to a person (graph/merge-triage.ts).
+    const passEvent = (await deps.mergeTriageControls()).on ? EVENTS.REVIEW_PASSED_MERGE_TRIAGE : event;
     const passed = await applyEvent(deps, input, passEvent, currentLabels);
     if (passed.outcome === "applied") {
       await deps.setReviewLoop(null);

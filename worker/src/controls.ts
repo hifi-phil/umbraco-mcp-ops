@@ -1,10 +1,10 @@
 // Per-repo controls (migrations/0005_repo_controls.sql): switches people flip
 // from the dashboard, read by the Worker before it acts for a repo. No row
-// means the control's default: on for the sweep, off for triage and each
-// auto-merge tier (21-triage-auto-merge.md).
+// means the control's default: on for the sweep, off for merge triage and
+// each auto-merge tier (21-merge-triage.md).
 
 import * as controlsDb from "./db/controls";
-import type { MergePolicy, Tier } from "@orchestrator/graph/triage";
+import type { MergePolicy, Tier } from "@orchestrator/graph/merge-triage";
 import type { ControlRow } from "./db/controls";
 
 /** Every control, with what the dashboard says about it. */
@@ -14,9 +14,9 @@ export const CONTROLS = {
     about: "Every 15 minutes, finds issues left in a trigger state with nothing watching them, and re-fires their routine (or, in shadow, only logs it).",
     default: true,
   },
-  triage: {
-    name: "Triage",
-    about: "A PR the review passed goes to triage-loop, which rates its blast radius (a to d), instead of straight to a person.",
+  merge_triage: {
+    name: "Merge triage",
+    about: "A PR the review passed goes to merge-triage, which rates its blast radius (a to d), instead of straight to a person.",
     default: false,
   },
   auto_merge_d: {
@@ -63,13 +63,13 @@ export function setControl(db: D1Database, owner: string, repo: string, control:
   return controlsDb.set(db, owner, repo, control, enabled, by);
 }
 
-/** Whether triage is on for a repo, and which tiers may merge themselves. */
-export async function triageControls(db: D1Database, owner: string, repo: string): Promise<{ on: boolean; policy: MergePolicy }> {
+/** Whether merge triage is on for a repo, and which tiers may merge themselves. */
+export async function mergeTriageControls(db: D1Database, owner: string, repo: string): Promise<{ on: boolean; policy: MergePolicy }> {
   const all = await controlsFor(db, owner, repo);
   const on = (c: Control) => all.find((x) => x.control === c)?.enabled ?? false;
   const policy = new Set<Exclude<Tier, "a">>();
   if (on("auto_merge_d")) policy.add("d");
   if (on("auto_merge_c")) policy.add("c");
   if (on("auto_merge_b")) policy.add("b");
-  return { on: on("triage"), policy };
+  return { on: on("merge_triage"), policy };
 }

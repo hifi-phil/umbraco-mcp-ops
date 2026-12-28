@@ -41,7 +41,7 @@ SKILLS_DEST="$HOME/.claude/skills"
 AGENTS_DEST="$HOME/.claude/agents"
 HOOKS_ROOT="$HOME/.claude/ops-hooks"          # plugin-root stand-in for the capture hooks
 SETTINGS="$HOME/.claude/settings.json"
-SKILLS="github-ops loop-dispatch worker-env merge-flow triage-learnings proto-learning-capture dependabot-rollup auto-release-loop release-publish release-and-branching sync-dev rework-loop review-loop agent-outcomes work-log issue-build-loop mcp-review issue-discuss-loop open-work-report branch-housekeeping plain-writing jev-check triage-loop merge-summary"
+SKILLS="github-ops loop-dispatch worker-env merge-flow triage-learnings proto-learning-capture dependabot-rollup auto-release-loop release-publish release-and-branching sync-dev rework-loop review-loop agent-outcomes work-log issue-build-loop mcp-review issue-discuss-loop open-work-report branch-housekeeping plain-writing jev-check merge-triage merge-summary"
 LOG="${SKILL_SYNC_LOG:-$HOME/skill-sync.log}"   # session-refresh.sh logs elsewhere
 
 # Anthropic's pr-review-toolkit code-review agents, used by the mcp-review skill. Routines
@@ -121,8 +121,8 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
             --arg j "Bash(node $SKILLS_DEST/review-loop/scripts/earlier-rounds.mjs:*)" \
             --arg k "Bash(node ~/.claude/skills/jev-check/scripts/jev-check.mjs:*)" \
             --arg l "Bash(node $SKILLS_DEST/jev-check/scripts/jev-check.mjs:*)" \
-            --arg m "Bash(node ~/.claude/skills/triage-loop/scripts/triage.mjs:*)" \
-            --arg n "Bash(node $SKILLS_DEST/triage-loop/scripts/triage.mjs:*)" '
+            --arg m "Bash(node ~/.claude/skills/merge-triage/scripts/merge-triage.mjs:*)" \
+            --arg n "Bash(node $SKILLS_DEST/merge-triage/scripts/merge-triage.mjs:*)" '
             .permissions = (.permissions // {})
             | .permissions.denyInsteadOfPrompting = true
             | .permissions.allow = (((.permissions.allow // []) - ["Bash(git push:*)"] + [$a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $k, $l, $m, $n,
@@ -136,12 +136,12 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
                 "Bash(git rev-parse:*)", "Bash(git merge-base:*)"]) | unique)
             | .permissions.deny = ((.permissions.deny // []) - ["Bash(git push:*)", "Bash(git pull:*)", "Bash(git rebase:*)"])
           ' "$SETTINGS" > "$tmp" 2>>"$LOG"; then
-        mv "$tmp" "$SETTINGS"; echo "allowed: log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh, jev-check.mjs, triage.mjs, local git (no git push); removed the git push/pull/rebase deny rules"
+        mv "$tmp" "$SETTINGS"; echo "allowed: log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh, jev-check.mjs, merge-triage.mjs, local git (no git push); removed the git push/pull/rebase deny rules"
       else
-        rm -f "$tmp"; echo "WARN: could not allow log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh, jev-check.mjs, triage.mjs or local git (jq merge failed)"
+        rm -f "$tmp"; echo "WARN: could not allow log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh, jev-check.mjs, merge-triage.mjs or local git (jq merge failed)"
       fi
     else
-      echo "WARN: jq missing — log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh, jev-check.mjs, triage.mjs and local git NOT allowed; work-log writes, outcome reports, the review round script, the Jev check, the triage script and those git commands will be refused"
+      echo "WARN: jq missing — log-entry.sh, push-branch.sh, post-outcome.sh, earlier-rounds.sh, jev-check.mjs, merge-triage.mjs and local git NOT allowed; work-log writes, outcome reports, the review round script, the Jev check, the triage script and those git commands will be refused"
     fi
     # Agents: copy every plugin agent definition (e.g. release-reviewer) into the agents dir.
     find "$OPS_DIR/plugins" -type f -path "*/agents/*.md" 2>/dev/null | while read -r a; do

@@ -38,7 +38,7 @@ export type Action =
   | "review_passed"
   | "review_findings"
   | "review_blocked"
-  | "triage_tiered"
+  | "merge_triage_tiered"
   | "heartbeat"
   | "completion"
   | "blocked"
@@ -131,7 +131,7 @@ export async function act(gh: Gh, fire: Fire, hint: string | null, signal?: Sign
       return release(gh, fire, hint);
     case "release-publish":
       return publishRelease(gh, fire, hint);
-    case "triage-loop":
+    case "merge-triage":
       return triage(gh, fire);
     default:
       return "none";
@@ -282,12 +282,12 @@ export async function mergeIfGreen(gh: Gh, f: Fire, mergeRetryMs = MERGE_RETRY_M
  * review_findings_always never passes (the cap); review_block blocks;
  * review_pass, review_ci_fail and merge (a build's PR) pass.
  */
-/** triage-loop on a repo with triage switched on: rates every PR tier b, so
+/** merge-triage on a repo with triage switched on: rates every PR tier b, so
  * the orchestrator hands it to a person (no tier b auto-merge by default). */
 async function triage(gh: Gh, f: Fire): Promise<Action> {
   const { head } = (await gh("GET", `${base(f)}/pulls/${f.number}`)) as { head: { sha: string } };
-  await comment(gh, f, outcomeComment("triage-loop", { outcome: "triage_tiered", tier: "b", head: head.sha, driver: "e2e stub" }));
-  return "triage_tiered";
+  await comment(gh, f, outcomeComment("merge-triage", { outcome: "merge_triage_tiered", tier: "b", head: head.sha, driver: "e2e stub" }));
+  return "merge_triage_tiered";
 }
 
 async function review(gh: Gh, f: Fire, hint: string | null): Promise<Action> {

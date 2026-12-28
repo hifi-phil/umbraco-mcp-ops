@@ -12,9 +12,9 @@
 //   c  tests only
 //   d  dev dependencies, docs, repo metadata
 //
-// Usage: node triage.mjs --repo <owner/repo> --pr <n> [--out <file>]
+// Usage: node merge-triage.mjs --repo <owner/repo> --pr <n> [--out <file>]
 // Prints one line for the work log and writes the full result to --out (default
-// /tmp/triage.json). Off switch: JEV_CHECK=off skips Jev, so the rules alone decide.
+// /tmp/merge-triage.json). Off switch: JEV_CHECK=off skips Jev, so the rules alone decide.
 // Fails safe: anything it can't read rates tier a. Usage errors exit 2, everything else exits 0.
 // Sends diff text to api.typesafe.ai, so Jev runs only on public repos.
 import { execFileSync } from "node:child_process";
@@ -339,10 +339,10 @@ if (isMain()) {
   const opt = (/** @type {string} */ n) => (argv.includes(n) ? argv[argv.indexOf(n) + 1] : undefined);
   const repo = opt("--repo") ?? "", pr = Number(opt("--pr"));
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !pr) {
-    console.error("usage: node triage.mjs --repo <owner/repo> --pr <n> [--out <file>]");
+    console.error("usage: node merge-triage.mjs --repo <owner/repo> --pr <n> [--out <file>]");
     process.exit(2);
   }
-  const out = opt("--out") ?? "/tmp/triage.json";
+  const out = opt("--out") ?? "/tmp/merge-triage.json";
   const run = (/** @type {string} */ cmd, /** @type {string[]} */ args) => execFileSync(cmd, args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
   const gh = (/** @type {string} */ path, /** @type {string | undefined} */ accept) => run("gh", ["api", path, ...(accept ? ["-H", `Accept: ${accept}`] : [])]);
   const meter = { requests: 0, tokens: 0 };

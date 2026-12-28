@@ -1,4 +1,4 @@
-# 21. Triage: blast-radius tiers and auto-merge
+# 21. Merge triage: blast-radius tiers and auto-merge
 
 [← Index](00-index.md)
 
@@ -28,13 +28,13 @@ The PR's tier is its riskiest file's tier.
 
 ## How it runs
 
-1. **The pass.** On a repo whose `triage` control is on, `review_passed` raises
-   `review_passed_triage`. That moves the PR to `ai-triaging` and fires `triage-loop`.
-2. **triage-loop** runs `triage.mjs`. Fixed rules come first, on paths, the `package.json`
+1. **The pass.** On a repo whose `merge_triage` control is on, `review_passed` raises
+   `review_passed_merge_triage`. That moves the PR to `ai-merge-triaging` and fires `merge-triage`.
+2. **merge-triage** runs `merge-triage.mjs`. Fixed rules come first, on paths, the `package.json`
    on either side, and the lockfile's `dev` flags. Then Jev answers only the questions whose
    yes would raise the tier. The agent checks the result against the diff, may raise it but
-   never lower it, and reports `triage_tiered {tier, head, driver}`.
-3. **The Worker** (`coordinate/triage.ts`) stays dumb. All the triage logic is the skill's: the
+   never lower it, and reports `merge_triage_tiered {tier, head, driver}`.
+3. **The Worker** (`coordinate/merge-triage.ts`) stays dumb. All the triage logic is the skill's: the
    guardrail list, the path and dependency rules, and the Jev questions. The Worker only looks the
    reported tier up in the repo's `auto_merge_d|c|b` controls; tier a never merges itself.
 4. **The outcome.** An allowed tier gives `auto-merging`, and merge-flow merges only the rated
@@ -60,7 +60,7 @@ repo.
 ## The proof (27-12-2026)
 
 Ground truth: careful per-PR labels from fresh reviewers following the tiers above (the
-corpus, labels and harness are in `scripts/triage-backtest/`). Release merge-backs and empty PRs aren't loop
+corpus, labels and harness are in `scripts/merge-triage-backtest/`). Release merge-backs and empty PRs aren't loop
 PRs, so they were left out. The three classifiers:
 - the rules alone;
 - rules plus Jev;
@@ -115,6 +115,6 @@ test files. Sonnet cost about $0.01–0.05 a PR through the CLI.
 
 ## Still to do
 
-- Switch `triage` and `auto_merge_d` on per repo, then run the two-week live comparison before
+- Switch `merge_triage` and `auto_merge_d` on per repo, then run the two-week live comparison before
   turning c on.
 - Email for the daily summary.
