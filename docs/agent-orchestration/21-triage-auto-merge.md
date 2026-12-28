@@ -120,8 +120,8 @@ test files. Sonnet cost about $0.01–0.05 a PR through the CLI.
 ## Still to do
 
 - Dependabot PRs: their own review agent, feeding triage (a separate PR).
-- The release gate: a smoke test of every tool on stdio and hosted, run in each MCP repo's CI,
-  so a bad self-merge to `dev` can't reach a release.
+- Smoke tests stay with each MCP repo's own CI, not with the orchestrator. Forms has
+  `smoke-published.yml`, which runs after `release-tag` and daily.
 - Switch `triage` and `auto_merge_d` on per repo, then run the two-week live comparison before
   turning c on.
 - Email for the daily summary.
