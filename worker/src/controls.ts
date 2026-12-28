@@ -1,6 +1,7 @@
 // Per-repo controls (migrations/0005_repo_controls.sql): switches people flip
 // from the dashboard, read by the Worker before it acts for a repo. No row
-// means on. Today the reconciliation sweep; later, one per agent.
+// means the control's default: on for the sweep, off for triage and each
+// auto-merge tier (21-triage-auto-merge.md).
 
 import * as controlsDb from "./db/controls";
 import type { MergePolicy, Tier } from "@orchestrator/graph/triage";
@@ -48,7 +49,7 @@ export function reposWithControlOff(db: D1Database, control: Control): Promise<S
   return controlsDb.reposWithOff(db, control);
 }
 
-/** One repo's controls, each with its row if it was ever set (no row: on). */
+/** One repo's controls, each with its row if it was ever set (no row: its default). */
 export async function controlsFor(db: D1Database, owner: string, repo: string): Promise<{ control: Control; enabled: boolean; row: ControlRow | null }[]> {
   const rows = await controlsDb.forRepo(db, owner, repo);
   return (Object.keys(CONTROLS) as Control[]).map((control) => {
