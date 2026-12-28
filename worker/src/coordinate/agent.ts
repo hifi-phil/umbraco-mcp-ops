@@ -172,7 +172,7 @@ async function finish(report: Report, record: AgentRecord): Promise<CoordinateRe
       await report.deps.setAgentRecord(report.agent, record);
     }
     await say(report, note);
-    record = { ...record, raise: { ...record.raise!, state: "recorded" } };
+    record = { ...record, raise: { ...raise, note, state: "recorded" } };
     await report.deps.setAgentRecord(report.agent, record);
   }
   return end(report, EVENTS.AGENT_ISSUE_PROPOSED, record, { outcome: "agent_issue_proposed" }, { issue });
