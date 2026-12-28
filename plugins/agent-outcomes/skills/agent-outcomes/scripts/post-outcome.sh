@@ -229,7 +229,7 @@ if [ -z "$CTX" ]; then
     merge_*) ROUTINE=merge-flow ;;
     discussion_*) ROUTINE=issue-discuss-loop ;;
     # A specialist agent's routine is agent-<id>, the id from the outcome's `agent` field.
-    agent_*) agent="$(printf '%s' "$JSON" | jq -r '.agent // empty')"; [ -n "$agent" ] || die "$OUTCOME needs an agent field — nothing sent"; ROUTINE="agent-$agent" ;;
+    agent_*) agent="$(printf '%s' "$JSON" | jq -r '.agent // empty')"; printf '%s' "$agent" | grep -Eq '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' || die "$OUTCOME needs an agent field that is a kebab-case id — nothing sent"; ROUTINE="agent-$agent" ;;
     *) die "no run context found and $OUTCOME isn't in the catalog — nothing sent" ;;
   esac
   # shellcheck disable=SC2016 # the backticks are a literal markdown fence

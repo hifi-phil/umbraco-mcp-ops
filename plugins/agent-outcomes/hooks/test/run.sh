@@ -789,7 +789,7 @@ if [ "$AGENT_CTX" = "agent o r 5" ]; then echo "PASS [run_context_agent_fire]"; 
 NOCTX_HOME="$WORK/noctx"; mkdir -p "$NOCTX_HOME"
 out="$(cd "$WORK" && HOME="$NOCTX_HOME" AGENT_OUTCOMES_STATE="$NOCTX_HOME/state" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","agent":"some-agent","reason":"x"}' 2>/dev/null)"
 if grep -q '^<!-- agent-outcome:agent-some-agent -->$' <<<"$out"; then echo "PASS [post_outcome_agent_routine]"; pass=$((pass+1)); else echo "FAIL [post_outcome_agent_routine]: got '$out'"; fail=$((fail+1)); fi
-if (cd "$WORK" && HOME="$NOCTX_HOME" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","reason":"x"}' >/dev/null 2>&1); then echo "FAIL [post_outcome_agent_needs_agent]"; fail=$((fail+1)); else echo "PASS [post_outcome_agent_needs_agent]"; pass=$((pass+1)); fi
+if (cd "$WORK" && HOME="$NOCTX_HOME" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","agent":"a b --> c","reason":"x"}' >/dev/null 2>&1) || (cd "$WORK" && HOME="$NOCTX_HOME" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","reason":"x"}' >/dev/null 2>&1); then echo "FAIL [post_outcome_agent_needs_agent]"; fail=$((fail+1)); else echo "PASS [post_outcome_agent_needs_agent]"; pass=$((pass+1)); fi
 
 echo "-----"
 echo "passed=$pass failed=$fail"
