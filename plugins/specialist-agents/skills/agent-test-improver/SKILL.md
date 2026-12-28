@@ -36,7 +36,7 @@ The fire: `route=agent agent=test-improver number=<home issue>`. Read the home i
 
 ## Evidence
 
-Every claim meets build-triage's bar (`plugins/mcp-issue-loop/skills/build-triage/SKILL.md`, steps 2-4): `verified`, `sample` or `checked-first`. Cite file:line. A claim that only a run can prove (for example that a test passes with the assertion removed) goes in as a check-first step with a stop rule: if the run doesn't show it, the builder stops and says so.
+Every claim meets the `build-triage` skill's evidence bar (`verified`, `sample` or `checked-first`). Cite file:line. A claim that only a run can prove (for example that a test passes with the assertion removed) goes in as a check-first step with a stop rule: if the run doesn't show it, the builder stops and says so.
 
 ## Limits
 

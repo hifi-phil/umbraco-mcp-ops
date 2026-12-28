@@ -23,7 +23,7 @@ The fire: `route=agent agent=<id> number=<home issue>`. Read the home issue in t
 
 ## Evidence
 
-Every claim in an issue you raise meets build-triage's bar (`plugins/mcp-issue-loop/skills/build-triage/SKILL.md`, steps 2-4): `verified`, `sample` or `checked-first`. Cite file:line. What only a run can prove goes in as a check-first step with a stop rule: if the check fails, stop and say so; don't build on it.
+Every claim in an issue you raise meets the `build-triage` skill's evidence bar (`verified`, `sample` or `checked-first`). Cite file:line. What only a run can prove goes in as a check-first step with a stop rule: if the check fails, stop and say so; don't build on it.
 
 ## Limits
 
