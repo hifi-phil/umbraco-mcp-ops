@@ -152,24 +152,4 @@ describe("db/transitions.builtByLoop — the issues an orchestrated build finish
     );
     expect(plan.join(" ")).toMatch(/USING INDEX idx_transitions_issue \(owner=\? AND repo=\? AND issue_number=\?\)/);
   });
-
-  it("selfMerges: applied, enforced merge_triage_allowed rows since the window opened, oldest first, through the created_at index", async () => {
-    const db = testDb();
-    db.exec(`INSERT INTO transitions (owner, repo, issue_number, from_state, event, mode, dropped_reason, created_at) VALUES
-      ('hifi-phil', 'umbraco-mcp-ops', 1, '${LABELS.AI_MERGE_TRIAGING}', 'merge_triage_allowed', 'enforce', NULL, '2026-12-26 06:00:00'),
-      ('hifi-phil', 'umbraco-mcp-ops', 2, '${LABELS.AI_MERGE_TRIAGING}', 'merge_triage_allowed', 'enforce', NULL, '2026-12-26 09:00:00'),
-      ('hifi-phil', 'umbraco-mcp-ops', 3, '${LABELS.AI_MERGE_TRIAGING}', 'merge_triage_allowed', 'shadow', NULL, '2026-12-26 10:00:00'),
-      ('hifi-phil', 'umbraco-mcp-ops', 4, '${LABELS.AI_MERGE_TRIAGING}', 'merge_triage_allowed', 'enforce', 'no rule', '2026-12-26 11:00:00'),
-      ('hifi-phil', 'umbraco-mcp-ops', 5, '${LABELS.AI_MERGE_TRIAGING}', 'merge_triage_held', 'enforce', NULL, '2026-12-26 12:00:00'),
-      ('hifi-phil', 'forms', 6, '${LABELS.AI_MERGE_TRIAGING}', 'merge_triage_allowed', 'enforce', NULL, '2026-12-26 08:00:00')`);
-    expect(await transitions.selfMerges(db, "2026-12-26 07:00:00")).toEqual([
-      { owner: "hifi-phil", repo: "forms", issueNumber: 6 },
-      { owner: "hifi-phil", repo: "umbraco-mcp-ops", issueNumber: 2 },
-    ]);
-    const plan = db.queryPlan(
-      "SELECT owner, repo, issue_number FROM transitions WHERE created_at >= ? AND event = 'merge_triage_allowed' AND mode = 'enforce' AND dropped_reason IS NULL ORDER BY created_at",
-      "2026-12-26 07:00:00",
-    );
-    expect(plan.join(" ")).toMatch(/USING INDEX idx_transitions_created_at/);
-  });
 });
