@@ -3,7 +3,7 @@
 // nothing (agent_noop). The judgement is the agent's skill's; the Worker checks
 // that the report answers its own fire, and the agent's caps. The caps' counts
 // and the steps of a raise are in the home issue's DO storage (AgentRecord), so
-// a repeat or a crash raises one issue and nothing depends on GitHub's search.
+// a repeat or a crash raises one issue; only a crash mid-create looks on GitHub (finishCreating).
 
 import { capsOf, copenhagen, homeMarker, raisedBody, type Agent } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
@@ -85,7 +85,15 @@ async function proposed(report: Report, proposal: Proposal): Promise<CoordinateR
   if (home?.state !== "open") return noop(report, "proposal refused: the home issue is closed");
   if (!home.body.includes(homeMarker(agent))) return noop(report, `proposal refused: the home issue doesn't carry ${agent}'s marker`);
 
-  let record = await finishCreating(report, await recordOf(deps, input, agent));
+  const kept = await recordOf(deps, input, agent);
+  let record = await finishCreating(report, kept);
+  // A "creating" that GitHub can't confirm: creating again could raise a duplicate and lose the first number, so this run raises nothing.
+  if (record.raise?.state === "creating") {
+    const { title } = record.raise;
+    console.error(`${input.owner}/${input.repo}: ${agent}'s earlier raise "${title}" is unconfirmed on GitHub; not raising again`);
+    await deps.setAgentRecord(agent, { ...record, raise: undefined });
+    return noop(report, `proposal not raised: an earlier attempt to raise "${title}" can't be confirmed on GitHub, so it isn't created again; the next fire may raise it`);
+  }
   // An issue already made for this proposal, by a delivery that failed after creating it: go on from there.
   const made = record.raise;
   const resumed = made?.issueNumber !== undefined && (made.firedAt === (pending.firedAt ?? null) || (made.state === "created" && made.title === proposal.title));
@@ -155,8 +163,11 @@ async function finish(report: Report, record: AgentRecord): Promise<CoordinateRe
   const issue = raise?.issueNumber;
   if (!raise || issue === undefined) throw new Error(`no raised issue on ${report.agent}'s record`);
   if (raise.state !== "recorded") {
-    await say(report, await startTriage(report, issue));
+    // Triage dedupes on the issue; the comment doesn't, so "recorded" is saved before it: a retry then skips it.
+    const text = await startTriage(report, issue);
     record = { ...record, raise: { ...raise, state: "recorded" } };
+    await report.deps.setAgentRecord(report.agent, record);
+    await say(report, text);
   }
   return end(report, EVENTS.AGENT_ISSUE_PROPOSED, record, { outcome: "agent_issue_proposed" }, { issue });
 }

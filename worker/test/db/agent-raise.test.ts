@@ -160,27 +160,28 @@ describe("one proposal, one issue", () => {
     expect(record(w)).toMatchObject({ raises: 1, openIssues: [RAISED], raise: { state: "recorded", issueNumber: RAISED } });
   });
 
-  it("GitHub never made it: the retry does", async () => {
+  it("a 'creating' GitHub can't confirm: the retry raises nothing and ends as a noop, and the next fire can raise it", async () => {
     const w = await running();
     mute();
     w.failOnce = `POST /repos/${OWNER}/${REPO}/issues`;
     await signal(w, proposal());
     expect(w.created).toEqual([]);
-    await signal(w, proposal());
-    expect(w.created).toHaveLength(1);
-    expect(record(w).raises).toBe(1);
+    expect(await signal(w, proposal())).toMatchObject({ outcome: "outcome_reported" });
+    expect(w.created, "no second raise").toEqual([]);
+    expect(record(w)).toMatchObject({ raises: 0, lastOutcome: { outcome: "agent_noop" } });
+    expect(record(w).raise).toBeUndefined();
   });
 
-  it("the crash came after the number was kept: the retry goes on from there, within its own cap", async () => {
+  it("the home-issue comment fails after the number was kept: 'recorded' is already saved, so the retry doesn't comment twice", async () => {
     const w = await running();
     mute();
     w.failOnce = `POST /repos/${OWNER}/${REPO}/issues/${HOME}/comments`;
     expect(await signal(w, proposal())).toMatchObject({ outcome: "error" });
-    expect(record(w).raise).toMatchObject({ state: "created", issueNumber: RAISED });
+    expect(record(w).raise).toMatchObject({ state: "recorded", issueNumber: RAISED });
     await signal(w, proposal());
     expect(w.created).toHaveLength(1);
     expect(w.fires, "triage asked for once").toEqual([TRIAGE]);
-    expect(w.comments).toHaveLength(1);
+    expect(w.comments.length, "at most one comment").toBeLessThanOrEqual(1);
   });
 
   it("an issue left by an earlier day's crash is counted, so a new proposal meets the cap", async () => {
