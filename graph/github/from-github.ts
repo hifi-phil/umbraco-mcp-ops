@@ -63,7 +63,8 @@ export type WebhookPayload = {
   // API for when a label was added.
   labels?: string[];
   comment?: { body: string; author_association?: string; user_type?: "Bot" | "User"; created_at?: string };
-  issue?: { state?: "open" | "closed"; is_pr?: boolean };
+  // author_association: the issue opener's, for build triage's trust check.
+  issue?: { state?: "open" | "closed"; is_pr?: boolean; author_association?: string };
   review?: { state: "approved" | "changes_requested" | "commented" };
   // head_sha: the PR's head as of this event. The Worker pins merges to the head
   // a person approved with LABELS.AUTO_MERGING (#594).
@@ -185,6 +186,8 @@ export function translate(payload: WebhookPayload, { botLogin = BOT_LOGIN }: { b
             return EVENTS.REVIEW_BLOCKED;
           case "merge_triage_tiered":
             return EVENTS.MERGE_TRIAGE_TIERED;
+          case "build_triage_rated":
+            return EVENTS.BUILD_TRIAGE_RATED;
           case "rework_no_change":
             return EVENTS.REWORK_NO_CHANGE;
           case "merge_blocked":
@@ -254,6 +257,8 @@ export function translate(payload: WebhookPayload, { botLogin = BOT_LOGIN }: { b
     // The Worker's own hand-offs (see WebhookPayload's shipped / release).
     case "orchestrator.pr_merged":
       return payload.shipped ? EVENTS.PR_MERGED : null;
+    case "orchestrator.build_triage_requested":
+      return EVENTS.BUILD_TRIAGE_REQUESTED;
     case "orchestrator.review_requested":
       return payload.reviewRequest ? EVENTS.LABELLED_AI_REVIEWING : null;
     case "orchestrator.released":

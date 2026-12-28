@@ -15,6 +15,7 @@ import { reviewFindings, reviewGate } from "./review-gate";
 import { exportWorkLog, handOffMerged, handOffRelease, handOffReview, prMerged, released } from "./stages";
 import { releaseApproved, retryReleasePublish, trustedAuthor } from "./release";
 import { mergeTriageTiered } from "./merge-triage";
+import { buildTriageRated, buildTriageRequest } from "./build-triage";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { alreadyApplied, logDeduped, rememberApplied, reportedOutcome } from "./outcome-dedupe";
 import { safeRef, targetsDefaultBranch } from "./base-guard";
@@ -98,6 +99,13 @@ async function processWebhook(deps: Deps, input: CoordinateInput): Promise<Coord
 async function processEvent(deps: Deps, input: CoordinateInput): Promise<CoordinateResult> {
   if (input.payload.action === "check_suite.completed") {
     return handleCheckSuiteCompleted(deps, input);
+  }
+  // A new issue, on a repo with build triage switched on: handed to
+  // build-triage when its author has write access and no lane is chosen yet.
+  if (input.payload.action === "issues.opened") {
+    const requested = await buildTriageRequest(deps, input);
+    if (!requested) return { outcome: "no_event" };
+    input = requested;
   }
 
   const botLogin = await deps.botLogin();
@@ -396,6 +404,7 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   }
 
   if (event === EVENTS.MERGE_TRIAGE_TIERED) return mergeTriageTiered(deps, input, currentLabels);
+  if (event === EVENTS.BUILD_TRIAGE_RATED) return buildTriageRated(deps, input, currentLabels);
 
   if (event === EVENTS.REVIEW_PASSED) {
     // On a repo with triage switched on, a pass goes to merge-triage instead

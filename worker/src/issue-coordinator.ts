@@ -21,7 +21,7 @@
 // real elapsed-time alarm fire (vs. calling alarm() directly) — see
 // README.md.
 
-import { mergeTriageControls } from "./controls";
+import { buildTriageControls, mergeTriageControls } from "./controls";
 import {
   coordinateWebhook,
   coordinateReconcile,
@@ -296,6 +296,8 @@ export class IssueCoordinator {
       commitInTag: (owner, repo, sha, tag) => githubClient.commitInTag(this.env, owner, repo, sha, tag),
       getPullDetails: (owner, repo, pr) => githubClient.getPullDetails(this.env, owner, repo, pr),
       mergeTriageControls: async () => (ref ? mergeTriageControls(this.env.DB, ref.owner, ref.repo) : { on: false, policy: new Set() }),
+      buildTriageControls: async () =>
+        ref ? buildTriageControls(this.env.DB, ref.owner, ref.repo) : { on: false, autoBuild: false, autoDiscuss: false },
       mergePull: (owner, repo, pr, sha, method) => githubClient.mergePull(this.env, owner, repo, pr, sha, method),
       getShipped: async () => (await this.ctx.storage.get<Shipped>(SHIPPED_KEY)) ?? null,
       setShipped: async (shipped: Shipped) => {

@@ -388,6 +388,13 @@ describe("act — auto-release-loop, and silent", () => {
     expect((tiered[2] as { body: string }).body).toContain('"outcome":"merge_triage_tiered","tier":"b","head":"pr-head"');
   });
 
+  it("build-triage -> holds the issue for a person, reports build_triage_rated", async () => {
+    const gh = fakeGh({});
+    expect(await act(gh, fireFor("build-triage"), null)).toBe("build_triage_rated");
+    const rated = gh.mock.calls.find(([m, p]) => m === "POST" && p.endsWith("/issues/7/comments"))!;
+    expect((rated[2] as { body: string }).body).toContain('"outcome":"build_triage_rated","verdict":"person"');
+  });
+
   it("release-publish (the after part) -> tags the release PR's merge commit v<version>, reports release_published with the tag", async () => {
     const gh = fakeGh({ [`GET ${R}/pulls?state=closed&base=main&head=`]: [{ merge_commit_sha: "release-merge" }] });
     expect(await act(gh, fireFor("release-publish"), "approve")).toBe("release_published");
