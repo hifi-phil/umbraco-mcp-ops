@@ -295,7 +295,6 @@ export class IssueCoordinator {
         (await githubClient.openWithLabel(this.env, owner, repo, label)).map((i) => i.number),
       commitInTag: (owner, repo, sha, tag) => githubClient.commitInTag(this.env, owner, repo, sha, tag),
       getPullDetails: (owner, repo, pr) => githubClient.getPullDetails(this.env, owner, repo, pr),
-      getPullFiles: (owner, repo, pr) => githubClient.getPullFiles(this.env, owner, repo, pr),
       triageControls: async () => (ref ? triageControls(this.env.DB, ref.owner, ref.repo) : { on: false, policy: new Set() }),
       mergePull: (owner, repo, pr, sha, method) => githubClient.mergePull(this.env, owner, repo, pr, sha, method),
       getShipped: async () => (await this.ctx.storage.get<Shipped>(SHIPPED_KEY)) ?? null,

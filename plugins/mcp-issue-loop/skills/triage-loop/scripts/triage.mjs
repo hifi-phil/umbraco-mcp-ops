@@ -37,8 +37,8 @@ export const WEAKENS_AT = 0.2;
 export const SHARED_AT = 0.5; // a feature file rated shared beyond its feature: tier a
 export const PATCH_CAP = 12_000;
 
-// Guardrails: tier a whatever the change, and nothing can lower them. The Worker holds the same
-// list (graph/triage/floor.ts) and applies it itself; worker/test keeps the two in step.
+// Guardrails: tier a whatever the change, and nothing can lower them. Only this script holds the
+// list: the orchestrator takes the tier as reported.
 export const FLOOR = [
   /^\.github\/workflows\//,
   /(^|\/)azure-pipelines[^/]*\.ya?ml$|^build\/[^/]*\.ya?ml$|^\.gitlab-ci\.yml$/,
@@ -54,7 +54,7 @@ export const FLOOR = [
 
 /** @type {{ re: RegExp, tier: Tier, kind: string, why: string }[]} */
 /**
- * Path rules, first match wins. The Worker holds the same list (graph/triage.ts) as a lower bound.
+ * Path rules, first match wins.
  * @type {{ re: RegExp, tier: Tier, kind: string, why: string }[]}
  */
 export const RULES = [
