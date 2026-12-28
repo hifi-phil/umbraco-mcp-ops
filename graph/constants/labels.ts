@@ -48,11 +48,11 @@ export const LABELS = {
   // (LABELS.AUTO_MERGING), ask for changes (LABELS.AUTO_REWORKING) or run the
   // review again (LABELS.AI_REVIEWING), and the label comes off.
   READY_FOR_REVIEW: "ready-for-review",
-  // A PR the review passed, on a repo with triage switched on: triage-loop rates
+  // A PR the review passed, on a repo with triage switched on: merge-triage rates
   // its blast radius (a to d), then the Worker either merges it
   // (LABELS.AUTO_MERGING, when the repo allows that tier) or hands it to a
-  // person (LABELS.READY_FOR_REVIEW). See graph/triage.ts.
-  AI_TRIAGING: "ai-triaging",
+  // person (LABELS.READY_FOR_REVIEW). See graph/merge-triage.ts.
+  AI_MERGE_TRIAGING: "ai-merge-triaging",
 } as const;
 
 export type Label = (typeof LABELS)[keyof typeof LABELS];

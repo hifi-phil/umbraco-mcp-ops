@@ -1,5 +1,5 @@
-// Triage (21-triage-auto-merge.md): triage-loop rates a reviewed PR's blast
-// radius and reports triage_tiered. The rating is the skill's, rules and
+// Triage (21-merge-triage.md): merge-triage rates a reviewed PR's blast
+// radius and reports merge_triage_tiered. The rating is the skill's, rules and
 // all; the orchestrator only looks the tier up in the repo's switches.
 //
 //   a  guardrails, and core code everything uses (never merges itself)

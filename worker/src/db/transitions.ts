@@ -113,14 +113,14 @@ export async function forRepo(db: D1Database, owner: string, repo: string, limit
   return forIssue(db, owner, repo, 0, { newestFirst: true, limit });
 }
 
-/** The PRs triage sent to merge-flow itself (an applied, enforced triage_merge) since `since`
+/** The PRs triage sent to merge-flow itself (an applied, enforced merge_triage_allowed) since `since`
  * (D1's `YYYY-MM-DD HH:MM:SS`, UTC), oldest first: the daily merge summary's list. Read
  * through idx_transitions_created_at, so only the window's rows are scanned. */
 export async function selfMerges(db: D1Database, since: string): Promise<{ owner: string; repo: string; issueNumber: number }[]> {
   const { results } = await db
     .prepare(
       `SELECT owner, repo, issue_number FROM transitions
-        WHERE created_at >= ? AND event = 'triage_merge' AND mode = 'enforce' AND dropped_reason IS NULL
+        WHERE created_at >= ? AND event = 'merge_triage_allowed' AND mode = 'enforce' AND dropped_reason IS NULL
         ORDER BY created_at`,
     )
     .bind(since)

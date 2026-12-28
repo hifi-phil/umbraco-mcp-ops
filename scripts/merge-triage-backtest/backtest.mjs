@@ -1,21 +1,21 @@
 #!/usr/bin/env node
-// Backtest triage-loop's triage.mjs against hand-checked labels (docs 21).
-// Usage: node scripts/triage-backtest/backtest.mjs <rules|jev> <tune|holdout|fresh> [--cache <dir>]
+// Backtest merge-triage's merge-triage.mjs against hand-checked labels (docs 21).
+// Usage: node scripts/merge-triage-backtest/backtest.mjs <rules|jev> <tune|holdout|fresh> [--cache <dir>]
 // rules: Jev off. jev: needs TYPESAFE_API_KEY (or TYPESAFE_API). Reads PRs with `gh api`,
-// cached under --cache (default /tmp/triage-backtest-cache). Prints exact matches, under- and
+// cached under --cache (default /tmp/merge-triage-backtest-cache). Prints exact matches, under- and
 // over-rated PRs, and, for the d-only and c+d policies, how many PRs would wrongly merge.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { triage } from "../../plugins/mcp-issue-loop/skills/triage-loop/scripts/triage.mjs";
+import { triage } from "../../plugins/mcp-issue-loop/skills/merge-triage/scripts/merge-triage.mjs";
 import { typesafeJudge } from "../../plugins/mcp-issue-loop/skills/jev-check/scripts/jev-check.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const [mode, set] = process.argv.slice(2);
 const cacheArg = process.argv.indexOf("--cache");
-const cache = cacheArg > 0 ? process.argv[cacheArg + 1] : "/tmp/triage-backtest-cache";
+const cache = cacheArg > 0 ? process.argv[cacheArg + 1] : "/tmp/merge-triage-backtest-cache";
 if (!["rules", "jev"].includes(mode) || !["tune", "holdout", "fresh"].includes(set)) {
   console.error("usage: node backtest.mjs <rules|jev> <tune|holdout|fresh> [--cache <dir>]");
   process.exit(2);
@@ -63,7 +63,7 @@ for (const k of keys) {
   const m = /^([^_]+)_(.*)-(\d+)$/.exec(k);
   if (!m || !truth[k]) continue;
   const repo = `${m[1]}/${m[2]}`;
-  // All files, not just the first page triage.mjs reads live: the backtest rates what it can see.
+  // All files, not just the first page merge-triage.mjs reads live: the backtest rates what it can see.
   const io = {
     judge,
     gh: (/** @type {string} */ p, /** @type {string | undefined} */ a) =>

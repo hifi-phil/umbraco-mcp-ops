@@ -220,9 +220,10 @@ if [ -z "$CTX" ]; then
     release_blocked|release_approved) ROUTINE=auto-release-loop ;;
     release_published) ROUTINE=release-publish ;;
     review_*) ROUTINE=review-loop ;;
-    triage_*) ROUTINE=triage-loop ;;
     dependabot_*) ROUTINE=dependabot-review ;;
     rework_*) ROUTINE=rework-loop ;;
+    # Before merge_*: merge-triage's outcomes share merge-flow's prefix.
+    merge_triage_*) ROUTINE=merge-triage ;;
     merge_*) ROUTINE=merge-flow ;;
     discussion_*) ROUTINE=issue-discuss-loop ;;
     *) die "no run context found and $OUTCOME isn't in the catalog — nothing sent" ;;

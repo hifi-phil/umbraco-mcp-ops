@@ -1,6 +1,6 @@
 // Shared fakes for the coordinate/ tests: an in-memory Deps, a webhook
 // input, and merge-gate facts.
-import type { MergePolicy } from "@orchestrator/graph/triage";
+import type { MergePolicy } from "@orchestrator/graph/merge-triage";
 import { vi } from "vitest";
 import {
   DEFAULT_CAPS,
@@ -78,7 +78,7 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
     openWithLabel: vi.fn(async () => []),
     commitInTag: vi.fn(async () => true),
     getPullDetails: vi.fn(async () => ({ headRef: "claude/build", headSha: "abc1234def", baseRef: "dev", defaultBranch: "main", merged: false, open: true })),
-    triageControls: vi.fn(async () => ({ on: false, policy: new Set() as MergePolicy })),
+    mergeTriageControls: vi.fn(async () => ({ on: false, policy: new Set() as MergePolicy })),
     mergePull: vi.fn(async () => {}),
     workLogFor: vi.fn(async () => []),
     builtByLoop: vi.fn(async () => []),

@@ -21,10 +21,10 @@ export const ROUTINES = {
   // posts the release note, merges main back into dev, and reports
   // release_published with the tag.
   RELEASE_PUBLISH: "release-publish",
-  // Rates a reviewed PR's blast radius (graph/triage.ts) and reports
-  // triage_tiered; never reviews code, never writes labels. Fired from
-  // LABELS.AI_TRIAGING on repos with triage switched on.
-  TRIAGE_LOOP: "triage-loop",
+  // Rates a reviewed PR's blast radius (graph/merge-triage.ts) and reports
+  // merge_triage_tiered; never reviews code, never writes labels. Fired from
+  // LABELS.AI_MERGE_TRIAGING on repos with triage switched on.
+  MERGE_TRIAGE: "merge-triage",
   // Reviews a Dependabot PR (the bump, its changelog, what the repo uses of
   // it) instead of review-loop, and reports dependabot_passed or
   // dependabot_held. Fired from LABELS.AI_REVIEWING's CI gate on a PR

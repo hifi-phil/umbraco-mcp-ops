@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   pathTier, versionOnly, manifestTier, lockTier, rulesTiers, prTier, jevRaise, triage, summary, riskier, WEAKENS_AT,
-} from "./triage.mjs";
+} from "./merge-triage.mjs";
 
 const none = { manifest: () => ({ tier: null, why: "" }), lock: () => ({ tier: null, why: "" }) };
 const f = (filename, patch = "+x") => ({ filename, patch });
@@ -110,6 +110,6 @@ test("triage: a PR too big to list is tier a; a normal one reads manifests at ba
 });
 
 test("CLI: usage errors exit 2", () => {
-  const script = fileURLToPath(new URL("./triage.mjs", import.meta.url));
+  const script = fileURLToPath(new URL("./merge-triage.mjs", import.meta.url));
   assert.throws(() => execFileSync("node", [script, "--repo", "bad"], { stdio: "pipe" }), (e) => e.status === 2);
 });
