@@ -116,14 +116,7 @@ export type PendingFire = {
 // LABELS.AI_REVIEWING (CI red before the review).
 export type Shipped = { pr: number; sha: string };
 
-// author: the PR's opener's login (a Dependabot PR gets dependabot-review).
-export type PullDetails = { headRef: string; headSha: string; baseRef: string; defaultBranch: string; merged: boolean; open: boolean; author?: string | null };
-
-/** Dependabot's login, as GitHub gives it on the PRs it opens. */
-export const DEPENDABOT = "dependabot[bot]";
-
-/** The routines that answer LABELS.AI_REVIEWING's gate: one pending means the review is out. */
-export const REVIEW_ROUTINES: ReadonlySet<string> = new Set([ROUTINES.REVIEW_LOOP, ROUTINES.DEPENDABOT_REVIEW]);
+export type PullDetails = { headRef: string; headSha: string; baseRef: string; defaultBranch: string; merged: boolean; open: boolean };
 
 export type CiFix = { attempts: number; pending: boolean; returnTo?: Label };
 

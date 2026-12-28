@@ -221,7 +221,6 @@ if [ -z "$CTX" ]; then
     release_published) ROUTINE=release-publish ;;
     review_*) ROUTINE=review-loop ;;
     triage_*) ROUTINE=triage-loop ;;
-    dependabot_*) ROUTINE=dependabot-review ;;
     rework_*) ROUTINE=rework-loop ;;
     merge_*) ROUTINE=merge-flow ;;
     discussion_*) ROUTINE=issue-discuss-loop ;;

@@ -55,8 +55,6 @@ export const EVENTS = {
   LABELLED_AI_REVIEWING: "labelled_ai_reviewing",
   UNLABELLED_AI_REVIEWING: "unlabelled_ai_reviewing",
   REVIEW_CI_PASSED: "review_ci_passed",
-  // The same, on a PR Dependabot opened: dependabot-review instead of review-loop.
-  REVIEW_CI_PASSED_DEPENDABOT: "review_ci_passed_dependabot",
   REVIEW_CI_FAILED: "review_ci_failed",
   // A push by a rework started from LABELS.AI_REVIEWING (a CI fix or the review's
   // findings): back to LABELS.AI_REVIEWING, to wait for CI and be reviewed again.

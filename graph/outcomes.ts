@@ -29,10 +29,6 @@ export type Outcome =
   | { outcome: "review_passed" }
   | { outcome: "review_findings"; findings: number }
   | { outcome: "review_blocked"; reason: string }
-  // dependabot-review's verdict on a Dependabot PR: a pass goes on as
-  // review_passed does (to triage, where it's on); held waits for a person.
-  | { outcome: "dependabot_passed" }
-  | { outcome: "dependabot_held"; reason: string }
   // triage-loop: the blast-radius tier (graph/triage.ts) of the PR at `head`,
   // and the file or fact that set it.
   | { outcome: "triage_tiered"; tier: Tier; head: string; driver?: string }
@@ -84,8 +80,6 @@ export function parseOutcomeShape(value: unknown): Outcome | null {
   if (v.outcome === "review_blocked" && typeof v.reason === "string") {
     return { outcome: "review_blocked", reason: v.reason };
   }
-  if (v.outcome === "dependabot_passed") return { outcome: "dependabot_passed" };
-  if (v.outcome === "dependabot_held" && typeof v.reason === "string") return { outcome: "dependabot_held", reason: v.reason };
   if (v.outcome === "triage_tiered" && isTier(v.tier) && typeof v.head === "string" && /^[0-9a-f]{40}$/.test(v.head)) {
     return typeof v.driver === "string"
       ? { outcome: "triage_tiered", tier: v.tier, head: v.head, driver: v.driver.slice(0, 300) }

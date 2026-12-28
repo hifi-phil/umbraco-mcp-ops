@@ -41,7 +41,7 @@ SKILLS_DEST="$HOME/.claude/skills"
 AGENTS_DEST="$HOME/.claude/agents"
 HOOKS_ROOT="$HOME/.claude/ops-hooks"          # plugin-root stand-in for the capture hooks
 SETTINGS="$HOME/.claude/settings.json"
-SKILLS="github-ops loop-dispatch worker-env merge-flow triage-learnings proto-learning-capture dependabot-rollup auto-release-loop release-publish release-and-branching sync-dev rework-loop review-loop agent-outcomes work-log issue-build-loop mcp-review issue-discuss-loop open-work-report branch-housekeeping plain-writing jev-check triage-loop dependabot-review merge-summary"
+SKILLS="github-ops loop-dispatch worker-env merge-flow triage-learnings proto-learning-capture dependabot-rollup auto-release-loop release-publish release-and-branching sync-dev rework-loop review-loop agent-outcomes work-log issue-build-loop mcp-review issue-discuss-loop open-work-report branch-housekeeping plain-writing jev-check triage-loop merge-summary"
 LOG="${SKILL_SYNC_LOG:-$HOME/skill-sync.log}"   # session-refresh.sh logs elsewhere
 
 # Anthropic's pr-review-toolkit code-review agents, used by the mcp-review skill. Routines

@@ -4,9 +4,10 @@
 // caps.botReviewReworks, then LABELS.AI_STUCK.
 
 import { LABELS } from "@orchestrator/graph/constants/labels";
+import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { failedCheckNames, type MergeGateFacts } from "@orchestrator/graph/github/merge-gate";
 import { EVENTS } from "@orchestrator/graph/constants/events";
-import { actorOf, DEPENDABOT, depsFor, REVIEW_ROUTINES, type Acting, type CoordinateInput, type CoordinateResult, type Deps, type IssueRef } from "./types";
+import { actorOf, depsFor, type Acting, type CoordinateInput, type CoordinateResult, type Deps, type IssueRef } from "./types";
 import { applyEvent } from "./apply";
 import { settledGateFacts } from "./merge-gate";
 
@@ -18,8 +19,7 @@ import { settledGateFacts } from "./merge-gate";
  * its verdict decides what's next.
  */
 export async function reviewGate(deps: Deps, input: IssueRef & Acting, currentLabels: string[]): Promise<CoordinateResult> {
-  const pending = (await deps.getPendingFire())?.run;
-  if (pending && REVIEW_ROUTINES.has(pending)) {
+  if ((await deps.getPendingFire())?.run === ROUTINES.REVIEW_LOOP) {
     // Logged so a gate that was dropped (a lost fire or delivery) shows in D1,
     // not only the ones that fired.
     await deps.logTransition({
@@ -32,7 +32,7 @@ export async function reviewGate(deps: Deps, input: IssueRef & Acting, currentLa
       event: "review_gate_skipped",
       toEffect: null,
       run: null,
-      droppedReason: `a ${pending} fire is already pending`,
+      droppedReason: "a review-loop fire is already pending",
       mode: deps.enforced(EVENTS.REVIEW_CI_PASSED) ? "enforce" : "shadow",
     });
     return { outcome: "no_event" };
@@ -48,9 +48,7 @@ export async function reviewGate(deps: Deps, input: IssueRef & Acting, currentLa
   // moment it opens would otherwise be reviewed before CI ran.
   if (facts.checkRuns.length === 0 || facts.checkRuns.some((c) => c.status !== "completed")) return { outcome: "no_event" };
   if (failedCheckNames(facts).length > 0) return handReviewToRework(deps, input, currentLabels, facts, "ci");
-  // A PR Dependabot opened gets its own reviewer (the bump and its changelog, not a diff review).
-  const { author } = await deps.getPullDetails(input.owner, input.repo, input.issueNumber);
-  return applyEvent(deps, input, author === DEPENDABOT ? EVENTS.REVIEW_CI_PASSED_DEPENDABOT : EVENTS.REVIEW_CI_PASSED, currentLabels);
+  return applyEvent(deps, input, EVENTS.REVIEW_CI_PASSED, currentLabels);
 }
 
 /** What the PR is handed to rework for: its hand-off comment's opening, and

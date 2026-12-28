@@ -39,7 +39,6 @@ export type Action =
   | "review_findings"
   | "review_blocked"
   | "triage_tiered"
-  | "dependabot_passed"
   | "heartbeat"
   | "completion"
   | "blocked"
@@ -134,9 +133,6 @@ export async function act(gh: Gh, fire: Fire, hint: string | null, signal?: Sign
       return publishRelease(gh, fire, hint);
     case "triage-loop":
       return triage(gh, fire);
-    case "dependabot-review":
-      await comment(gh, fire, outcomeComment("dependabot-review", { outcome: "dependabot_passed" }));
-      return "dependabot_passed";
     default:
       return "none";
   }
