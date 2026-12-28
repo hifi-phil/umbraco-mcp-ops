@@ -17,6 +17,7 @@
 
 export * from "./types";
 export { deriveState } from "./apply";
+export { buildsInFlight } from "./build-triage";
 export { coordinateWebhook, unapprovedHeadReason } from "./webhook";
 export { MERGEABLE_RETRIES, MERGEABLE_RETRY_MS } from "./merge-gate";
 export * from "./routine-signal";

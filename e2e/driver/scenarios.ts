@@ -7,6 +7,8 @@
 // phrases). Every scenario uses its own issues/PRs, so they run concurrently.
 
 import { expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { agentControl, homeMarker, parseAgents } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, outcomeComment } from "../stub/src/loops";
 import { runHook } from "./hook";
@@ -26,6 +28,8 @@ import {
   putFile,
   removeLabel,
   driverLogin,
+  forceAgents,
+  setControl,
   sweep,
   REPO,
   review,
@@ -59,8 +63,9 @@ const CAP = Number(process.env.E2E_REWORK_CAP ?? 1);
 
 /** For the audit (run.e2e.test.ts): an issue whose label delivery to redeliver, and the two PRs sharing a head. */
 // sweepIssues: every attempt's issue (a retried scenario leaves its first
-// attempt's scripted refusal behind); sweepIssue: the latest.
-export const runLog: { redeliverIssue?: number; sharedHead?: number[]; manualOverrideIssue?: number; sweepIssue?: number; sweepIssues?: number[] } = {};
+// attempt's scripted refusal behind); sweepIssue: the latest. agentHomes: the
+// home issues opened with their label on, which the Worker logs as a person's edit.
+export const runLog: { redeliverIssue?: number; sharedHead?: number[]; manualOverrideIssue?: number; sweepIssue?: number; sweepIssues?: number[]; agentHomes?: number[] } = {};
 
 /** Every issue and PR this run's scenarios created (each registers its own,
  * see scoped()), so the audit judges only the run's items, not whatever
@@ -781,6 +786,43 @@ export const scenarios: Scenario[] = [
         await merge(pr.number);
         const s = await waitFor(pr.number, (x) => x.state === "closed", MIN);
         expect(s.merged).toBe(true);
+      }),
+  },
+  // --- The specialist agents (23-specialist-agents.md) ------------------------
+  {
+    name: "agents: switched on -> fired on its home issue, and the watchdog just ends the run",
+    timeoutMs: 10 * MIN + STUCK_WAIT,
+    run: () =>
+      scoped(async (t) => {
+        // The Worker reads plugins/specialist-agents/agents.json from main, the
+        // file this release ships: the scenario uses the first agent it lists.
+        const { agents } = parseAgents(readFileSync(new URL("../../plugins/specialist-agents/agents.json", import.meta.url), "utf8"));
+        const id = agents[0]?.id;
+        if (!id) throw new Error("plugins/specialist-agents/agents.json lists no agent");
+        const home = t.n(await openIssue(`Specialist agent: ${id}`, homeMarker(id), "silent", [LABELS.AI_AGENT]));
+        (runLog.agentHomes ??= []).push(home);
+        await setControl(agentControl(id), true);
+        try {
+          // The other scenarios' builds and the sandbox's shared routine come
+          // first, so ask until there's room. The deployed alarm may get there
+          // before this does: either way the home issue's log says so.
+          const fired = async () => (await transitions(home)).some((r) => r.event === "agent_scheduled" && r.dropped_reason === null);
+          const deadline = Date.now() + 10 * MIN;
+          while (!(await fired()) && Date.now() < deadline) {
+            await forceAgents();
+            if (!(await fired())) await sleep(10_000);
+          }
+          await expectLogged(home, { event: "agent_scheduled", run: "agent" });
+        } finally {
+          await setControl(agentControl(id), false);
+        }
+        const deadline = Date.now() + STUCK_WAIT;
+        while (!(await transitions(home)).some((r) => r.event === "watchdog_expired") && Date.now() < deadline) await sleep(10_000);
+        const rows = await expectLogged(home, "agent_scheduled", "watchdog_expired");
+        expect(rows.filter((r) => r.event === "agent_scheduled"), "one fire").toHaveLength(1);
+        const s = await snapshot(home);
+        expectLabels(s, home, LABELS.AI_AGENT);
+        expect(s.state).toBe("open");
       }),
   },
   // --- The review (15-agent-splits.md) ---------------------------------------

@@ -24,6 +24,7 @@
 // carry — that's the same category as the CI-aggregation stub below, not
 // an outcome artifact.
 
+import { isAgentId } from "../agents";
 import { EVENTS, type Event } from "../constants/events";
 import { LABELS } from "../constants/labels";
 import { parseOutcomeShape } from "../outcomes";
@@ -77,6 +78,8 @@ export type WebhookPayload = {
   // A build's PR, handed its review (build_succeeded's `pr`): the Worker adds
   // LABELS.AI_REVIEWING there and runs the CI gate, as a person's label would.
   reviewRequest?: { requestedBy: number };
+  // The specialist agent (graph/agents.ts) whose daily fire this is.
+  agent?: string;
   check_suite?: { conclusion: "success" | "failure" | null; status: "completed" | "in_progress" };
 };
 
@@ -263,6 +266,8 @@ export function translate(payload: WebhookPayload, { botLogin = BOT_LOGIN }: { b
       return payload.reviewRequest ? EVENTS.LABELLED_AI_REVIEWING : null;
     case "orchestrator.released":
       return payload.release ? EVENTS.RELEASED : null;
+    case "orchestrator.agent_scheduled":
+      return isAgentId(payload.agent) ? EVENTS.AGENT_SCHEDULED : null;
 
     default:
       return null;

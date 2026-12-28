@@ -110,6 +110,9 @@ export const EVENTS = {
   // published release to each issue waiting for one.
   PR_MERGED: "pr_merged",
   RELEASED: "released",
+  // A specialist agent's daily fire (graph/agents.ts). Not from GitHub: the
+  // Worker's Scheduler hands it to the agent's home issue.
+  AGENT_SCHEDULED: "agent_scheduled",
 } as const;
 
 export type Event = (typeof EVENTS)[keyof typeof EVENTS];

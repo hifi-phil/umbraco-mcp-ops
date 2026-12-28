@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { ALL_LABELS, LABELS } from "./labels";
 
 describe("LABELS — the absolute list", () => {
-  it("has exactly the fourteen tracked labels, none blank or duplicated", () => {
-    expect(ALL_LABELS).toHaveLength(14);
-    expect(new Set(ALL_LABELS).size).toBe(14);
+  it("has exactly the fifteen tracked labels, none blank or duplicated", () => {
+    expect(ALL_LABELS).toHaveLength(15);
+    expect(new Set(ALL_LABELS).size).toBe(15);
     expect(ALL_LABELS.every((l) => l.length > 0)).toBe(true);
   });
 

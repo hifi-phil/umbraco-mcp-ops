@@ -17,6 +17,15 @@ export async function reposWithOff(db: D1Database, control: string): Promise<Set
   return new Set(results.map((r) => `${r.owner}/${r.repo}`));
 }
 
+/** The repos ("owner/repo", lowercased) where this control is switched on. */
+export async function reposWithOn(db: D1Database, control: string): Promise<Set<string>> {
+  const { results } = await db
+    .prepare("SELECT owner, repo FROM repo_controls WHERE control = ? AND enabled = 1")
+    .bind(control)
+    .all<{ owner: string; repo: string }>();
+  return new Set(results.map((r) => `${r.owner}/${r.repo}`));
+}
+
 /** One repo's rows (only the controls ever set). */
 export async function forRepo(db: D1Database, owner: string, repo: string): Promise<ControlRow[]> {
   const { results } = await db

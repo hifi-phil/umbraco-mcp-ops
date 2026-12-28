@@ -288,6 +288,32 @@ describe("a repo's settings and switches", () => {
     expect(await controls.forRepo(db, "hifi-phil", "umbraco-mcp-ops")).toMatchObject([{ control: "merge_triage", enabled: 1, updated_by: "octo" }]);
   });
 
+  it("each agent in agents.json (as the Scheduler lists them) gets an off-by-default switch, and a person can switch one on", async () => {
+    const db = testDb();
+    const SCHEDULER = {
+      idFromName: (n: string) => n,
+      get: () => ({ fetch: async () => Response.json({ agents: [{ id: "made-up" }, { id: "other-one" }] }) }),
+    } as unknown as DurableObjectNamespace;
+    const html = await (await get(db, `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
+    expect(html).toContain("Agent: made-up");
+    expect(html).toContain("Agent: other-one");
+    expect(html.match(/<span class="tag quiet">Off<\/span>/g)).toHaveLength(9);
+    expect(html).toContain('value="agent:made-up"');
+    const res = await post(db, { repo: OPS, control: "agent:made-up", enabled: "1" }, { ...(await person()), Origin: "http://localhost" });
+    expect(res.status).toBe(303);
+    expect(await controls.forRepo(db, "hifi-phil", "umbraco-mcp-ops")).toMatchObject([{ control: "agent:made-up", enabled: 1, updated_by: "octo" }]);
+    const page = await (await get(db, res.headers.get("Location")!, KEY, { SCHEDULER })).text();
+    expect(page).toContain("Agent: made-up is now on.");
+    expect(page).toContain('<span class="tag positive">On</span>');
+  });
+
+  it("the Scheduler can't be reached: the fixed switches still show", async () => {
+    const SCHEDULER = { idFromName: (n: string) => n, get: () => ({ fetch: async () => { throw new Error("down"); } }) } as unknown as DurableObjectNamespace;
+    const html = await (await get(testDb(), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
+    expect(html).toContain("Merge triage");
+    expect(html).not.toContain("Agent:");
+  });
+
   it("not an attached repo: a 404 page", async () => {
     const res = await get(testDb(), "/status/repo?repo=evil/repo");
     expect(res.status).toBe(404);

@@ -116,6 +116,9 @@ re-checks a gate that still reads "CI running".
   2. The sweep: a fire that never got out (the stub refuses it, hint
      `fail_fire`) isn't touched while recent, and is re-fired once idle
      for twice its timeout (`POST /sweep`).
+- The specialist agents: the first agent in `plugins/specialist-agents/agents.json` switched on and the agent pass
+  forced (`POST /sweep` with `{"agents":"force"}`) → the route fired once on the
+  home issue, and the watchdog ends the run with `ai-agent` still on.
 - The real `agent-outcomes` hook (`driver/hook.ts` runs it, as a routine
   session would, against the deployed Worker):
   1. Its heartbeat is quoted by the expiry.
@@ -130,7 +133,7 @@ re-checks a gate that still reads "CI running".
   - every delivery the Worker applied has exactly one row, carrying its
     delivery id and event
   - the only rows no delivery caused are the watchdog's expiries and
-    retries, the sweep's re-fires, and an `ended` signal's expiry (each by
+    retries, the sweep's re-fires, an agent's daily fire, and an `ended` signal's expiry (each by
     its own actor); a `blocked` signal logs no row
 
 **The D1 log.** The driver reads it through the Worker's `GET /transitions`

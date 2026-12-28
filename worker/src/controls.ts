@@ -2,12 +2,15 @@
 // from the dashboard, read by the Worker before it acts for a repo. No row
 // means the control's default: on for the sweep, off for merge triage and
 // each auto-merge tier (21-merge-triage.md), and off for build triage and its
-// two auto switches (22-build-triage.md).
+// two auto switches (22-build-triage.md). Each specialist agent has one too
+// (`agent:<id>`, off by default), listed from agents.json, not from this table
+// (agents-config.ts, 23-specialist-agents.md).
 
 import * as controlsDb from "./db/controls";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import type { MergePolicy, Tier } from "@orchestrator/graph/merge-triage";
 import type { BuildTriageControls } from "@orchestrator/graph/build-triage";
+import { agentControl, agentOfControl, type Agent } from "@orchestrator/graph/agents";
 import type { ControlRow } from "./db/controls";
 
 /** Every control, with what the dashboard says about it. */
@@ -54,9 +57,21 @@ export const CONTROLS = {
   },
 } as const;
 
-export type Control = keyof typeof CONTROLS;
+/** A fixed control (CONTROLS), or an agent's switch (`agent:<id>`). */
+export type Control = keyof typeof CONTROLS | `agent:${string}`;
 
-export const isControl = (c: string): c is Control => Object.prototype.hasOwnProperty.call(CONTROLS, c);
+export const isControl = (c: string): c is Control => Object.prototype.hasOwnProperty.call(CONTROLS, c) || agentOfControl(c) !== null;
+
+/** What the dashboard says about a control. An agent's text is made from its id. */
+export function controlText(control: Control): { name: string; about: string; default: boolean } {
+  if (control in CONTROLS) return CONTROLS[control as keyof typeof CONTROLS];
+  const id = agentOfControl(control) ?? control;
+  return {
+    name: `Agent: ${id}`,
+    about: `Fires the ${id} specialist agent on its home issue (an open issue labelled ${LABELS.AI_AGENT} that carries its marker) on the schedule in agents.json. Off until switched on.`,
+    default: false,
+  };
+}
 
 export type { ControlRow } from "./db/controls";
 
@@ -67,12 +82,27 @@ export function reposWithControlOff(db: D1Database, control: Control): Promise<S
   return controlsDb.reposWithOff(db, control);
 }
 
-/** One repo's controls, each with its row if it was ever set (no row: its default). */
-export async function controlsFor(db: D1Database, owner: string, repo: string): Promise<{ control: Control; enabled: boolean; row: ControlRow | null }[]> {
+/** The repos ("owner/repo", lowercased) where this control is switched on.
+ * Only for a control that defaults off: a default-on control has no row
+ * where nobody touched it. */
+export function reposWithControlOn(db: D1Database, control: Control): Promise<Set<string>> {
+  return controlsDb.reposWithOn(db, control);
+}
+
+/** One repo's controls, each with its row if it was ever set (no row: its default):
+ * the fixed ones, then one switch per agent in `agents` (the agents.json the
+ * caller read; none is fine). */
+export async function controlsFor(
+  db: D1Database,
+  owner: string,
+  repo: string,
+  agents: readonly Pick<Agent, "id">[] = [],
+): Promise<{ control: Control; enabled: boolean; row: ControlRow | null }[]> {
   const rows = await controlsDb.forRepo(db, owner, repo);
-  return (Object.keys(CONTROLS) as Control[]).map((control) => {
+  const all: Control[] = [...(Object.keys(CONTROLS) as Control[]), ...agents.map((a) => agentControl(a.id))];
+  return all.map((control) => {
     const row = rows.find((r) => r.control === control) ?? null;
-    return { control, enabled: row ? row.enabled === 1 : CONTROLS[control].default, row };
+    return { control, enabled: row ? row.enabled === 1 : controlText(control).default, row };
   });
 }
 

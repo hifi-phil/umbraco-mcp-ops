@@ -52,7 +52,7 @@ export type TransitionRow = {
   run: string | null;
   droppedReason: string | null; // null only when a rule actually fired
   mode: Mode; // whether this event's writes were real (see Deps.enforced)
-  // Who caused it: the webhook's sender, "watchdog" / "sweep" for the
+  // Who caused it: the webhook's sender, "watchdog" / "sweep" / "scheduler" for the
   // Worker's own, or "routine-signal" for a routine's explicit report; null
   // when unknown.
   actor?: string | null;
@@ -87,6 +87,8 @@ export type PendingFire = {
   repo: string;
   issueNumber: number;
   run: string;
+  // Which specialist agent an agent fire is for (graph/agents.ts): the fire text names it.
+  agent?: string;
   // The last "process" heartbeat for this attempt (03-components.md §3.4),
   // so a watchdog expiry can say where the run got to, not just "timed out".
   lastStep?: string;
@@ -214,7 +216,7 @@ export type Deps = {
   // oldest first: the watchdog's look for an outcome whose webhook was lost.
   commentsSince(owner: string, repo: string, issueNumber: number, sinceIso: string): Promise<IssueComment[]>;
   // Fires the repo's loop-dispatch routine with this route (routines-client.ts).
-  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string): Promise<void>;
+  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string): Promise<void>;
   logTransition(row: TransitionRow): Promise<void>;
   hasSeenDelivery(deliveryId: string): Promise<boolean>;
   markSeenDelivery(deliveryId: string): Promise<void>;
@@ -458,8 +460,9 @@ export type CoordinateInput = {
 export type IssueRef = Pick<CoordinateInput, "owner" | "repo" | "issueNumber">;
 
 /** What the Worker was doing when no webhook caused a row. "routine-signal":
- * a routine's explicit outcome or end (routine-signal.ts). */
-export type Acting = { actor?: "watchdog" | "sweep" | "routine-signal" };
+ * a routine's explicit outcome or end (routine-signal.ts). "scheduler": an
+ * agent's daily fire (scheduler.ts). */
+export type Acting = { actor?: "watchdog" | "sweep" | "routine-signal" | "scheduler" };
 
 /** Who caused a row: what the Worker was doing (`actor`, e.g. the watchdog
  * replaying a lost outcome) if set, else the webhook's sender. */

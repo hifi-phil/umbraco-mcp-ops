@@ -48,7 +48,15 @@ export async function coordinateWebhook(
   if (await deps.hasSeenDelivery(input.deliveryId)) return { outcome: "deduped" };
   await deps.markSeenDelivery(input.deliveryId);
   try {
-    return await processWebhook(deps, input);
+    const result = await processWebhook(deps, input);
+    // A scheduled agent fire (scheduler.ts) is one a day under one id, and
+    // "deduped" there means "already fired". A drop (the labels moved
+    // between its check and this read) fired nothing, so release the claim:
+    // otherwise the next alarm reads "deduped" and records a run that never was.
+    if (input.deliveryId.startsWith("agent:") && result.outcome !== "applied" && result.outcome !== "deduped") {
+      await deps.unmarkSeenDelivery(input.deliveryId);
+    }
+    return result;
   } catch (e) {
     await deps.unmarkSeenDelivery(input.deliveryId);
     throw e;

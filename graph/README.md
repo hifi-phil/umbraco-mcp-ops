@@ -64,7 +64,7 @@ Every fixed-vocabulary string in this system has exactly one named home,
 grouped in `constants/` so anything that only needs the list doesn't have
 to pull in the reducer:
 
-- `constants/labels.ts` — `LABELS` / `ALL_LABELS`, the seven tracked GitHub
+- `constants/labels.ts` — `LABELS` / `ALL_LABELS`, the fifteen tracked GitHub
   labels. Closes a real gap: before this, `graph.ts`'s `State` union and
   `github/from-github.ts`'s webhook-matching `switch` were two
   independently-typed copies of the same spelling, and a `case` value isn't
@@ -72,11 +72,11 @@ to pull in the reducer:
   on a rename. See `agent-orchestration-plan/10-label-rename.md` for the
   full mapping from today's live label spelling to the proposed one used
   here.
-- `constants/routines.ts` — `ROUTINES` / `ALL_ROUTINES`, the five real loop
+- `constants/routines.ts` — `ROUTINES` / `ALL_ROUTINES`, the ten loop
   skills (`plugins/*/skills/*/SKILL.md`) the reducer can fire. Same category
   of gap as labels: `Rule.run` was a bare `string`, so a typo'd routine name
   would compile cleanly.
-- `constants/events.ts` — `EVENTS` / `ALL_EVENTS`, the thirteen domain
+- `constants/events.ts` — `EVENTS` / `ALL_EVENTS`, the fifty domain
   events. Doesn't close a safety gap the way the other two do —
   `translate()` (in `github/from-github.ts`) already declares its return
   type as `Event`, so a typo'd event is already a compile error at the

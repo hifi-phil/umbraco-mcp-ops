@@ -514,7 +514,12 @@ side): `blocked` comments once and leaves the labels alone, and `ended` moves th
   - at most `sweep_max_refires` (3) re-fires happen per sweep.
 
   The e2e sandbox always enforces, and `POST /sweep` runs a sweep of the
-  sandbox on demand.
+  sandbox on demand (with `{"agents":"force"}`, the agent pass too).
+- **The specialist agents' daily fires** run on the same alarm, after the
+  sweep and whatever became of it. Which agents exist is read from
+  `plugins/specialist-agents/agents.json` on `main` (the App needs read access to that repo;
+  `AGENTS_CONFIG_REPO` overrides `hifi-phil/umbraco-mcp-ops`): see
+  [23-specialist-agents.md](../docs/agent-orchestration/23-specialist-agents.md).
 - **Cost:** about 3,000 alarm runs a month at 15 minutes (fewer when it
   slows to hourly), plus one DO request per candidate per sweep and one
   `/ensure` per webhook. Ten open trigger-labelled issues is about 30,000

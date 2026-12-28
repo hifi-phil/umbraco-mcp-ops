@@ -59,11 +59,15 @@ export const LABELS = {
   // the repo's switches allow (LABELS.AI_READY, LABELS.AI_DISCUSSING), leaves the
   // label to a person, or holds it (LABELS.AI_BLOCKED). See graph/build-triage.ts.
   AI_BUILD_TRIAGING: "ai-build-triaging",
+  // A specialist agent's home issue (graph/agents.ts): what its daily fire runs
+  // against. A person creates it, and nothing takes the label off: it isn't a
+  // stage, and the sweep never re-fires it (it's in no TRIGGER_LABELS).
+  AI_AGENT: "ai-agent",
 } as const;
 
 export type Label = (typeof LABELS)[keyof typeof LABELS];
 
-/** Same fourteen values as LABELS, as an array — for anything that needs to
+/** Same fifteen values as LABELS, as an array — for anything that needs to
  * iterate all of them (a dashboard, a check against a live repo's actual
  * label set, a "does this string name a tracked label" guard). */
 export const ALL_LABELS: readonly Label[] = Object.values(LABELS);
