@@ -61,6 +61,7 @@ for (const file of markdownFiles(root)) {
     }
   }
   if (AGENT_SKILL.test(file)) {
+    if (required.length === 0) problems.push(`${file}: specialist-agents template missing or has no sections`);
     const have = new Set([...text.matchAll(/^## (.+?)\s*$/gm)].map((m) => m[1]));
     for (const h of required) if (!have.has(h)) problems.push(`${file}: missing the template section "## ${h}"`);
     if (!HOOKS.some((h) => have.has(h))) problems.push(`${file}: no hook section (## Raise, ## Discuss or ## Review)`);

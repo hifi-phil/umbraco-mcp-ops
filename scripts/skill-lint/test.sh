@@ -32,5 +32,10 @@ expect_fail nofm "no frontmatter description"
 node "$here/check.mjs" "$here/test/ok" >/dev/null || { echo "FAIL: agent skill with every section flagged"; fail=1; }
 out="$(node "$here/check.mjs" "$here/test/missing")"; rc=$?
 { [ "$rc" -eq 1 ] && grep -q 'missing the template section "## Limits"' <<<"$out"; } || { echo "FAIL: agent skill missing a section not flagged"; fail=1; }
+out="$(node "$here/check.mjs" "$here/test/nohook")"; rc=$?
+{ [ "$rc" -eq 1 ] && grep -q 'no hook section' <<<"$out"; } || { echo "FAIL: agent skill with no hook section not flagged"; fail=1; }
+node "$here/check.mjs" "$here/test/review" >/dev/null || { echo "FAIL: agent skill with ## Review flagged"; fail=1; }
+out="$(node "$here/check.mjs" "$here/test/notemplate")"; rc=$?
+{ [ "$rc" -eq 1 ] && grep -q 'template missing' <<<"$out"; } || { echo "FAIL: agent skill without a template not flagged"; fail=1; }
 [ "$fail" -eq 0 ] && echo "skill-lint self-test: ok"
 exit "$fail"
