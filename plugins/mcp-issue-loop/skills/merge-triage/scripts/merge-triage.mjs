@@ -60,10 +60,11 @@ export const FLOOR = [
 export const RULES = [
   // Core first where a test-looking name sits in shipped code: the e2e harness gates releases,
   // and a package's src/evals ships (MCP-Base #403, umbraco-mcp-ops #230).
+  // CLAUDE.md / AGENTS.md skip the test rules below so they reach the agent-instructions rule (tier b), after the tier-a rules.
   { re: /^e2e\//, tier: "a", kind: "core", why: "the e2e harness that gates releases" },
   { re: /^packages\/[^/]+\/src\/(?!(.*\/)?__tests__\/)(?!.*\.(test|spec)\.[cm]?[jt]sx?$)/, tier: "a", kind: "core", why: "a published package's source" },
-  { re: /(^|\/)[^/]*\.Tests?(\.[A-Za-z]+)*\/|Tests?\.cs$/, tier: "c", kind: "test", why: "test code" },
-  { re: /(^|\/)(__tests__|__snapshots__|__fixtures__|fixtures|test|tests|evals?)\//, tier: "c", kind: "test", why: "test code" },
+  { re: /(?!(.*\/)?(CLAUDE|AGENTS)\.md$)(^|\/)[^/]*\.Tests?(\.[A-Za-z]+)*\/|Tests?\.cs$/, tier: "c", kind: "test", why: "test code" },
+  { re: /(?!(.*\/)?(CLAUDE|AGENTS)\.md$)(^|\/)(__tests__|__snapshots__|__fixtures__|fixtures|test|tests|evals?)\//, tier: "c", kind: "test", why: "test code" },
   { re: /\.(test|spec|eval)\.[cm]?[jt]sx?$|\.snap$/, tier: "c", kind: "test", why: "test code" },
   { re: /(^|\/)(jest|vitest|playwright)\.config\.[cm]?[jt]s$/, tier: "c", kind: "test", why: "test config" },
   { re: /^graph\/|^worker\/src\//, tier: "a", kind: "core", why: "the orchestrator's state machine or Worker" },
