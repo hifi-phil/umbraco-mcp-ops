@@ -22,7 +22,7 @@ leaves it as a recommendation, or holds the issue for a person
 | `person` | It needs a decision only a person can make |
 | `hold` | The planned change overlaps an open PR |
 | `discuss` | Otherwise, it isn't clear, holds more than one problem, or rests on anything unverified |
-| `build` | Everything it rests on is verified in the code or by a real sample quoted in the issue |
+| `build` | Everything it rests on is verified in the code, by a real sample quoted in the issue, or checked first by the plan itself (check and stop rule quoted) |
 
 You answer the questions and list the evidence; `decide.mjs` turns that into the verdict by a
 fixed rule. In the backtest the agent alone said `build` while listing unverified claims in 16
@@ -49,8 +49,7 @@ The fire names the issue (`route=build-triage … number=<n>`). Check it's still
    4. **Overlap with open work?** List the repo's open PRs and the files each changes (the
       `github-ops` skill). If the change this issue needs would edit the same files as one of
       them, name that PR.
-3. **List what the plan rests on.** Leave out any claim the plan explicitly says it doesn't depend
-   on. (An empty list still means `discuss`.) Every claim the issue makes about the code, and every
+3. **List what the plan rests on.** Every claim the issue makes about the code, and every
    assumption about behaviour the code can't show: how an outside system or the runtime behaves
    (a GitHub or MCP API's fields and events, a branch's protection, what a tool or another skill
    returns, when a hook or session fires, what a transcript or webhook looks like, what the cloud
@@ -64,6 +63,8 @@ The fire names the issue (`route=build-triage … number=<n>`). Check it's still
      of the plan's check line and stop line in `where` (not a file reference), for the person
      reading the evidence block. A plan that merely trusts the claim is `unverified`;
    - `unverified`: anything else. Don't guess it true: settling these is what discussion is for.
+   Skip a claim only if the issue's plan says it doesn't depend on it; if that leaves the list
+   empty, the verdict is still `discuss`.
 4. **Decide.** Write your answers to `/tmp/build-triage-answers.json`:
 
    ```json
