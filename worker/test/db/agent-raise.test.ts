@@ -172,16 +172,18 @@ describe("one proposal, one issue", () => {
     expect(record(w).raise).toBeUndefined();
   });
 
-  it("the home-issue comment fails after the number was kept: 'recorded' is already saved, so the retry doesn't comment twice", async () => {
+  it("the home-issue comment fails after triage was asked for: the line is kept, and the retry posts it exactly once", async () => {
     const w = await running();
     mute();
     w.failOnce = `POST /repos/${OWNER}/${REPO}/issues/${HOME}/comments`;
     expect(await signal(w, proposal())).toMatchObject({ outcome: "error" });
-    expect(record(w).raise).toMatchObject({ state: "recorded", issueNumber: RAISED });
+    expect(record(w).raise).toMatchObject({ state: "triaged", issueNumber: RAISED, note: expect.stringContaining(`#${RAISED}`) });
+    expect(w.comments).toEqual([]);
     await signal(w, proposal());
     expect(w.created).toHaveLength(1);
     expect(w.fires, "triage asked for once").toEqual([TRIAGE]);
-    expect(w.comments.length, "at most one comment").toBeLessThanOrEqual(1);
+    expect(w.comments).toEqual([expect.stringContaining(`Raised #${RAISED}`)]);
+    expect(record(w).raise).toMatchObject({ state: "recorded" });
   });
 
   it("an issue left by an earlier day's crash is counted, so a new proposal meets the cap", async () => {

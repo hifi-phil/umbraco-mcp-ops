@@ -217,8 +217,10 @@ export type AgentRaise = {
   proposalId: string; // the delivery that started it
   firedAt: number | null; // the fire it answered: one issue per fire
   title: string;
-  state: "creating" | "created" | "recorded"; // recorded: triage asked for, and said on the home issue
+  // triaged: triage asked for, the home-issue line kept in `note`; recorded: that line posted
+  state: "creating" | "created" | "triaged" | "recorded";
   issueNumber?: number; // from "created" on
+  note?: string; // the home-issue line, from "triaged" on
 };
 
 /** What the Worker keeps per specialist agent, on its home issue's DO: its

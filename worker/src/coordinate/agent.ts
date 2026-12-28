@@ -163,11 +163,17 @@ async function finish(report: Report, record: AgentRecord): Promise<CoordinateRe
   const issue = raise?.issueNumber;
   if (!raise || issue === undefined) throw new Error(`no raised issue on ${report.agent}'s record`);
   if (raise.state !== "recorded") {
-    // Triage dedupes on the issue; the comment doesn't, so "recorded" is saved before it: a retry then skips it.
-    const text = await startTriage(report, issue);
-    record = { ...record, raise: { ...raise, state: "recorded" } };
+    // Triage dedupes on the issue, so it runs once; its line is kept ("triaged") before it is posted, so a retry
+    // after a failed comment posts it again (a repeat beats a lost instruction), and "recorded" follows the comment.
+    let note = raise.note;
+    if (raise.state !== "triaged" || note === undefined) {
+      note = await startTriage(report, issue);
+      record = { ...record, raise: { ...raise, state: "triaged", note } };
+      await report.deps.setAgentRecord(report.agent, record);
+    }
+    await say(report, note);
+    record = { ...record, raise: { ...record.raise!, state: "recorded" } };
     await report.deps.setAgentRecord(report.agent, record);
-    await say(report, text);
   }
   return end(report, EVENTS.AGENT_ISSUE_PROPOSED, record, { outcome: "agent_issue_proposed" }, { issue });
 }
