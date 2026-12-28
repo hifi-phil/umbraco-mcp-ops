@@ -8,12 +8,31 @@
 import { LABELS, ALL_LABELS } from "@orchestrator/graph/constants/labels";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
-import { stepFor } from "@orchestrator/graph/build-triage";
+import { AUTO_BUILD_CAP, stepFor } from "@orchestrator/graph/build-triage";
 import { depsFor, type CoordinateInput, type CoordinateResult, type Deps } from "./types";
 import { applyEvent } from "./apply";
 import { TRUSTED_ASSOCIATIONS, trustedAuthor } from "./release";
 
 const BY = "(Automatic, from the orchestrator.)";
+
+/** A discussion ended: a person took LABELS.AI_DISCUSSING off, leaving no lane chosen.
+ * Triage runs again on the agreed body, so an agreed plan can build without an
+ * LABELS.AI_READY step. Not when the Worker took it off (at the round cap the issue
+ * goes to a person), and not when a person chose a lane in the same move. Only
+ * someone with triage access can remove a label, so the actor needs no other check. */
+export async function buildTriageAfterDiscussion(deps: Deps, input: CoordinateInput): Promise<CoordinateInput | null> {
+  const { issue, labels, sender } = input.payload;
+  if (!issue || issue.is_pr || sender?.type === "Bot") return null;
+  if (labels?.some((l) => (ALL_LABELS as readonly string[]).includes(l))) return null;
+  if (!(await deps.buildTriageControls()).on) return null;
+  return { ...input, payload: { ...input.payload, action: "orchestrator.build_triage_requested" } };
+}
+
+/** Builds in flight on a repo: an issue building, or a PR in review or rework. */
+async function buildsInFlight(deps: Deps, owner: string, repo: string): Promise<number> {
+  const lists = await Promise.all([LABELS.AI_READY, LABELS.AI_REVIEWING, LABELS.AUTO_REWORKING].map((l) => deps.openWithLabel(owner, repo, l)));
+  return new Set(lists.flat()).size;
+}
 
 /** issues.opened: the hand-off to build triage, or null when it doesn't apply. */
 export async function buildTriageRequest(deps: Deps, input: CoordinateInput): Promise<CoordinateInput | null> {
@@ -30,6 +49,7 @@ const STEP_EVENT = {
   build: EVENTS.BUILD_TRIAGE_BUILD,
   discuss: EVENTS.BUILD_TRIAGE_DISCUSS,
   recommend: EVENTS.BUILD_TRIAGE_RECOMMENDED,
+  full: EVENTS.BUILD_TRIAGE_RECOMMENDED,
   held: EVENTS.BUILD_TRIAGE_HELD,
 } as const;
 
@@ -43,7 +63,10 @@ export async function buildTriageRated(deps: Deps, input: CoordinateInput, curre
   if (rated.outcome !== "applied") return rated;
 
   const { verdict, reason } = outcome;
-  const step = stepFor(verdict, await deps.buildTriageControls());
+  const controls = await deps.buildTriageControls();
+  // Only counted when the switch would start a build: a GitHub fact, not a re-check of the verdict.
+  const inFlight = verdict === "build" && controls.autoBuild ? await buildsInFlight(deps, input.owner, input.repo) : 0;
+  const step = stepFor(verdict, controls, inFlight);
   const event = STEP_EVENT[step];
   const applied = await applyEvent(deps, input, event, currentLabels);
   if (applied.outcome !== "applied") return applied;
@@ -53,6 +76,9 @@ export async function buildTriageRated(deps: Deps, input: CoordinateInput, curre
     build: `🤖 Build triage: build. ${reason} This repo lets triage start builds, so issue-build-loop is starting.`,
     discuss: `🤖 Build triage: discuss. ${reason} This repo lets triage start discussions, so issue-discuss-loop is starting.`,
     recommend: `🧭 Build triage recommends \`${lane}\`: ${reason} This repo doesn't let triage add it, so add \`${lane}\` to go ahead.`,
+    full:
+      `🧭 Build triage recommends \`${lane}\`: ${reason} This repo already has ${inFlight} builds in flight ` +
+      `(triage starts at most ${AUTO_BUILD_CAP}), so it didn't start this one: add \`${lane}\` when one finishes.`,
     held:
       verdict === "hold"
         ? `🧭 Build triage: on hold. ${reason}${outcome.overlap ? ` Overlaps: ${outcome.overlap}.` : ""} ` +

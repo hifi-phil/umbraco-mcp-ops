@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isVerdict, stepFor } from "./build-triage";
+import { AUTO_BUILD_CAP, isVerdict, stepFor } from "./build-triage";
 import { parseOutcomeShape } from "./outcomes";
 import { reduce, isWatched } from "./graph";
 import { translate } from "./github/from-github";
@@ -23,6 +23,14 @@ describe("build triage verdicts", () => {
     expect(stepFor("discuss", { autoBuild: true, autoDiscuss: false })).toBe("recommend");
     expect(stepFor("person", on)).toBe("held");
     expect(stepFor("hold", on)).toBe("held");
+  });
+
+  it("stops starting builds at the cap; the other verdicts don't count builds", () => {
+    const on = { autoBuild: true, autoDiscuss: true };
+    expect(stepFor("build", on, AUTO_BUILD_CAP - 1)).toBe("build");
+    expect(stepFor("build", on, AUTO_BUILD_CAP)).toBe("full");
+    expect(stepFor("build", { autoBuild: false, autoDiscuss: true }, AUTO_BUILD_CAP)).toBe("recommend");
+    expect(stepFor("discuss", on, AUTO_BUILD_CAP + 5)).toBe("discuss");
   });
 });
 
