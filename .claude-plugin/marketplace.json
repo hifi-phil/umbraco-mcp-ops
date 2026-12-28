@@ -60,7 +60,7 @@
     {
       "name": "release-flow",
       "source": "./plugins/release-flow",
-      "description": "Branching, merge, release, and dev-sync workflow skills for any repo — detects gitflow (dev + main) vs main-only and follows the matching conventions. Bundles release-and-branching, sync-dev, and auto-release-loop (issue+label-triggered release with three automated gates — green CI, an MCP smoke test on stdio and hosted, and an Opus pre-publish review against a growing checklist — no approval pause).",
+      "description": "Branching, merge, release, and dev-sync workflow skills for any repo — detects gitflow (dev + main) vs main-only and follows the matching conventions. Bundles release-and-branching, sync-dev, and auto-release-loop (issue+label-triggered release with two automated gates — green CI + an Opus pre-publish review against a growing checklist — no approval pause).",
       "version": "2.2.10",
       "category": "workflow",
       "author": {

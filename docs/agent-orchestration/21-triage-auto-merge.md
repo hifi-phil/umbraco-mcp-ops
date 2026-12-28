@@ -117,18 +117,11 @@ test files. Sonnet cost about $0.01–0.05 a PR through the CLI.
 - Before c is considered: reword the weakening question to name timeouts, sleeps, retries and
   long-running exclusions, then validate it on another fresh set.
 
-## The release gate
-
-Self-merges can only reach `dev`. Before a release ships, auto-release-loop's Step 2.4 runs
-`smoke-mcp.mjs` against the server on stdio (the built release branch) and against the hosted
-server, using the lines in the repo's `CLAUDE.md` *Releases* section. It calls every read-only
-tool that needs no arguments, or the repo's own list of calls. A failure blocks the release the
-same way a reviewer BLOCK does. A repo with no smoke lines skips the step and says so.
-
 ## Still to do
 
-- Add the smoke lines (`Smoke stdio`, `Smoke hosted`, optionally `Smoke calls`) to each MCP
-  server repo's `CLAUDE.md`.
+- Dependabot PRs: their own review agent, feeding triage (a separate PR).
+- The release gate: a smoke test of every tool on stdio and hosted, run in each MCP repo's CI,
+  so a bad self-merge to `dev` can't reach a release.
 - Switch `triage` and `auto_merge_d` on per repo, then run the two-week live comparison before
   turning c on.
 - Email for the daily summary.
