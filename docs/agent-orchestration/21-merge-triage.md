@@ -21,6 +21,7 @@ The PR's tier is its riskiest file's tier.
 - **b: one feature.**
   - An MCP tool, including its description and schema, since an LLM reads them.
   - A loop skill.
+  - `CLAUDE.md` or `AGENTS.md` at any depth: agent instructions every session in the repo follows.
   - A runtime minor or patch bump.
   - A test change that weakens a test.
 - **c: tests only,** none weakened.

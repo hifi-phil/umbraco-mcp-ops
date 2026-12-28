@@ -75,6 +75,7 @@ export const RULES = [
   { re: /^template\//, tier: "a", kind: "core", why: "the scaffolding template new servers start from" },
   { re: /(^|\/)(tsconfig[^/]*\.json|server\.json|(vite|esbuild|rollup|tsup|webpack)\.config\.[cm]?[jt]s)$/, tier: "a", kind: "core", why: "build or server config" },
   { re: /(^|\/)SKILL\.md$|^plugins\/[^/]+\/skills\/|^\.claude\/(skills|agents|commands)\//, tier: "b", kind: "feature", why: "a skill agents act on" },
+  { re: /(^|\/)(CLAUDE|AGENTS)\.md$/, tier: "b", kind: "feature", why: "agent instructions every session in the repo follows" },
   { re: /^src\/.*\/tools\//, tier: "b", kind: "feature", why: "one MCP tool or collection" },
   { re: /^(demo-site|umbraco|scripts)\//, tier: "b", kind: "feature", why: "supporting code CI runs" },
   { re: /\.md$|^docs\/|(^|\/)(LICENSE|\.gitignore|\.gitattributes|\.editorconfig|\.prettierrc[^/]*)$|^\.vscode\//, tier: "d", kind: "docs", why: "docs or repo metadata" },
