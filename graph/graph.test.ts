@@ -351,6 +351,15 @@ describe("reduce — the specialist agents", () => {
     expect(reduce("none", EVENTS.AGENT_SCHEDULED)).toBeNull();
   });
 
+  it("its run's outcomes end it from the home issue, and mean nothing anywhere else", () => {
+    for (const event of [EVENTS.AGENT_ISSUE_PROPOSED, EVENTS.AGENT_NOOP]) {
+      const rule = reduce(LABELS.AI_AGENT, event);
+      expect(rule?.to, event).toEqual(noop);
+      expect(rule?.run, event).toBeUndefined();
+      expect(rules.filter((r) => r.on === event), event).toHaveLength(1);
+    }
+  });
+
   it(`${LABELS.AI_AGENT} + watchdog_expired -> noop: watched, never ${LABELS.AI_STUCK}`, () => {
     expect(isWatched(LABELS.AI_AGENT)).toBe(true);
     expect(reduce(LABELS.AI_AGENT, EVENTS.WATCHDOG_EXPIRED)?.to).toEqual(noop);

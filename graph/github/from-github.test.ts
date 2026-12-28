@@ -254,6 +254,19 @@ describe("translate — outcomes that replace a session's label write", () => {
   });
 });
 
+describe("translate — a specialist agent's outcomes", () => {
+  it("agent_issue_proposed and agent_noop; a malformed proposal is an agent_noop", () => {
+    const cases = [
+      [{ outcome: "agent_issue_proposed", agent: "some-agent", title: "T", body: "B" }, EVENTS.AGENT_ISSUE_PROPOSED],
+      [{ outcome: "agent_issue_proposed", agent: "some-agent", title: "", body: "B" }, EVENTS.AGENT_NOOP],
+      [{ outcome: "agent_noop", agent: "some-agent", reason: "nothing found" }, EVENTS.AGENT_NOOP],
+    ] as const;
+    for (const [json, event] of cases) {
+      expect(translate(payload({ action: "issue_comment.created", comment: { body: outcomeComment(ROUTINES.AGENT, json) } })), JSON.stringify(json)).toBe(event);
+    }
+  });
+});
+
 describe("translate — the release split", () => {
   it("a release_approved outcome -> release_approved", () => {
     const body = outcomeComment(ROUTINES.AUTO_RELEASE_LOOP, { outcome: "release_approved", pr: 220, sha: "abc", version: "2.1.0", merge_method: "merge" });

@@ -60,7 +60,7 @@ export const LABELS = {
   // label to a person, or holds it (LABELS.AI_BLOCKED). See graph/build-triage.ts.
   AI_BUILD_TRIAGING: "ai-build-triaging",
   // A specialist agent's home issue (graph/agents.ts): what its daily fire runs
-  // against. A person creates it, and nothing takes the label off: it isn't a
+  // against. The Worker creates it (or a person does), and nothing takes the label off: it isn't a
   // stage, and the sweep never re-fires it (it's in no TRIGGER_LABELS).
   AI_AGENT: "ai-agent",
 } as const;

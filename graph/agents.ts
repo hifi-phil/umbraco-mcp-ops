@@ -6,6 +6,9 @@
 // own home issue (LABELS.AI_AGENT).
 
 export type AgentHook = "raise" | "discuss" | "review";
+/** The caps the Worker keeps an agent to. */
+export type AgentCaps = { raisesPerDay: number; openIssues: number };
+const CAPS: readonly (keyof AgentCaps)[] = ["raisesPerDay", "openIssues"];
 const HOOKS: readonly AgentHook[] = ["raise", "discuss", "review"];
 
 export type Agent = {
@@ -37,6 +40,10 @@ export function parseAgent(raw: unknown): { agent: Agent } | { error: string } {
   if (paths !== undefined && !isStrings(paths)) return { error: "paths must be a list of globs" };
   if (budget !== undefined && !(isObject(budget) && Object.values(budget).every((n) => typeof n === "number"))) {
     return { error: "budget must map names to numbers" };
+  }
+  const caps = (budget ?? {}) as Partial<AgentCaps>;
+  if (CAPS.some((c) => !(Number.isInteger(caps[c] ?? 0) && (caps[c] ?? 0) >= 0))) {
+    return { error: `budget's ${CAPS.join(" and ")} must be whole numbers, 0 or more` };
   }
   if (repos !== undefined && !(isObject(repos) && Object.values(repos).every(isObject))) return { error: "repos must map owner/repo to an object" };
   return {
@@ -77,8 +84,26 @@ export function parseAgents(json: string): { agents: Agent[]; errors: string[]; 
 export const agentControl = (id: string): `agent:${string}` => `agent:${id}`;
 export const agentOfControl = (control: string): string | null => (control.startsWith("agent:") && isAgentId(control.slice(6)) ? control.slice(6) : null);
 
-/** What a home issue's body carries, so the Worker can tell whose it is. */
+/** An agent's caps: how many issues it may raise in a day, and have open. A cap its budget leaves out is 1. */
+export const capsOf = (agent: Pick<Agent, "budget">): AgentCaps => ({
+  raisesPerDay: agent.budget.raisesPerDay ?? 1,
+  openIssues: agent.budget.openIssues ?? 1,
+});
+
+/** Whose an issue is: carried by an agent's home issue (with LABELS.AI_AGENT) and by every issue it raised. */
 export const homeMarker = (id: string): string => `<!-- specialist-agent:${id} -->`;
+/** Any agent's marker, however it is spaced: a proposal may not carry one, since the Worker adds the only valid one. */
+export const ANY_AGENT_MARKER = /<!--\s*specialist-agent/i;
+
+/** The home issue the Worker makes for an agent that has none. */
+export const homeIssue = (id: string): { title: string; body: string } => ({
+  title: `Specialist agent: ${id}`,
+  body: `The \`${id}\` specialist agent runs against this issue, and what it raises is recorded here. Keep it open. (Automatic, from the orchestrator.)\n\n${homeMarker(id)}`,
+});
+
+/** The body of an issue the Worker raises for an agent: the proposed one, and whose it is. */
+export const raisedBody = (id: string, body: string): string =>
+  `${body}\n\n${homeMarker(id)}\nRaised by the \`${id}\` specialist agent (Automatic, from the orchestrator.)`;
 
 const COPENHAGEN = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Copenhagen",

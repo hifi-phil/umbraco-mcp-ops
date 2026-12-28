@@ -516,7 +516,8 @@ side): `blocked` comments once and leaves the labels alone, and `ended` moves th
   The e2e sandbox always enforces, and `POST /sweep` runs a sweep of the
   sandbox on demand (with `{"agents":"force"}`, the agent pass too).
 - **The specialist agents' daily fires** run on the same alarm, after the
-  sweep and whatever became of it. Which agents exist is read from
+  sweep and whatever became of it. An agent with no home issue gets one, and
+  what it proposes there becomes an issue (`coordinate/agent.ts`). Which agents exist is read from
   `plugins/specialist-agents/agents.json` on `main` (the App needs read access to that repo;
   `AGENTS_CONFIG_REPO` overrides `hifi-phil/umbraco-mcp-ops`): see
   [23-specialist-agents.md](../docs/agent-orchestration/23-specialist-agents.md).

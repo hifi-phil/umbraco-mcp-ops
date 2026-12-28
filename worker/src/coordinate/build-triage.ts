@@ -9,7 +9,7 @@ import { LABELS, ALL_LABELS } from "@orchestrator/graph/constants/labels";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { AUTO_BUILD_CAP, stepFor } from "@orchestrator/graph/build-triage";
-import { depsFor, type CoordinateInput, type CoordinateResult, type Deps } from "./types";
+import { depsFor, type CoordinateInput, type CoordinateResult, type Deps, type IssueRef } from "./types";
 import { applyEvent } from "./apply";
 import { TRUSTED_ASSOCIATIONS, trustedAuthor } from "./release";
 
@@ -43,6 +43,14 @@ export async function buildTriageRequest(deps: Deps, input: CoordinateInput): Pr
   if (labels?.some((l) => (ALL_LABELS as readonly string[]).includes(l))) return null;
   if (!(await deps.buildTriageControls()).on) return null;
   return { ...input, payload: { ...input.payload, action: "orchestrator.build_triage_requested" } };
+}
+
+/** An issue the Worker itself just raised for a specialist agent (agent.ts, the
+ * only caller): handed to build triage as a trusted author's would be. There is
+ * no author check, since its author is the App; the agent's proposal was
+ * checked instead. The issue's own item dedupes a repeat. */
+export async function triageRaisedIssue(deps: Deps, issue: IssueRef): Promise<void> {
+  await deps.forward(issue, { action: "orchestrator.build_triage_requested" }, `agent-raised:#${issue.issueNumber}`);
 }
 
 const STEP_EVENT = {

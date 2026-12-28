@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { agentControl, agentOfControl, copenhagen, homeMarker, isAgentId, isDue, parseAgents } from "./agents";
+import { agentControl, agentOfControl, capsOf, copenhagen, homeIssue, homeMarker, isAgentId, isDue, parseAgents, raisedBody } from "./agents";
 
 describe("parseAgents — agents.json, checked", () => {
   it("reads a valid entry, with defaults for what it leaves out", () => {
@@ -21,6 +21,16 @@ describe("parseAgents — agents.json, checked", () => {
     expect(errors).toHaveLength(6);
     expect(errors[0]).toContain("agent Bad Id");
     expect(errors.join("\n")).toContain("repeated id");
+  });
+
+  it("the budget's caps are whole numbers, 0 or more; one left out is 1", () => {
+    const budgets = [{ raisesPerDay: -1 }, { openIssues: 1.5 }, { raisesPerDay: 0, openIssues: 3 }, {}];
+    const { agents, errors } = parseAgents(JSON.stringify(budgets.map((budget, i) => ({ id: `a${i}`, budget }))));
+    expect(errors).toEqual([expect.stringContaining("agent a0: budget's raisesPerDay and openIssues"), expect.stringContaining("agent a1:")]);
+    expect(agents.map(capsOf)).toEqual([
+      { raisesPerDay: 0, openIssues: 3 },
+      { raisesPerDay: 1, openIssues: 1 },
+    ]);
   });
 
   it("a file that isn't JSON, or holds no list, has no agents", () => {
@@ -50,6 +60,16 @@ describe("ids, switches and markers", () => {
     expect(agentOfControl("sweep")).toBeNull();
     expect(agentOfControl("agent:BAD")).toBeNull();
     expect(homeMarker("some-agent")).toBe("<!-- specialist-agent:some-agent -->");
+  });
+});
+
+describe("the issues the Worker makes", () => {
+  it("a home issue and a raised one each carry the agent's marker", () => {
+    expect(homeIssue("some-agent").title).toBe("Specialist agent: some-agent");
+    expect(homeIssue("some-agent").body).toContain(homeMarker("some-agent"));
+    expect(raisedBody("some-agent", "Text.")).toBe(
+      "Text.\n\n<!-- specialist-agent:some-agent -->\nRaised by the `some-agent` specialist agent (Automatic, from the orchestrator.)",
+    );
   });
 });
 

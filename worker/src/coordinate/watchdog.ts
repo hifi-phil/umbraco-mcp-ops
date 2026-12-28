@@ -7,7 +7,8 @@ import { EVENTS } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { BLOCKED_WATCHDOG_MINUTES, depsFor, type CoordinateResult, type Deps, type PendingFire } from "./types";
 import { coordinateWebhook } from "./webhook";
-import { OUTCOME_ROUTINE_PATTERN } from "./outcome-dedupe";
+import { outcomeRoutine } from "./outcome-dedupe";
+import { recordAgentExpired } from "./agent";
 import { applyEvent, deriveState, fireUnwatched, fireWatched, type FireOutcome } from "./apply";
 
 export type WatchdogResult =
@@ -201,6 +202,7 @@ export async function expirePendingFire(
   // A retried alarm may find the label write already landed: the PR reads
   // AI_STUCK and the expiry's claim must stay.
   if (recordExpiry && result.outcome !== "applied" && state !== LABELS.AI_STUCK) await deps.setReworkExpired(false);
+  if (pending.agent) await recordAgentExpired(deps, pending, pending.agent);
   await deps.clearPendingFire();
   // The watch is over either way: a shadow watchdog or labels with no expiry
   // rule leave the row alone above, and nothing else would stop it reading
@@ -229,7 +231,7 @@ export async function recoverOutcome(deps: Deps, pending: PendingFire): Promise<
   }
   for (const comment of [...comments].reverse()) {
     if (Date.parse(comment.createdAt) < pending.firedAt) continue;
-    if (comment.body.match(OUTCOME_ROUTINE_PATTERN)?.[1] !== pending.run) continue;
+    if (outcomeRoutine(comment.body) !== pending.run) continue;
     let result;
     try {
       result = await coordinateWebhook(deps, {

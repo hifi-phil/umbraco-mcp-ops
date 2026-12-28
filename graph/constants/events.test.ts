@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { ALL_EVENTS, EVENTS } from "./events";
 
 describe("EVENTS — the absolute list", () => {
-  it("has exactly the fifty domain events, none blank or duplicated", () => {
-    expect(ALL_EVENTS).toHaveLength(50);
-    expect(new Set(ALL_EVENTS).size).toBe(50);
+  it("has exactly the fifty-two domain events, none blank or duplicated", () => {
+    expect(ALL_EVENTS).toHaveLength(52);
+    expect(new Set(ALL_EVENTS).size).toBe(52);
     expect(ALL_EVENTS.every((e) => e.length > 0)).toBe(true);
   });
 

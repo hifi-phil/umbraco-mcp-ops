@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { deliveriesSince, deliveryDetail, redeliver, REPO, sleep, transitions, workerHook, timedOutAtGitHub, type DeliveryDetail } from "./github";
 import { inScenario, progress } from "./progress";
-import { runItems, runLog, scenarios } from "./scenarios";
+import { runItems, runLog, scenarios, type Scenario } from "./scenarios";
 
 const only = process.env.E2E_ONLY?.toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
 const runStart = new Date(Date.now() - 5_000).toISOString().replace(/\.\d+Z$/, "Z");
@@ -20,8 +20,8 @@ const runStart = new Date(Date.now() - 5_000).toISOString().replace(/\.\d+Z$/, "
  */
 const RETRIES = 1;
 
-describe.concurrent("scenarios", () => {
-  for (const s of scenarios) {
+const suite = (those: Scenario[]) => () => {
+  for (const s of those) {
     const run = !only || only.some((o) => s.name.toLowerCase().includes(o)) ? it : it.skip;
     let attempt = 0;
     run(
@@ -46,7 +46,10 @@ describe.concurrent("scenarios", () => {
       { timeout: s.timeoutMs, retry: RETRIES },
     );
   }
-});
+};
+
+describe.concurrent("scenarios", suite(scenarios.filter((s) => !s.alone)));
+describe.sequential("scenarios run alone, after the others", suite(scenarios.filter((s) => s.alone)));
 
 /** Runs `fn` over `items`, `n` at a time. */
 async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
@@ -83,7 +86,8 @@ describe("audit: every answer the orchestrator gave during the run", () => {
       // A routine's explicit outcome signal (post-outcome.sh) is logged under a
       // routine-signal: id, not a GitHub delivery: it has no delivery to find.
       // Nor has an agent's daily fire (agent:<id>:<date>), the Scheduler's own.
-      const notDelivered = (id: string) => id.startsWith("routine-signal:") || id.startsWith("agent:");
+      // Nor has an issue the Worker raised for an agent (agent-raised:#<n>), handed to its triage.
+      const notDelivered = (id: string) => ["routine-signal:", "agent:", "agent-raised:"].some((p) => id.startsWith(p));
       // A delivery's detail never changes once it exists: fetch each once.
       const known = new Map<string, DeliveryDetail & { id: string }>();
       const read = async () => {
@@ -142,8 +146,8 @@ describe("audit: every answer the orchestrator gave during the run", () => {
       // The D1 log agrees, delivery by delivery: every issue/PR in the run
       // logged only enforced, applied rows (the sandbox Worker enforces, and
       // nothing was dropped); every delivery the Worker applied has exactly
-      // one row, carrying its delivery id and event (bar two cases, two rows
-      // ending in the event it answered: LABELS.AI_REVIEWING added applies its
+      // one row, carrying its delivery id and event (bar three cases, two rows
+      // ending in the event it answered: build_triage_rated, then the step taken on it; LABELS.AI_REVIEWING added applies its
       // label rule, then the CI gate's; and release_approved, then the
       // Worker's own merge, release_merged); and the only rows no delivery caused are
       // the watchdog's own expiries.
@@ -173,7 +177,8 @@ describe("audit: every answer the orchestrator gave during the run", () => {
           const rows = logs.get(d.numbers[0]!)?.filter((r) => r.delivery_id === d.guid) ?? [];
           const labelThenGate = rows.length === 2 && rows[0]!.event === "labelled_ai_reviewing" && event !== "labelled_ai_reviewing";
           const approvedThenMerged = rows.length === 2 && rows[0]!.event === "release_approved" && event === "release_merged";
-          if (labelThenGate || approvedThenMerged) return rows[1]!.event !== event;
+          const ratedThenStep = rows.length === 2 && rows[0]!.event === "build_triage_rated" && event !== "build_triage_rated";
+          if (labelThenGate || approvedThenMerged || ratedThenStep) return rows[1]!.event !== event;
           return rows.length !== 1 || rows[0]!.event !== event;
         });
       expect(unmatched.map(line), "applied deliveries without exactly one matching row").toEqual([]);

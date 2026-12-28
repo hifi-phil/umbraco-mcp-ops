@@ -114,8 +114,8 @@ flowchart TD
   the relevant trigger label retries it with a fresh count, whether `ai-stuck`
   is still on or a person has taken it off first (#580).
 - **`ai-agent`:** a specialist agent's home issue
-  ([23](23-specialist-agents.md)). It never changes: the agent's daily fire
-  and the watchdog's expiry both leave it on, so it has no row below.
+  ([23](23-specialist-agents.md)). It never changes: the agent's daily fire,
+  its outcomes and the watchdog's expiry all leave it on, so it has no row below.
 
 The diagram shows the main paths. Every label change the rules make, with the
 events that cause it:

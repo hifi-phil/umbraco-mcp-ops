@@ -68,7 +68,7 @@ export function controlText(control: Control): { name: string; about: string; de
   const id = agentOfControl(control) ?? control;
   return {
     name: `Agent: ${id}`,
-    about: `Fires the ${id} specialist agent on its home issue (an open issue labelled ${LABELS.AI_AGENT} that carries its marker) on the schedule in agents.json. Off until switched on.`,
+    about: `Fires the ${id} specialist agent on its home issue (an open issue labelled ${LABELS.AI_AGENT} that carries its marker, made if there is none) on the schedule in agents.json, and lets it raise issues within its budget there. Off until switched on.`,
     default: false,
   };
 }
@@ -87,6 +87,11 @@ export function reposWithControlOff(db: D1Database, control: Control): Promise<S
  * where nobody touched it. */
 export function reposWithControlOn(db: D1Database, control: Control): Promise<Set<string>> {
   return controlsDb.reposWithOn(db, control);
+}
+
+/** Whether an agent is switched on for a repo. */
+export async function agentSwitchedOn(db: D1Database, owner: string, repo: string, id: string): Promise<boolean> {
+  return (await reposWithControlOn(db, agentControl(id))).has(`${owner}/${repo}`.toLowerCase());
 }
 
 /** One repo's controls, each with its row if it was ever set (no row: its default):

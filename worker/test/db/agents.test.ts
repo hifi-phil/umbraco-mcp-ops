@@ -1,120 +1,12 @@
-// The specialist agents' daily fire, end to end inside the Worker: the real
-// Scheduler and issue coordinators over a real (SQLite) database, with only
-// GitHub and the routines API faked. See 23-specialist-agents.md.
+// The specialist agents' daily fire, end to end inside the Worker
+// (agent-world.ts). See 23-specialist-agents.md.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentControl, homeMarker } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { setControl } from "../../src/controls";
 import { TRIGGER_LABELS } from "../../src/coordinate";
-import * as transitions from "../../src/db/transitions";
-import { IssueCoordinator, type IssueCoordinatorEnv } from "../../src/issue-coordinator";
-import { Scheduler, type SchedulerEnv } from "../../src/scheduler";
-import { testDb } from "./sqlite-d1";
-
-const OWNER = "hifi-phil";
-const REPO = "Forms-Test";
-const FIRE_URL = "https://routines.example/fire";
-const ID = "made-up";
-const SWITCH = agentControl(ID);
-const AGENTS_JSON = JSON.stringify({ agents: [{ id: ID, schedule: 6, hooks: ["raise"], budget: { raisesPerDay: 1 } }] });
-
-type Item = { number: number; labels: string[]; body?: string; state?: "open" | "closed"; pull_request?: object };
-const home = (over: Partial<Item> = {}): Item => ({ number: 5, labels: [LABELS.AI_AGENT], body: `The agent's home.\n${homeMarker(ID)}`, ...over });
-
-function fakeCtx() {
-  const store = new Map<string, unknown>();
-  let alarm: number | null = null;
-  const storage = {
-    get: async (key: string) => store.get(key),
-    put: async (key: string, value: unknown) => void store.set(key, value),
-    delete: async (key: string) => void store.delete(key),
-    getAlarm: async () => alarm,
-    setAlarm: async (at: number) => void (alarm = at),
-    deleteAlarm: async () => void (alarm = null),
-  };
-  return { ctx: { storage } as unknown as DurableObjectState, store };
-}
-
-/** A repo with `items` on GitHub; `fireStatus` is what the routines API answers. */
-function world(items: Item[], env: Partial<IssueCoordinatorEnv & SchedulerEnv> = {}) {
-  const w = { items, agentsJson: AGENTS_JSON as string | null, agentsStatus: 200, agentsReply: null as object | null, agentsReads: [] as string[], fireStatus: 200, listStatus: 200, fires: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[], coordinatorSees: null as string[] | null };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string, init?: RequestInit) => {
-      const method = init?.method ?? "GET";
-      if (url === FIRE_URL) {
-        if (w.fireStatus !== 200) return new Response("Try again in 30m21s.", { status: w.fireStatus });
-        w.fires.push(/route=\S+( agent=\S+)? repo=\S+ number=\d+/.exec(JSON.parse(init!.body as string).text)![0]);
-        return Response.json({});
-      }
-      const { pathname, searchParams } = new URL(url);
-      if (method === "GET" && pathname.includes("/contents/")) {
-        // The agents.json, from the ops repo's main.
-        w.agentsReads.push(`${pathname}?ref=${searchParams.get("ref")}`);
-        // Shapes from GitHub's "Get repository content" docs (docs.github.com/en/rest/repos/contents): a file's
-        // `content` is base64 wrapped with "\n" every 60 characters; errors are JSON `{message, documentation_url}`.
-        if (w.agentsStatus !== 200) return Response.json({ message: "Server Error" }, { status: w.agentsStatus });
-        if (w.agentsJson === null) return Response.json({ message: "Not Found" }, { status: 404 });
-        if (w.agentsReply) return Response.json(w.agentsReply);
-        return Response.json({ type: "file", encoding: "base64", content: (btoa(w.agentsJson).match(/.{1,60}/g) ?? []).join("\n") + "\n" });
-      }
-      if (method === "GET" && pathname.endsWith("/issues")) {
-        if (w.listStatus !== 200) return new Response("no", { status: w.listStatus });
-        const label = searchParams.get("labels")!;
-        w.listed.push(label);
-        const open = searchParams.get("state") === "open";
-        return Response.json(
-          w.items
-            .filter((i) => i.labels.includes(label) && (!open || i.state !== "closed"))
-            .map((i) => ({ title: "x", updated_at: "2020-01-01T00:00:00Z", state: "open", body: null, ...i, labels: i.labels.map((name) => ({ name })) })),
-        );
-      }
-      const n = Number(/issues\/(\d+)/.exec(pathname)?.[1]);
-      if (method === "GET" && pathname.endsWith("/labels") && w.coordinatorSees) return Response.json(w.coordinatorSees.map((name) => ({ name })));
-      if (method === "GET" && pathname.endsWith("/labels")) return Response.json(w.items.find((i) => i.number === n)!.labels.map((name) => ({ name })));
-      if (method === "GET" && pathname.endsWith("/comments")) return Response.json([]);
-      if (method === "POST" && pathname.endsWith("/comments")) {
-        w.comments.push(`#${n} ${JSON.parse(init!.body as string).body}`);
-        return Response.json({});
-      }
-      w.labelWrites.push(`${method} ${pathname}`);
-      return Response.json([]);
-    }),
-  );
-
-  const DB = testDb();
-  const coordinators = new Map<string, { it: IssueCoordinator; store: Map<string, unknown> }>();
-  const full: IssueCoordinatorEnv & SchedulerEnv = {
-    GITHUB_APP_TOKEN: "t",
-    REPO_ROUTINES_JSON: JSON.stringify({ [`${OWNER}/${REPO}`]: { fireUrl: FIRE_URL, token: "tok" } }),
-    DB,
-    MODE: "enforce",
-    WATCHDOG: "enforce",
-    ISSUE_COORDINATOR: {
-      idFromName: (name: string) => name,
-      get: (name: string) => ({ fetch: (url: string, init: RequestInit) => coordinator(name).it.fetch(new Request(url, init)) }),
-    } as unknown as DurableObjectNamespace,
-    ...env,
-  };
-  const coordinator = (name: string) => {
-    if (!coordinators.has(name)) {
-      const { ctx, store } = fakeCtx();
-      coordinators.set(name, { it: new IssueCoordinator(ctx, full), store });
-    }
-    return coordinators.get(name)!;
-  };
-  const item = (n: number) => coordinator(`${OWNER}/${REPO}#${n}`.toLowerCase());
-  const { ctx, store } = fakeCtx();
-  return Object.assign(w, {
-    DB,
-    item,
-    store,
-    scheduler: new Scheduler(ctx, full),
-    turn: (on: boolean) => setControl(DB, OWNER, REPO, SWITCH, on, "octo"),
-    log: async (n: number) => (await transitions.forIssue(DB, OWNER, REPO, n)).filter((r) => r.event !== "control_changed"),
-  });
-}
+import { home, ID, OWNER, REPO, world } from "./agent-world";
 
 const FIRED = `route=${ROUTINES.AGENT} agent=${ID} repo=${OWNER}/${REPO} number=5`;
 const at = (iso: string) => vi.setSystemTime(new Date(iso));
@@ -325,17 +217,54 @@ describe("the daily fire", () => {
 describe("skips", () => {
   const skips = async (w: ReturnType<typeof world>) => (await w.log(0)).map((r) => [r.event, r.dropped_reason]);
 
-  it("no home issue: logged once a day, and fired as soon as there is one", async () => {
+  it("no home issue: the Worker makes one, with its label on, and fires it at once; only once", async () => {
     const elsewhere = [home({ body: "no marker" }), home({ number: 6, pull_request: {} })];
     const w = world(elsewhere);
+    await w.scheduler.alarm();
+    expect(w.created, "switched off: none").toEqual([]);
     await w.turn(true);
     await w.scheduler.alarm();
     await w.scheduler.alarm();
-    expect(w.fires).toEqual([]);
-    expect(await skips(w)).toEqual([["agent_skipped", "no home issue"]]);
-    w.items = [home()];
+    at("2026-12-29T05:05:00Z");
     await w.scheduler.alarm();
-    expect(w.fires).toEqual([FIRED]);
+    expect(w.created).toEqual([{ number: 100, title: `Specialist agent: ${ID}`, body: expect.stringContaining(homeMarker(ID)), labels: [LABELS.AI_AGENT] }]);
+    expect(w.fires).toEqual(Array(2).fill(FIRED.replace("number=5", "number=100")));
+    expect((await w.log(0)).map((r) => [r.event, r.actor, r.to_effect])).toEqual([["agent_home_created", "scheduler", JSON.stringify({ agent: ID, issue: 100 })]]);
+  });
+
+  it.each([
+    ["closed", { state: "closed" as const }, "home issue closed"],
+    ["stripped of its label", { labels: [] }, "home issue #100 has lost its label or marker"],
+    ["stripped of its marker", { body: "" }, "home issue #100 has lost its label or marker"],
+  ])("the home issue it made was %s: skipped, never made again", async (_n, change, reason) => {
+    const w = world([]);
+    await w.turn(true);
+    await w.scheduler.alarm();
+    Object.assign(w.items[0]!, change);
+    at("2026-12-29T05:05:00Z");
+    await w.scheduler.alarm();
+    await w.scheduler.alarm();
+    expect(w.created).toHaveLength(1);
+    expect(w.fires).toHaveLength(1);
+    expect((await skips(w)).slice(1)).toEqual([["agent_skipped", reason]]);
+  });
+
+  it("the home issue it made was deleted: a new one", async () => {
+    const w = world([]);
+    await w.turn(true);
+    await w.scheduler.alarm();
+    w.items.length = 0;
+    at("2026-12-29T05:05:00Z");
+    await w.scheduler.alarm();
+    expect(w.created).toHaveLength(2);
+  });
+
+  it("in shadow no home issue is made", async () => {
+    const w = world([], { MODE: "shadow" });
+    await w.turn(true);
+    await w.scheduler.alarm();
+    expect(w.created).toEqual([]);
+    expect(await skips(w)).toEqual([["agent_skipped", "no home issue"]]);
   });
 
   it("home issue closed: logged and skipped; an open one beside it is used", async () => {
