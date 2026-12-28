@@ -28,5 +28,9 @@ expect_fail plain "description is"
 expect_fail crlf "description is"
 expect_fail space "description is"
 expect_fail nofm "no frontmatter description"
+# specialist-agents: an agent skill must carry every section of the template.
+node "$here/check.mjs" "$here/test/ok" >/dev/null || { echo "FAIL: agent skill with every section flagged"; fail=1; }
+out="$(node "$here/check.mjs" "$here/test/missing")"; rc=$?
+{ [ "$rc" -eq 1 ] && grep -q 'missing the template section "## Limits"' <<<"$out"; } || { echo "FAIL: agent skill missing a section not flagged"; fail=1; }
 [ "$fail" -eq 0 ] && echo "skill-lint self-test: ok"
 exit "$fail"

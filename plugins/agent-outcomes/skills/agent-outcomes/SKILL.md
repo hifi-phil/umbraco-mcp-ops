@@ -107,6 +107,8 @@ never skip your loop's real action because you reported an outcome.
 | `rework-loop` | `rework_no_change` | `{"outcome":"rework_no_change","reason":"<one line>"}` | Its closing comment on the PR when there is nothing to push; the orchestrator takes `auto-reworking` off |
 | `merge-flow` | `merge_blocked` | `{"outcome":"merge_blocked","reason":"<one line>"}` | Its comment on the PR on a hard block the orchestrator's gate missed; the orchestrator swaps `auto-merging` for `merge-blocked` and comments the reason |
 | `issue-discuss-loop` | `discussion_capped` | `{"outcome":"discussion_capped"}` | Its comment on the issue at the round cap; the orchestrator takes `ai-discussing` off |
+| `agent-<id>` | `agent_issue_proposed` | `{"outcome":"agent_issue_proposed","agent":"<id>","title":"<issue title>","body":"<issue body>"}` | A specialist agent's `raise` hook, once it has written one issue that clears the evidence bar |
+| `agent-<id>` | `agent_noop` | `{"outcome":"agent_noop","agent":"<id>","reason":"<one or two sentences>"}` | A specialist agent's `raise` hook, when nothing clears the bar |
 
 `<status>` is one of `fixed`, `answered`, `answered (note)`, `answered (settled)`, `still open` (refused on a `review_passed`). `rounds` must match the rounds file `review-loop`'s `earlier-rounds` script wrote: its head, its base, and one status per thread in it, plus one per `unthreaded` finding (a body-only finding, id `body:<review id>:<n>`).
 
