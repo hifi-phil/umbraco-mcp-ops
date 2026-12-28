@@ -57,8 +57,20 @@ The fire names the PR (`route=merge-triage … number=<n>`). Check it's still op
    {"outcome":"merge_triage_tiered","tier":"<a|b|c|d>","head":"<the full head SHA the script rated>","driver":"<file: why>"}
    ```
 
-   Take `head` from `/tmp/merge-triage.json`. The orchestrator merges only that commit. In the
-   comment text, put the script's one-line summary and any raise you made.
+   Take `head` from `/tmp/merge-triage.json`. The orchestrator merges only that commit. Build the comment in this order:
+   1. One line, `Merge triage report: tier <tier>. Evidence below.`
+   2. A collapsed block holding the script's one-line summary and any raise you made, with a blank line after `<summary>` so Markdown renders inside it:
+
+      ```
+      <details>
+      <summary>Evidence</summary>
+
+      ...
+      </details>
+      ```
+
+      The evidence must not contain a `json` code fence: `parseOutcomeArtifact` reads the first one in the comment.
+   3. After `</details>`, the marker and fenced JSON that `post-outcome.sh` prints, unchanged.
 
 The orchestrator doesn't re-check your rating, so it has to be right:
 - a guardrail file always makes the PR tier a;

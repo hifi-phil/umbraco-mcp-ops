@@ -72,9 +72,25 @@ The fire names the issue (`route=build-triage … number=<n>`). Check it's still
    ```
 
    It prints the outcome JSON. Don't edit it.
-5. **Report.** Post that outcome, as printed, with the `agent-outcomes` skill. In the comment text,
-   give each question's answer on one line, then the `rests_on` list with each item's status and
-   evidence.
+5. **Report.** Post that outcome, as printed, with the `agent-outcomes` skill. `reason` goes into
+   the orchestrator's comment as it stands, so write it for the person reading the issue. Build
+   the comment in this order:
+   1. One line, `Build triage report: <verdict>. Evidence below.`
+   2. A collapsed block holding each question's answer on one line, then the `rests_on` list with
+      each item's status and evidence. Leave a blank line after `<summary>` so Markdown renders
+      inside it:
+
+      ```
+      <details>
+      <summary>Evidence</summary>
+
+      1. ...
+      </details>
+      ```
+
+      The evidence must not contain a `json` code fence: `parseOutcomeArtifact` reads the first
+      one in the comment.
+   3. After `</details>`, the marker and fenced JSON that `post-outcome.sh` prints, unchanged.
 
 The orchestrator doesn't re-check the verdict. With the repo's `auto_build` switch on, `build`
 starts a build at once. That's why `decide.mjs` gives it only when nothing the plan rests on is
