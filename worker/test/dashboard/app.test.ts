@@ -277,6 +277,17 @@ describe("a repo's settings and switches", () => {
     expect(html).toContain("only logs what it would re-fire (shadow)");
   });
 
+  it("merge triage and each auto-merge tier are off by default, with a Turn on form, and a person can switch merge triage on", async () => {
+    const db = testDb();
+    const html = await (await get(db, `/status/repo?repo=${OPS}`)).text();
+    for (const name of ["Merge triage", "Auto-merge tier d", "Auto-merge tier c", "Auto-merge tier b"]) expect(html).toContain(name);
+    expect(html.match(/<span class="tag quiet">Off<\/span>/g)).toHaveLength(4);
+    expect(html.match(/name="enabled" value="1"/g)).toHaveLength(4);
+    const res = await post(db, { repo: OPS, control: "merge_triage", enabled: "1" }, { ...(await person()), Origin: "http://localhost" });
+    expect(res.status).toBe(303);
+    expect(await controls.forRepo(db, "hifi-phil", "umbraco-mcp-ops")).toMatchObject([{ control: "merge_triage", enabled: 1, updated_by: "octo" }]);
+  });
+
   it("not an attached repo: a 404 page", async () => {
     const res = await get(testDb(), "/status/repo?repo=evil/repo");
     expect(res.status).toBe(404);

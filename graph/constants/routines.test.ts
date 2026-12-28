@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { ALL_ROUTINES, ROUTINES } from "./routines";
 
 describe("ROUTINES — the absolute list", () => {
-  it("has exactly the seven loop routines, none blank or duplicated", () => {
-    expect(ALL_ROUTINES).toHaveLength(7);
-    expect(new Set(ALL_ROUTINES).size).toBe(7);
+  it("has exactly the eight loop routines, none blank or duplicated", () => {
+    expect(ALL_ROUTINES).toHaveLength(8);
+    expect(new Set(ALL_ROUTINES).size).toBe(8);
     expect(ALL_ROUTINES.every((r) => r.length > 0)).toBe(true);
   });
 

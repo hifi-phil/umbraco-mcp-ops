@@ -21,6 +21,10 @@ export const ROUTINES = {
   // posts the release note, merges main back into dev, and reports
   // release_published with the tag.
   RELEASE_PUBLISH: "release-publish",
+  // Rates a reviewed PR's blast radius (graph/merge-triage.ts) and reports
+  // merge_triage_tiered; never reviews code, never writes labels. Fired from
+  // LABELS.AI_MERGE_TRIAGING on repos with triage switched on.
+  MERGE_TRIAGE: "merge-triage",
 } as const;
 
 export type Routine = (typeof ROUTINES)[keyof typeof ROUTINES];

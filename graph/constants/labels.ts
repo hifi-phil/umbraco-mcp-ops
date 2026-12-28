@@ -48,11 +48,16 @@ export const LABELS = {
   // (LABELS.AUTO_MERGING), ask for changes (LABELS.AUTO_REWORKING) or run the
   // review again (LABELS.AI_REVIEWING), and the label comes off.
   READY_FOR_REVIEW: "ready-for-review",
+  // A PR the review passed, on a repo with triage switched on: merge-triage rates
+  // its blast radius (a to d), then the Worker either merges it
+  // (LABELS.AUTO_MERGING, when the repo allows that tier) or hands it to a
+  // person (LABELS.READY_FOR_REVIEW). See graph/merge-triage.ts.
+  AI_MERGE_TRIAGING: "ai-merge-triaging",
 } as const;
 
 export type Label = (typeof LABELS)[keyof typeof LABELS];
 
-/** Same twelve values as LABELS, as an array — for anything that needs to
+/** Same thirteen values as LABELS, as an array — for anything that needs to
  * iterate all of them (a dashboard, a check against a live repo's actual
  * label set, a "does this string name a tracked label" guard). */
 export const ALL_LABELS: readonly Label[] = Object.values(LABELS);

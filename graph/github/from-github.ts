@@ -183,6 +183,8 @@ export function translate(payload: WebhookPayload, { botLogin = BOT_LOGIN }: { b
             return EVENTS.REVIEW_FINDINGS;
           case "review_blocked":
             return EVENTS.REVIEW_BLOCKED;
+          case "merge_triage_tiered":
+            return EVENTS.MERGE_TRIAGE_TIERED;
           case "rework_no_change":
             return EVENTS.REWORK_NO_CHANGE;
           case "merge_blocked":

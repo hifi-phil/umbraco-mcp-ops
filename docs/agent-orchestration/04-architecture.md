@@ -123,16 +123,24 @@ events that cause it:
 | `ai-blocked` | `ai-reviewing` | `labelled_ai_reviewing` |
 | `ai-blocked` | `ai-stuck` | `wrong_base` |
 | `ai-discussing` | (none) | `discussion_capped` |
+| `ai-merge-triaging` | (closed) | `merged` |
+| `ai-merge-triaging` | `ai-reviewing` | `labelled_ai_reviewing` |
+| `ai-merge-triaging` | `ai-stuck` | `wrong_base` |
+| `ai-merge-triaging` | `auto-merging` | `merge_triage_allowed`, `labelled_auto_merging` |
+| `ai-merge-triaging` | `auto-reworking` | `labelled_auto_reworking` |
+| `ai-merge-triaging` | `ready-for-review` | `merge_triage_held`, `watchdog_expired` |
 | `ai-ready` | `ai-blocked` | `build_blocked` |
 | `ai-ready` | `ai-stuck` | `watchdog_expired` |
 | `ai-ready` | `pr-open` | `build_succeeded` |
 | `ai-reviewing` | `ai-blocked` | `review_blocked` |
+| `ai-reviewing` | `ai-merge-triaging` | `review_passed_merge_triage` |
 | `ai-reviewing` | `ai-stuck` | `rework_cap_reached`, `watchdog_expired` |
 | `ai-reviewing` | `auto-reworking` | `review_ci_failed`, `review_findings` |
 | `ai-reviewing` | `ready-for-review` | `review_passed` |
 | `ai-stuck` | (closed) | `release_published`, `merged` |
 | `ai-stuck` | (none) | `rework_no_change`, `release_blocked`, `rework_pushed` |
 | `ai-stuck` | `ai-blocked` | `build_blocked`, `review_blocked` |
+| `ai-stuck` | `ai-merge-triaging` | `review_passed_merge_triage` |
 | `ai-stuck` | `ai-ready` | `labelled_ai_ready` |
 | `ai-stuck` | `ai-reviewing` | `labelled_ai_reviewing` |
 | `ai-stuck` | `auto-merging` | `labelled_auto_merging` |

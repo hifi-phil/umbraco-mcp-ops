@@ -315,6 +315,68 @@ export const rules: Rule[] = [
     to: label(LABELS.READY_FOR_REVIEW), // waiting for a person
     verifiedBy: "external-judgment", // review-loop's verdict
   },
+  // --- triage (graph/merge-triage.ts): only on repos with triage switched on ---
+  // coordinate/ raises REVIEW_PASSED_MERGE_TRIAGE in place of REVIEW_PASSED there.
+  {
+    from: LABELS.AI_REVIEWING,
+    on: EVENTS.REVIEW_PASSED_MERGE_TRIAGE,
+    to: label(LABELS.AI_MERGE_TRIAGING),
+    run: ROUTINES.MERGE_TRIAGE,
+    verifiedBy: "external-judgment", // review-loop's verdict
+  },
+  {
+    // merge-triage reported: its run is over (no `run`, so the pending fire
+    // clears). coordinate/merge-triage.ts then raises MERGE_TRIAGE_ALLOWED or MERGE_TRIAGE_HELD.
+    from: LABELS.AI_MERGE_TRIAGING,
+    on: EVENTS.MERGE_TRIAGE_TIERED,
+    to: noop,
+    verifiedBy: "external-judgment", // merge-triage's rating
+  },
+  {
+    // The repo lets this tier merge itself, no guardrail file, the head is the
+    // one rated, and the merge gate is clear: merge-flow, as on a person's approval.
+    from: LABELS.AI_MERGE_TRIAGING,
+    on: EVENTS.MERGE_TRIAGE_ALLOWED,
+    to: label(LABELS.AUTO_MERGING),
+    run: ROUTINES.MERGE_FLOW,
+    verifiedBy: "deterministic", // the Worker's own floor, policy and gate checks on the rated tier
+  },
+  {
+    from: LABELS.AI_MERGE_TRIAGING,
+    on: EVENTS.MERGE_TRIAGE_HELD,
+    to: label(LABELS.READY_FOR_REVIEW), // a person decides, as without triage
+    verifiedBy: "deterministic",
+  },
+  {
+    // A triage that never reported costs nothing but the automation: the PR
+    // goes to a person, not to LABELS.AI_STUCK.
+    from: LABELS.AI_MERGE_TRIAGING,
+    on: EVENTS.WATCHDOG_EXPIRED,
+    to: label(LABELS.READY_FOR_REVIEW),
+    verifiedBy: "deterministic",
+  },
+  // A person can act while triage runs, as from LABELS.READY_FOR_REVIEW.
+  {
+    from: LABELS.AI_MERGE_TRIAGING,
+    on: EVENTS.LABELLED_AUTO_MERGING,
+    to: label(LABELS.AUTO_MERGING),
+    run: ROUTINES.MERGE_FLOW,
+    verifiedBy: "external-judgment",
+  },
+  {
+    from: LABELS.AI_MERGE_TRIAGING,
+    on: EVENTS.LABELLED_AUTO_REWORKING,
+    to: label(LABELS.AUTO_REWORKING),
+    run: ROUTINES.REWORK_LOOP,
+    verifiedBy: "external-judgment",
+  },
+  {
+    from: LABELS.AI_MERGE_TRIAGING,
+    on: EVENTS.LABELLED_AI_REVIEWING,
+    to: label(LABELS.AI_REVIEWING),
+    verifiedBy: "external-judgment",
+  },
+  { from: LABELS.AI_MERGE_TRIAGING, on: EVENTS.MERGED, to: close, verifiedBy: "deterministic" },
   // A person's move on a PR the review passed. Each takes LABELS.READY_FOR_REVIEW
   // off: they approve the merge, ask for changes, or run the review again; or
   // the PR merges.
@@ -472,7 +534,7 @@ export const rules: Rule[] = [
   // raises WRONG_BASE in place of the label's own rule: nothing fires and the
   // PR goes to a person. Keyed on every state a PR trigger label has a rule
   // from (graph.test.ts keeps the two in step).
-  ...(["none", LABELS.READY_FOR_REVIEW, LABELS.MERGE_BLOCKED, LABELS.AI_BLOCKED, LABELS.AI_STUCK] as const).map(
+  ...(["none", LABELS.READY_FOR_REVIEW, LABELS.AI_MERGE_TRIAGING, LABELS.MERGE_BLOCKED, LABELS.AI_BLOCKED, LABELS.AI_STUCK] as const).map(
     (from): Rule => ({
       from,
       on: EVENTS.WRONG_BASE,
@@ -510,6 +572,13 @@ export const rules: Rule[] = [
   { from: LABELS.AI_STUCK, on: EVENTS.REWORK_PUSHED, to: unlabel, verifiedBy: "deterministic" },
   { from: LABELS.AI_STUCK, on: EVENTS.MERGED, to: close, verifiedBy: "deterministic" },
   { from: LABELS.AI_STUCK, on: EVENTS.REVIEW_PASSED, to: label(LABELS.READY_FOR_REVIEW), verifiedBy: "external-judgment" },
+  {
+    from: LABELS.AI_STUCK,
+    on: EVENTS.REVIEW_PASSED_MERGE_TRIAGE,
+    to: label(LABELS.AI_MERGE_TRIAGING),
+    run: ROUTINES.MERGE_TRIAGE,
+    verifiedBy: "external-judgment",
+  },
   { from: LABELS.AI_STUCK, on: EVENTS.REVIEW_BLOCKED, to: label(LABELS.AI_BLOCKED), verifiedBy: "external-judgment" },
   {
     from: LABELS.AI_STUCK,
