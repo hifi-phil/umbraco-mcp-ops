@@ -15,7 +15,7 @@ import { reviewFindings, reviewGate } from "./review-gate";
 import { exportWorkLog, handOffMerged, handOffRelease, handOffReview, prMerged, released } from "./stages";
 import { releaseApproved, retryReleasePublish, trustedAuthor } from "./release";
 import { mergeTriageTiered } from "./merge-triage";
-import { buildTriageRated, buildTriageRequest } from "./build-triage";
+import { buildTriageAfterDiscussion, buildTriageRated, buildTriageRequest } from "./build-triage";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { alreadyApplied, logDeduped, rememberApplied, reportedOutcome } from "./outcome-dedupe";
 import { safeRef, targetsDefaultBranch } from "./base-guard";
@@ -106,6 +106,10 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     const requested = await buildTriageRequest(deps, input);
     if (!requested) return { outcome: "no_event" };
     input = requested;
+  }
+  // A discussion ended (a person took LABELS.AI_DISCUSSING off): triage the agreed body.
+  if (input.payload.action === "issues.unlabeled" && input.payload.label?.name === LABELS.AI_DISCUSSING) {
+    input = (await buildTriageAfterDiscussion(deps, input)) ?? input;
   }
 
   const botLogin = await deps.botLogin();

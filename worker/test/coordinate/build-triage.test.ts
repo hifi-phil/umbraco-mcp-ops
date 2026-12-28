@@ -122,6 +122,55 @@ describe("build_triage_rated", () => {
   });
 });
 
+describe("the cap on builds triage starts", () => {
+  it("below the cap, a build verdict starts the build", async () => {
+    const d = triaging({ buildTriageControls: controls({ autoBuild: true }), openWithLabel: vi.fn(async (_o: string, _r: string, l: string) => (l === LABELS.AI_REVIEWING ? [7] : [])) });
+    expect(await coordinateWebhook(d, rated({ verdict: "build", reason: "Clear." }))).toMatchObject({ event: EVENTS.BUILD_TRIAGE_BUILD });
+  });
+
+  it("at the cap, it's only recommended, saying why", async () => {
+    // The same PR under two labels counts once.
+    const d = triaging({
+      buildTriageControls: controls({ autoBuild: true }),
+      openWithLabel: vi.fn(async (_o: string, _r: string, l: string) => (l === LABELS.AI_READY ? [5] : l === LABELS.AI_REVIEWING ? [7] : [7])),
+    });
+    expect(await coordinateWebhook(d, rated({ verdict: "build", reason: "Clear." }))).toMatchObject({ event: EVENTS.BUILD_TRIAGE_RECOMMENDED });
+    expect(d.fireRoutine).not.toHaveBeenCalled();
+    expect(d.commentOnIssue).toHaveBeenCalledWith(OWNER, REPO, ISSUE, expect.stringMatching(/already has 2 builds in flight \(triage starts at most 2\)/));
+  });
+
+  it("builds aren't counted when nothing would start", async () => {
+    const d = triaging();
+    await coordinateWebhook(d, rated({ verdict: "build", reason: "Clear." }));
+    expect(d.openWithLabel).not.toHaveBeenCalled();
+  });
+});
+
+describe("re-triage when a discussion ends", () => {
+  const unlabelled = (sender: "User" | "Bot", labels: string[] = []) =>
+    input({
+      deliveryId: `d-unlabel-${sender}`,
+      payload: { action: "issues.unlabeled", label: { name: LABELS.AI_DISCUSSING }, sender: { login: sender === "Bot" ? "bot" : "hifi-phil", type: sender }, issue: { state: "open", is_pr: false }, labels },
+    });
+
+  it("a person taking AI_DISCUSSING off, with no lane chosen, triages the agreed body", async () => {
+    const d = fresh();
+    expect(await coordinateWebhook(d, unlabelled("User"))).toMatchObject({ outcome: "applied", event: EVENTS.BUILD_TRIAGE_REQUESTED });
+    expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, ISSUE, ROUTINES.BUILD_TRIAGE);
+  });
+
+  it("not when the Worker took it off, a lane was chosen, or the switch is off", async () => {
+    for (const [d, i] of [
+      [fresh(), unlabelled("Bot")],
+      [fresh({ getLabels: vi.fn(async () => [LABELS.AI_READY]) }), unlabelled("User", [LABELS.AI_READY])],
+      [fakeDeps({ getLabels: vi.fn(async () => []) }), unlabelled("User")],
+    ] as const) {
+      await coordinateWebhook(d, i);
+      expect(d.fireRoutine).not.toHaveBeenCalledWith(OWNER, REPO, ISSUE, ROUTINES.BUILD_TRIAGE);
+    }
+  });
+});
+
 describe("leaving AI_BLOCKED", () => {
   it("a person adding AI_READY to a held issue starts the build", async () => {
     const d = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_BLOCKED, LABELS.AI_READY]) });

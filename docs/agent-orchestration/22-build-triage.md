@@ -4,7 +4,7 @@
 
 ---
 
-**Status:** Phase 1 built, off by default on every repo. **Date:** 28-12-2026
+**Status:** Phase 1 built; the evidence rule (`decide.mjs`) and the overlap check added after the backtest. Off by default on every repo. **Date:** 28-12-2026
 
 Merge triage ([21](21-merge-triage.md)) asks how far a bad PR would spread. Build triage asks the
 question before that: **may this issue go straight to a build, and if not, where should it go?**
@@ -28,22 +28,30 @@ Build triage may use merge triage's path rules as one input (question 5), but no
 
 ## What it judges
 
-Each question is narrow, which is where Jev did well in [21](21-merge-triage.md). The agent checks
-the answers against the issue and the code, and may move the verdict towards a person, never away.
+The agent answers four questions and lists the evidence. A script, `decide.mjs`, then turns that
+into the verdict by a fixed rule, because in the backtest the agent alone said `build` while
+listing unverified claims in 16 of 23 runs.
 
-**Phase 1 asks questions 1–3,** answered by the build-triage agent alone, with no script or Jev
-yet. It doesn't report `hold`. Questions 4–6, `hold` and Jev come after the backtest.
-
-1. **Clear enough to build?** A concrete goal, testable requirements, a way to verify. If not:
+1. **Does it need a decision only a person can make?** Scope, preference, policy, pricing,
+   anything outward-facing, or guardrails. If so: `person`, naming the decision.
+2. **Clear enough to build?** A concrete goal, testable requirements, a way to verify. If not:
    `discuss`.
-2. **One problem?** If it holds several, it needs splitting: `discuss`.
-3. **Does it need a decision only a person can make?** Scope, preference, policy, pricing,
-   anything outward-facing. If so: `person`, naming the decision.
-4. **Can it be proven before merge?** If only a live run can show it works: `person`.
-5. **How far will the change reach?** Predict the files it will touch and run them through merge
-   triage's path rules. Guardrails or core: `person`.
-6. **Does it overlap open work?** A duplicate issue, or the same files as an open PR or a build in
-   progress: `hold`, naming which. Two builds on the same files conflict.
+3. **One problem?** If it holds several, it needs splitting: `discuss`.
+4. **Does it overlap open work?** The same files as an open PR: `hold`, naming it. Two builds on
+   the same files conflict.
+
+**What the plan rests on.** Every claim about the code, and every assumption about behaviour the
+code can't show (a GitHub or MCP API, a branch's protection, what another tool returns, when a hook
+or session fires, what the cloud builder can see). Each is marked `verified` (read in the code),
+`sample` (the issue quotes a real sample) or `unverified`. Anything `unverified` means `discuss`:
+settling those is what the discussion is for. `build` needs everything verified or sampled.
+
+The order is `person`, then `hold`, then `discuss`, then `build`. Anything malformed or missing
+counts against `build`.
+
+The backtest dropped two questions from the first design. "Can it be proven before merge?" is
+covered by the evidence list. "How far will the change reach?" is covered by keeping `auto_build`
+off on repos whose issues change the orchestrator itself (see [Phases](#phases)).
 
 ## Verdicts and labels
 
@@ -102,34 +110,60 @@ to leave room for:
 
 ## Proving it
 
-The same approach as merge triage: a backtest on past issues whose outcome is known, before any
-switch beyond `build_triage` goes on.
+Run on 28-12-2026, with the scripts and labels in `scripts/build-triage-backtest/`.
 
-- **Should have been `build`:** built, passed review in one or two rounds, merged.
-- **Should have been `discuss`:** needed a scope update, hit the review cap, or got stuck.
-- **Should have been `person`:** a person overrode the loop, or closed the issue or PR.
+**What went wrong before triage.** Across umbraco-mcp-ops and the Forms test repo, 139 issues went
+through a loop. Of the 107 settled, 78 built cleanly and 29 went wrong (3 or more finding rounds,
+stuck, blocked, or closed). A hand check of those 29 found the main cause:
+- the issue, in 13;
+- the builder, in 6;
+- infrastructure, in 5;
+- a person's decision, in 4;
+- the reviewer, in 1.
 
-The set comes from the issues in umbraco-mcp-ops and the Forms test repo, with outcomes from the D1
-transitions log. Compare plain rules, Jev and Sonnet on questions 1–3.
+The issue's faults were rarely vagueness. They were unchecked claims about runtime behaviour, stated
+as fact: GitHub's protection and approval rules, a sync PR's head branch, a transcript's shape, a
+file the cloud builder can't see. 12 of the 13 changed the orchestrator itself.
 
-**The bar for `auto_build`:** no issue triaged `build` that later got stuck or hit the review cap.
-Recall matters less: a missed `build` only costs a person a label.
+**Judges compared** on the issue as first written:
+- **Text only** (Sonnet with no tools, or Jev on the same questions) can't tell them apart.
+  Sonnet said `build` on 11 of the 13 issue-fault cases and 12 of 13 matched clean builds. No Jev
+  threshold gave zero wrong builds.
+- **The skill reading the code** let 5 of the 13 through. Adding the runtime-behaviour check let 4
+  through.
+- **The skill with `decide.mjs`**, the shipped rule, on 26 ops issues (the 13 plus 13 clean
+  builds from the same period) and 37 Forms issues:
+  - Forms: 14% `build`, 76% `discuss`, 11% `person`. No wrong build.
+  - Ops: 31% `build`, 58% `discuss`, 12% `person`. One wrong build, #503. Its flaw (an item outside
+    the diff can't take an inline comment) wasn't a claim in the issue, and the issue changed
+    review-loop's own rules.
+
+**Targets,** as a share of new issues:
+- 20–30% straight to a build;
+- 50–60% discussed, then built;
+- the rest, the smallest share, to a person.
+
+Forms is close already. Better-grounded issues at the source (an authoring agent that quotes real
+samples) are how `build` rises, not a looser rule.
 
 ## Phases
 
-1. **Shadow:** `build_triage` on for one repo; verdicts are comments only. Compare them with what
-   the person then does.
+1. **Shadow:** `build_triage` on, with verdicts as comments only. On since 28-12-2026 on the Forms
+   test repo.
 2. **`auto_discuss`:** discussion is cheap and reversible, so it goes first.
-3. **`auto_build`:** only once the backtest and the shadow phase meet the bar above.
-
-Start with questions 1–3 and the trust check. Questions 4–6 add the most once issues arrive
-without a person writing them.
+3. **`auto_build`,** on repos like Forms, once these are in place:
+   - **re-triage when a discussion ends:** a trusted actor removing `ai-discussing` runs triage
+     again on the agreed body, so an agreed plan builds without an `ai-ready` step;
+   - **a cap on auto-started builds per repo** (1, then 2), reusing the Worker's fire deferral, so
+     a burst of issues can't trip the routine fire limit.
+4. **Never on umbraco-mcp-ops.** Its issues change the orchestrator itself, like tier a in merge
+   triage.
 
 ## Still to do
 
-- The backtest, then questions 4–6, `hold` and Jev.
-- Re-triage on `issues.edited` while an issue is untriaged.
-- Switch `build_triage` on for one repo for the shadow phase.
+- Re-triage when `ai-discussing` is removed, and on `issues.edited` while an issue is untriaged.
+- The per-repo cap on auto-started builds.
+- Measure the three shares per repo against the targets.
 
 ## Out of scope
 
