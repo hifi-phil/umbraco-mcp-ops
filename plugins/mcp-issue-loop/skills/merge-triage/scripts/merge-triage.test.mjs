@@ -26,6 +26,7 @@ test("paths: guardrails, core, tests, features, docs", () => {
   assert.equal(pathTier("README.md")?.tier, "d");
   for (const p of ["CLAUDE.md", "worker/CLAUDE.md", "AGENTS.md"]) assert.equal(pathTier(p)?.tier, "b", p);
   for (const p of ["tests/CLAUDE.md", "evals/AGENTS.md", "src/foo/__tests__/CLAUDE.md"]) assert.equal(pathTier(p)?.tier, "b", p);
+  assert.equal(pathTier("tests/a\nb/CLAUDE.md")?.tier, "b");
   assert.equal(pathTier("e2e/CLAUDE.md")?.tier, "a");
   assert.equal(pathTier("tests/foo.test.ts")?.tier, "c");
   for (const p of ["CONTRIBUTING.md", "docs/x.md", "NOTCLAUDE.md"]) assert.equal(pathTier(p)?.tier, "d", p);
