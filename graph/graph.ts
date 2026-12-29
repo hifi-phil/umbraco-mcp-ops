@@ -159,12 +159,14 @@ export const rules: Rule[] = [
   },
   {
     // Each trusted reply fires the next round; the state doesn't change.
-    // Leaving LABELS.AI_DISCUSSING stays human-owned: no outbound rule for that.
+    // Leaving LABELS.AI_DISCUSSING is a person's, bar the round cap
+    // (DISCUSSION_CAPPED) and an agent's own issue (AGENT_PLAN_AGREED and the
+    // two after it, below).
     from: LABELS.AI_DISCUSSING,
     on: EVENTS.DISCUSSION_REPLY,
     to: noop,
     run: ROUTINES.ISSUE_DISCUSS_LOOP,
-    verifiedBy: "external-judgment", // a human wrote the reply
+    verifiedBy: "external-judgment", // a human, or the agent that raised the issue, wrote the reply
   },
   {
     // auto-release-loop's Step 4 closes the issue on publish, with the
@@ -620,6 +622,15 @@ export const rules: Rule[] = [
   { from: LABELS.AI_AGENT, on: EVENTS.AGENT_NOOP, to: noop, verifiedBy: "external-judgment" },
   // The watchdog only ends the run: never LABELS.AI_STUCK, tomorrow's fire is the retry.
   { from: LABELS.AI_AGENT, on: EVENTS.WATCHDOG_EXPIRED, to: noop, verifiedBy: "deterministic" },
+
+  // The discussion on an issue an agent raised (coordinate/agent-discuss.ts): the
+  // agent is the other side of it. issue-discuss-loop's comment fires the agent,
+  // whose answer is a DISCUSSION_REPLY and so fires the next round.
+  { from: LABELS.AI_DISCUSSING, on: EVENTS.AGENT_DISCUSS_REQUESTED, to: noop, run: ROUTINES.AGENT, verifiedBy: "deterministic" }, // the comment's signature, the issue's marker and the repo's switch
+  { from: LABELS.AI_DISCUSSING, on: EVENTS.AGENT_DISCUSS_CAPPED, to: label(LABELS.AI_BLOCKED), verifiedBy: "deterministic" }, // the Worker's own count of its replies
+  // coordinate/ checked who reported it and that nobody else spoke last; it then re-triages the agreed body.
+  { from: LABELS.AI_DISCUSSING, on: EVENTS.AGENT_PLAN_AGREED, to: unlabel, verifiedBy: "external-judgment" },
+  { from: LABELS.AI_DISCUSSING, on: EVENTS.AGENT_NEEDS_PERSON, to: label(LABELS.AI_BLOCKED), verifiedBy: "external-judgment" },
 
   // --- a PR into the wrong base (#578) ---
   // A loop PR never targets the repo's default branch (which branch it should

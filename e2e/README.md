@@ -122,6 +122,9 @@ re-checks a gate that still reads "CI running".
   home issue, and the watchdog ends the run with `ai-agent` still on.
 - An agent's proposal (hint `agent_propose`), with `build_triage` on → the Worker raises the issue, which goes
   to `ai-build-triaging`. It runs alone, after the others: the switch would triage their issues too.
+- An agent in the discussion on its own issue: a round fires it, its answer starts the next round, and its
+  agreement takes `ai-discussing` off and re-triages. The driver posts the agent's reports, since they count only
+  from a user and the stub is a bot. Skipped until an agent in `agents.json` has the `discuss` hook.
 - The real `agent-outcomes` hook (`driver/hook.ts` runs it, as a routine
   session would, against the deployed Worker):
   1. Its heartbeat is quoted by the expiry.

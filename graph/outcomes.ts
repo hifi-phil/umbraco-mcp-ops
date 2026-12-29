@@ -51,7 +51,13 @@ export type Outcome =
   | { outcome: "agent_issue_proposed"; agent: string; title: string; body: string }
   // Or nothing to raise. A malformed proposal reads as this too, so it still
   // ends the run; `agent` is null when the report names none.
-  | { outcome: "agent_noop"; agent: string | null; reason: string };
+  | { outcome: "agent_noop"; agent: string | null; reason: string }
+  // The same agent, in the discussion on an issue it raised
+  // (coordinate/agent-discuss.ts): an answer; that the plan is agreed; or a
+  // decision only a person can make.
+  | { outcome: "agent_reply"; agent: string }
+  | { outcome: "agent_plan_agreed"; agent: string }
+  | { outcome: "agent_needs_person"; agent: string; decision: string };
 
 /** A proposed issue's limits, inside GitHub's own (256 and 65536). */
 export const MAX_PROPOSED_TITLE = 200;
@@ -133,6 +139,10 @@ export function parseOutcomeShape(value: unknown): Outcome | null {
   if (v.outcome === "agent_issue_proposed") return parseProposal(v);
   if (v.outcome === "agent_noop" && typeof v.reason === "string") {
     return { outcome: "agent_noop", agent: isAgentId(v.agent) ? v.agent : null, reason: v.reason.slice(0, 500) };
+  }
+  if ((v.outcome === "agent_reply" || v.outcome === "agent_plan_agreed") && isAgentId(v.agent)) return { outcome: v.outcome, agent: v.agent };
+  if (v.outcome === "agent_needs_person" && isAgentId(v.agent) && typeof v.decision === "string" && v.decision.trim()) {
+    return { outcome: "agent_needs_person", agent: v.agent, decision: v.decision.trim().slice(0, 300) };
   }
   return null;
 }

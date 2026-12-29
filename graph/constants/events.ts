@@ -116,6 +116,15 @@ export const EVENTS = {
   // Its run's outcomes, on that home issue: an issue to raise, or nothing.
   AGENT_ISSUE_PROPOSED: "agent_issue_proposed",
   AGENT_NOOP: "agent_noop",
+  // The discussion on an issue an agent raised (coordinate/agent-discuss.ts).
+  // Raised by the Worker: issue-discuss-loop commented, so the agent answers;
+  // or the agent has used up its replies, so a person takes over.
+  AGENT_DISCUSS_REQUESTED: "agent_discuss_requested",
+  AGENT_DISCUSS_CAPPED: "agent_discuss_capped",
+  // Its run's outcomes there. A plain answer (`agent_reply`) has no event of its
+  // own: it is a DISCUSSION_REPLY, like a person's.
+  AGENT_PLAN_AGREED: "agent_plan_agreed",
+  AGENT_NEEDS_PERSON: "agent_needs_person",
 } as const;
 
 export type Event = (typeof EVENTS)[keyof typeof EVENTS];

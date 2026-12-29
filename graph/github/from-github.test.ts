@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ROUTINES } from "../constants/routines";
 import { EVENTS } from "../constants/events";
 import { LABELS } from "../constants/labels";
-import { BOT_LOGIN, COMMENT_SIGNATURE, parseOutcomeArtifact, translate, type WebhookPayload } from "./from-github";
+import { BOT_LOGIN, COMMENT_SIGNATURE, isDiscussRound, parseOutcomeArtifact, translate, type WebhookPayload } from "./from-github";
 
 function payload(overrides: Partial<WebhookPayload>): WebhookPayload {
   return { action: "unknown", sender: { login: "a-human", type: "User" }, ...overrides };
@@ -265,6 +265,33 @@ describe("translate — a specialist agent's outcomes", () => {
       expect(translate(payload({ action: "issue_comment.created", comment: { body: outcomeComment(ROUTINES.AGENT, json) } })), JSON.stringify(json)).toBe(event);
     }
   });
+
+  const inDiscussion = (json: object, association = "OWNER") =>
+    translate(
+      payload({
+        action: "issue_comment.created",
+        issue: { state: "open", is_pr: false },
+        comment: { body: outcomeComment(ROUTINES.AGENT, json), author_association: association, user_type: "User" },
+      }),
+    );
+
+  it("agent_plan_agreed and agent_needs_person have their own events, so neither starts a discuss round", () => {
+    expect(inDiscussion({ outcome: "agent_plan_agreed", agent: "some-agent" })).toBe(EVENTS.AGENT_PLAN_AGREED);
+    expect(inDiscussion({ outcome: "agent_needs_person", agent: "some-agent", decision: "x" })).toBe(EVENTS.AGENT_NEEDS_PERSON);
+  });
+
+  it("agent_reply has none, on purpose: it is a discussion_reply, under the same trust gate", () => {
+    expect(inDiscussion({ outcome: "agent_reply", agent: "some-agent" })).toBe(EVENTS.DISCUSSION_REPLY);
+    expect(inDiscussion({ outcome: "agent_reply", agent: "some-agent" }, "NONE")).toBeNull();
+  });
+
+  it("isDiscussRound: issue-discuss-loop's signed comment, not its round cap or an outcome that quotes it", () => {
+    expect(isDiscussRound(`Which one?\n${COMMENT_SIGNATURE}`)).toBe(true);
+    expect(isDiscussRound("A reply.")).toBe(false);
+    expect(isDiscussRound("<!-- issue-discuss-loop:capped -->")).toBe(false);
+    expect(isDiscussRound(`${COMMENT_SIGNATURE}\n<!-- issue-discuss-loop:capped -->`)).toBe(false);
+    expect(isDiscussRound(`${COMMENT_SIGNATURE}\n${outcomeComment(ROUTINES.AGENT, { outcome: "agent_reply", agent: "some-agent" })}`)).toBe(false);
+  });
 });
 
 describe("translate — the release split", () => {
@@ -279,6 +306,11 @@ describe("translate — the Worker's own hand-offs between items", () => {
     expect(translate(payload({ action: "orchestrator.agent_scheduled", agent: "some-agent" }))).toBe(EVENTS.AGENT_SCHEDULED);
     expect(translate(payload({ action: "orchestrator.agent_scheduled", agent: "Not Kebab" }))).toBeNull();
     expect(translate(payload({ action: "orchestrator.agent_scheduled" }))).toBeNull();
+  });
+
+  it("orchestrator.agent_discuss_requested -> agent_discuss_requested, only with a kebab-case agent id", () => {
+    expect(translate(payload({ action: "orchestrator.agent_discuss_requested", agent: "some-agent" }))).toBe(EVENTS.AGENT_DISCUSS_REQUESTED);
+    expect(translate(payload({ action: "orchestrator.agent_discuss_requested" }))).toBeNull();
   });
 
   it("orchestrator.pr_merged -> pr_merged, orchestrator.released -> released, each only with its data", () => {

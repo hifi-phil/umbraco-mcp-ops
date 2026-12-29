@@ -95,6 +95,17 @@ export const homeMarker = (id: string): string => `<!-- specialist-agent:${id} -
 /** Any agent's marker, however it is spaced: a proposal may not carry one, since the Worker adds the only valid one. */
 export const ANY_AGENT_MARKER = /<!--\s*specialist-agent/i;
 
+/** The agent whose issue this is, from the marker in its body; null if no agent raised it. */
+export const raisedBy = (body: string): string | null => {
+  const id = /<!-- specialist-agent:([a-z0-9-]+) -->/.exec(body)?.[1];
+  return isAgentId(id) ? id : null;
+};
+
+/** How many times an agent may answer in the discussion on one issue. This, not
+ * issue-discuss-loop's own cap of 10 rounds, is what ends an exchange between the two:
+ * don't raise it past that cap, or lower that cap below it. */
+export const MAX_AGENT_REPLIES = 3;
+
 /** The home issue the Worker makes for an agent that has none. */
 export const homeIssue = (id: string): { title: string; body: string } => ({
   title: `Specialist agent: ${id}`,

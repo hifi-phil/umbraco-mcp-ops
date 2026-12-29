@@ -360,6 +360,18 @@ describe("reduce — the specialist agents", () => {
     }
   });
 
+  it("in the discussion on an issue it raised: fired, capped, agreed or handed to a person, only from there", () => {
+    const on = (event: Parameters<typeof reduce>[1]) => {
+      expect(rules.filter((r) => r.on === event), event).toHaveLength(1);
+      const rule = reduce(LABELS.AI_DISCUSSING, event);
+      return [rule?.to, rule?.run];
+    };
+    expect(on(EVENTS.AGENT_DISCUSS_REQUESTED)).toEqual([noop, ROUTINES.AGENT]);
+    expect(on(EVENTS.AGENT_DISCUSS_CAPPED)).toEqual([label(LABELS.AI_BLOCKED), undefined]);
+    expect(on(EVENTS.AGENT_PLAN_AGREED)).toEqual([unlabel, undefined]);
+    expect(on(EVENTS.AGENT_NEEDS_PERSON)).toEqual([label(LABELS.AI_BLOCKED), undefined]);
+  });
+
   it(`${LABELS.AI_AGENT} + watchdog_expired -> noop: watched, never ${LABELS.AI_STUCK}`, () => {
     expect(isWatched(LABELS.AI_AGENT)).toBe(true);
     expect(reduce(LABELS.AI_AGENT, EVENTS.WATCHDOG_EXPIRED)?.to).toEqual(noop);

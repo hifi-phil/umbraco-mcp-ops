@@ -109,10 +109,14 @@ never skip your loop's real action because you reported an outcome.
 | `issue-discuss-loop` | `discussion_capped` | `{"outcome":"discussion_capped"}` | Its comment on the issue at the round cap; the orchestrator takes `ai-discussing` off |
 | `agent-<id>` | `agent_issue_proposed` | `{"outcome":"agent_issue_proposed","agent":"<id>","title":"<issue title>","body":"<issue body>"}` | A specialist agent's `raise` hook, once it has written one issue that clears the evidence bar |
 | `agent-<id>` | `agent_noop` | `{"outcome":"agent_noop","agent":"<id>","reason":"<one or two sentences>"}` | A specialist agent's `raise` hook, when nothing clears the bar |
+| `agent-<id>` | `agent_reply` | `{"outcome":"agent_reply","agent":"<id>"}` | A specialist agent's `discuss` hook: appended to its answer on the issue it raised. Never sign that comment with the `issue-discuss-loop` marker: unsigned, it starts the next round like any reply. After 3, the orchestrator moves the issue from `ai-discussing` to `ai-blocked` |
+| `agent-<id>` | `agent_plan_agreed` | `{"outcome":"agent_plan_agreed","agent":"<id>"}` | Its `discuss` hook, when nothing is open: the orchestrator takes `ai-discussing` off and re-triages the issue. Only accepted straight after an `issue-discuss-loop` comment: if anyone replied since, the discussion stays open |
+| `agent-<id>` | `agent_needs_person` | `{"outcome":"agent_needs_person","agent":"<id>","decision":"<what needs deciding>"}` | Its `discuss` hook, when only a person can decide: the orchestrator moves the issue from `ai-discussing` to `ai-blocked` and names the decision |
 
 `<status>` is one of `fixed`, `answered`, `answered (note)`, `answered (settled)`, `still open` (refused on a `review_passed`). `rounds` must match the rounds file `review-loop`'s `earlier-rounds` script wrote: its head, its base, and one status per thread in it, plus one per `unthreaded` finding (a body-only finding, id `body:<review id>:<n>`).
 
-That's the full catalog. Two events in the reducer's vocabulary are
+That's the full catalog. `agent_reply` is the one outcome with no event of its own: `translate()`
+reads it as `discussion_reply`. Two events in the reducer's vocabulary are
 **deliberately not here**, on purpose rather than by omission:
 `rework_pushed` (`rework-loop`) is sourced from a native
 `pull_request.synchronize` webhook — a git push is already an

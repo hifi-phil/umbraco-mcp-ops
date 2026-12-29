@@ -4,7 +4,7 @@
 
 ---
 
-**Status:** Phases 1a (#701) and 1b (#702) built: the agents config, the switches, the home issue, the daily fire, and the issues an agent raises. Off by default on every repo. **Date:** 28-12-2026
+**Status:** Phases 1a (#701) and 1b (#702) built: the agents config, the switches, the home issue, the daily fire, and the issues an agent raises. Phase 2's Worker side (#704) is built too: an agent in the discussion on its own issue. No agent lists the `discuss` hook until its skill has the section. Off by default on every repo. **Date:** 28-12-2026
 
 The loops act on work a person raised. A specialist agent finds work itself: it knows one thing
 well (a repo's tests, say), looks at a repo once a day, and raises what it finds as an issue. That
@@ -26,7 +26,7 @@ hooks its speciality needs.
 | **Review** | A PR touches its speciality | Findings, beside review-loop's | 3 |
 | **Triage** | Build triage judges an issue in its area | Advice to build triage | 5 |
 
-Only Raise exists so far.
+Raise and Discuss exist so far.
 
 ## The config
 
@@ -42,7 +42,7 @@ Agents are data, in `plugins/specialist-agents/agents.json` in this repo:
 |---|---|
 | `id` | Kebab-case. Its skill is `agent-<id>`. |
 | `schedule` | The Copenhagen hour a daily run starts from. Left out: it never runs on a schedule. |
-| `hooks` | `raise`, and later `discuss` and `review`. |
+| `hooks` | `raise`, `discuss`, and later `review`. |
 | `paths` | Globs, for the later review hook. |
 | `budget` | `raisesPerDay` and `openIssues`: how many issues it may raise in a day, and have open at once, on each repo. Whole numbers; one left out is 1. |
 | `repos` | Optional. Config for one repo, `"owner/repo": {…}`. It doesn't limit where an agent runs: the switch does. |
@@ -158,6 +158,36 @@ Object (`agentRecord:<id>`):
   number after. A retry that finds `creating` first looks for the App's own open issue with the same
   title and marker.
 
+## In a discussion
+
+On an issue it raised, an agent with the `discuss` hook is the other side of the discussion
+(`worker/src/coordinate/agent-discuss.ts`). When issue-discuss-loop comments there, the Worker fires
+`route=agent agent=<id>` on **that issue's number**. All of these must hold:
+
+- the comment is signed `<!-- issue-discuss-loop -->`, by an author with write access, and isn't the round-cap one;
+- the issue is open, carries `ai-discussing`, and its body has the agent's marker. A rewrite of the
+  body that drops the marker ends the agent's part;
+- the agent's switch is on, and its config lists `discuss`.
+
+| Outcome | What the Worker does |
+|---|---|
+| `agent_reply {agent}` | Nothing of its own. The comment is an ordinary discussion reply, so it starts the next round. |
+| `agent_plan_agreed {agent}` | Takes `ai-discussing` off and sends the issue to build triage. With `build_triage` off, a comment leaves it to a person. |
+| `agent_needs_person {agent, decision}` | Swaps `ai-discussing` for `ai-blocked`, with a comment naming the decision. |
+
+- **Three answers per issue.** The Worker counts the `agent_reply` comments when issue-discuss-loop
+  comments. At three it doesn't fire the agent: the issue goes to `ai-blocked`, since the two didn't
+  converge. So the 4th discussion comment is the one that blocks. This cap (`MAX_AGENT_REPLIES`), not
+  issue-discuss-loop's own of 10 rounds, ends the exchange: don't change one without the other. It
+  counts over the issue's life, so re-adding `ai-discussing` doesn't reset it.
+- **A person wins.** `agent_plan_agreed` counts only if the newest comment before it is
+  issue-discuss-loop's (the Worker's own notices aside). If a person replied since, it's dropped and
+  logged, and their reply starts the next round as usual.
+- **Who may report.** The last two change labels, so only a comment by a user with write access counts,
+  on an open issue that agent raised. `post-outcome.sh`'s signal alone does nothing here.
+- **No watchdog**, as for any discussion: a run that dies leaves the discussion waiting for a reply. A
+  rate-limited fire is sent when the limit lifts.
+
 ## Security
 
 An agent's issue can build itself, so what an agent reads and what the Worker accepts are both limited:
@@ -177,7 +207,8 @@ An agent's issue can build itself, so what an agent reads and what the Worker ac
      the Worker also creates home issues;
    - **1c, #703:** the skill template and the first agent's skill (`agent-test-improver`, already in the config). Until then
      the route matches no skill, so a run does nothing and the watchdog closes it.
-2. **Discussion participant:** the agent answers questions on the issues it raised.
+2. **Discussion participant:** the agent answers questions on the issues it raised. The Worker side
+   is built (#704); the skills' `## Discuss` section follows.
 3. **Specialist review:** the agent reviews PRs in its area.
 4. **line-porter:** a second agent, which carries changes between a repo's version lines.
 5. **Triage advisor:** agents advise build triage on issues in their area.

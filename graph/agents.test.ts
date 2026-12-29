@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { agentControl, agentOfControl, capsOf, copenhagen, homeIssue, homeMarker, isAgentId, isDue, parseAgents, raisedBody } from "./agents";
+import { agentControl, agentOfControl, capsOf, copenhagen, homeIssue, homeMarker, isAgentId, isDue, parseAgents, raisedBody, raisedBy } from "./agents";
 
 describe("parseAgents — agents.json, checked", () => {
   it("reads a valid entry, with defaults for what it leaves out", () => {
@@ -64,6 +64,12 @@ describe("ids, switches and markers", () => {
 });
 
 describe("the issues the Worker makes", () => {
+  it("raisedBy: whose an issue is, null for one no agent raised or a marker that isn't an id", () => {
+    expect(raisedBy(raisedBody("some-agent", "A plan."))).toBe("some-agent");
+    expect(raisedBy("A plan.")).toBeNull();
+    expect(raisedBy("<!-- specialist-agent:-x -->")).toBeNull();
+  });
+
   it("a home issue and a raised one each carry the agent's marker", () => {
     expect(homeIssue("some-agent").title).toBe("Specialist agent: some-agent");
     expect(homeIssue("some-agent").body).toContain(homeMarker("some-agent"));

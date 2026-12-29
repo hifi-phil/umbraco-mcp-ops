@@ -229,17 +229,16 @@ export async function commentsSince(
   issueNumber: number,
   sinceIso: string,
 ): Promise<IssueComment[]> {
-  const res = await gh(
-    env,
-    "GET",
-    `/repos/${owner}/${repo}/issues/${issueNumber}/comments?since=${encodeURIComponent(sinceIso)}&per_page=100`,
-  );
-  const comments = (await res.json()) as Array<{
-    body?: string | null;
-    created_at: string;
-    author_association?: string;
-    user?: { login?: string; type?: string } | null;
-  }>;
+  type Raw = { body?: string | null; created_at: string; author_association?: string; user?: { login?: string; type?: string } | null };
+  const comments: Raw[] = [];
+  // Every page: the newest comments are on the last. At most 1,000, as getLabelAddedAt.
+  for (let page = 1; page <= 10; page++) {
+    const res = await gh(env, "GET", `/repos/${owner}/${repo}/issues/${issueNumber}/comments?since=${encodeURIComponent(sinceIso)}&per_page=100&page=${page}`);
+    const batch = (await res.json()) as Raw[];
+    comments.push(...batch);
+    if (batch.length < 100) break;
+    if (page === 10) console.error(`reading the comments on ${owner}/${repo}#${issueNumber}: all 1,000 read, later ones may be missing`);
+  }
   return comments.map((c) => ({
     body: c.body ?? "",
     createdAt: c.created_at,

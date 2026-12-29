@@ -22,10 +22,10 @@ const RETRIES = 1;
 
 const suite = (those: Scenario[]) => () => {
   for (const s of those) {
-    const run = !only || only.some((o) => s.name.toLowerCase().includes(o)) ? it : it.skip;
+    const run = !s.skip && (!only || only.some((o) => s.name.toLowerCase().includes(o))) ? it : it.skip;
     let attempt = 0;
     run(
-      s.name,
+      s.skip ? `${s.name} (skipped: ${s.skip})` : s.name,
       () =>
         inScenario(s.name, async () => {
           // Each attempt keeps its own number. A timed-out attempt isn't
@@ -146,8 +146,9 @@ describe("audit: every answer the orchestrator gave during the run", () => {
       // The D1 log agrees, delivery by delivery: every issue/PR in the run
       // logged only enforced, applied rows (the sandbox Worker enforces, and
       // nothing was dropped); every delivery the Worker applied has exactly
-      // one row, carrying its delivery id and event (bar three cases, two rows
-      // ending in the event it answered: build_triage_rated, then the step taken on it; LABELS.AI_REVIEWING added applies its
+      // one row, carrying its delivery id and event (bar four cases, two rows
+      // ending in the event it answered: build_triage_rated, then the step taken on it; agent_plan_agreed, then the
+      // triage it asks for; LABELS.AI_REVIEWING added applies its
       // label rule, then the CI gate's; and release_approved, then the
       // Worker's own merge, release_merged); and the only rows no delivery caused are
       // the watchdog's own expiries.
@@ -178,7 +179,8 @@ describe("audit: every answer the orchestrator gave during the run", () => {
           const labelThenGate = rows.length === 2 && rows[0]!.event === "labelled_ai_reviewing" && event !== "labelled_ai_reviewing";
           const approvedThenMerged = rows.length === 2 && rows[0]!.event === "release_approved" && event === "release_merged";
           const ratedThenStep = rows.length === 2 && rows[0]!.event === "build_triage_rated" && event !== "build_triage_rated";
-          if (labelThenGate || approvedThenMerged || ratedThenStep) return rows[1]!.event !== event;
+          const agreedThenTriage = rows.length === 2 && rows[0]!.event === "agent_plan_agreed" && event === "build_triage_requested";
+          if (labelThenGate || approvedThenMerged || ratedThenStep || agreedThenTriage) return rows[1]!.event !== event;
           return rows.length !== 1 || rows[0]!.event !== event;
         });
       expect(unmatched.map(line), "applied deliveries without exactly one matching row").toEqual([]);

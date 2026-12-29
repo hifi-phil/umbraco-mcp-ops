@@ -48,6 +48,10 @@ export function world(items: Item[], env: Partial<IssueCoordinatorEnv & Schedule
         return Response.json({});
       }
       const { pathname, searchParams } = new URL(url);
+      // The App's own endpoints, for a world whose env configures it (GITHUB_APP_ID).
+      if (pathname === "/app") return Response.json({ slug: "the-app" });
+      if (pathname.endsWith("/installation")) return Response.json({ id: 42 });
+      if (pathname.endsWith("/access_tokens")) return Response.json({ token: "inst", expires_at: new Date(Date.now() + 3_600_000).toISOString() });
       // "METHOD path" (its start) that fails the next time it is called; a "!" at the end: after GitHub applied it.
       const failing = w.failOnce !== null && `${method} ${pathname}`.startsWith(w.failOnce.replace(/!$/, ""));
       const applied = failing && w.failOnce!.endsWith("!");

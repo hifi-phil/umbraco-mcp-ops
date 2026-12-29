@@ -10,6 +10,7 @@
 //   release.ts         the release split: merge on approval, Slack on the Release
 //   routine-signal.ts  a routine's heartbeat, completion, outcome, block or end
 //   agent.ts           a specialist agent's outcome: the issue it proposes, its caps
+//   agent-discuss.ts   that agent in the discussion on an issue it raised
 //   outcome-dedupe.ts  one outcome, two carriers (signal and comment): applied once
 //   watchdog.ts        the watchdog's expiry
 //   reconcile.ts       the sweep's left-behind check
