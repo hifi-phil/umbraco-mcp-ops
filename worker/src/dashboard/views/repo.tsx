@@ -13,7 +13,7 @@ export type RepoControl = { control: Control; enabled: boolean; row: { updated_b
 export type AgentStatus = {
   home: number | null;
   record: Omit<AgentRecord, "raise"> | null;
-  unavailable?: boolean; // the read failed: neither the home issue nor the record can be trusted
+  unavailable?: boolean; // the read failed or the Scheduler had no entry: the record can't be trusted (a known home issue is still kept and linked)
 };
 export type AgentRow = { id: string; status: AgentStatus | null; raisesPerDay: number };
 

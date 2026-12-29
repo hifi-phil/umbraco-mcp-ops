@@ -15,7 +15,10 @@ const records = async (w: World, body: object) => {
 };
 const homeKey = `agentHome:${OWNER}/${REPO}:${ID}`.toLowerCase();
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("Scheduler /agent-records", () => {
   it("returns the home issue and the record the coordinator holds", async () => {
@@ -40,18 +43,20 @@ describe("Scheduler /agent-records", () => {
     const w = world([home()], {
       ISSUE_COORDINATOR: { idFromName: (n: string) => n, get: () => ({ fetch: async () => { throw new Error("DO down"); } }) } as unknown as DurableObjectNamespace,
     });
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
     w.store.set(homeKey, HOME);
     expect((await records(w, { owner: OWNER, repo: REPO, ids: [ID] })).json).toEqual({ records: { [ID]: { home: HOME, record: null, unavailable: true } } });
+    expect(err).toHaveBeenCalledTimes(1);
   });
 
   it("a coordinator answering non-ok is `unavailable` too", async () => {
     const w = world([home()], {
       ISSUE_COORDINATOR: { idFromName: (n: string) => n, get: () => ({ fetch: async () => new Response("no", { status: 500 }) }) } as unknown as DurableObjectNamespace,
     });
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
     w.store.set(homeKey, HOME);
     expect((await records(w, { owner: OWNER, repo: REPO, ids: [ID] })).json).toEqual({ records: { [ID]: { home: HOME, record: null, unavailable: true } } });
+    expect(err).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a body without owner, repo or an ids list", async () => {

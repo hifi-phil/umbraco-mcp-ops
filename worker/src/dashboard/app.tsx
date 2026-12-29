@@ -176,11 +176,22 @@ async function agentStatuses(env: DashboardEnv, owner: string, repo: string, ids
       console.error(`agent records ${owner}/${repo}: status ${res.status}`);
       return unavailable();
     }
-    return ((await res.json()) as { records?: Record<string, AgentStatus> }).records ?? {};
+    const { records } = (await res.json()) as { records?: Record<string, AgentStatus> };
+    if (!records) {
+      console.error(`agent records ${owner}/${repo}: reply has no records`);
+      return unavailable();
+    }
+    return records;
   } catch (e) {
     console.error(`agent records ${owner}/${repo}:`, e instanceof Error ? e.message : String(e));
     return unavailable();
   }
+}
+
+/** An agent the Scheduler's reply has no entry for: unavailable (and logged), not "never run". */
+function missingStatus(owner: string, repo: string, id: string): AgentStatus {
+  console.error(`agent records ${owner}/${repo}: no entry for ${id}`);
+  return { home: null, record: null, unavailable: true };
 }
 
 dashboard.get("/status/repo", async (c) => {
@@ -201,7 +212,7 @@ dashboard.get("/status/repo", async (c) => {
   const saved = /^(.+)-(on|off)$/.exec(c.req.query("saved") ?? "");
   const [, control = "", value = ""] = saved ?? [];
   const savedText = isControl(control) ? `${controlText(control).name} is now ${value}.` : null;
-  return htmlResponse(<RepoPage repo={full} controls={controls} sweepEnforced={enforced} now={Date.now()} user={c.get("user")} saved={savedText} activity={activity} agents={onIds.map((id) => ({ id, status: statuses[id] ?? null, raisesPerDay: agents.find((a) => a.id === id)?.budget?.raisesPerDay ?? 1 }))} today={copenhagen(Date.now()).date} />);
+  return htmlResponse(<RepoPage repo={full} controls={controls} sweepEnforced={enforced} now={Date.now()} user={c.get("user")} saved={savedText} activity={activity} agents={onIds.map((id) => ({ id, status: statuses[id] ?? missingStatus(owner, repo, id), raisesPerDay: agents.find((a) => a.id === id)?.budget?.raisesPerDay ?? 1 }))} today={copenhagen(Date.now()).date} />);
 });
 
 dashboard.post("/status/controls", async (c) => {

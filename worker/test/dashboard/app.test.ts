@@ -374,6 +374,21 @@ describe("a repo's settings and switches", () => {
       err.mockRestore();
     });
 
+    it("a 200 reply with no records, or no entry for an agent, shows status unavailable and logs it", async () => {
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      for (const body of [{}, { records: {} }]) {
+        const SCHEDULER = {
+          idFromName: (n: string) => n,
+          get: () => ({ fetch: async (url: string) => (url.endsWith("/agents") ? Response.json({ agents: [{ id: "made-up" }] }) : Response.json(body)) }),
+        } as unknown as DurableObjectNamespace;
+        const html = await (await get(await withOn(["made-up"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
+        expect(html).toContain("Status unavailable");
+        expect(html).not.toContain("none yet");
+      }
+      expect(err).toHaveBeenCalledTimes(2);
+      err.mockRestore();
+    });
+
     it("an agent whose record couldn't be read says status unavailable but keeps its home issue link", async () => {
       const SCHEDULER = sched({ "made-up": { home: 40, record: null, unavailable: true } });
       const html = await (await get(await withOn(["made-up"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
