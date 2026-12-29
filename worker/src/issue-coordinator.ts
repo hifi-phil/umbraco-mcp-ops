@@ -245,7 +245,8 @@ export class IssueCoordinator {
         githubClient.commentsSince(this.env, owner, repo, issueNumber, sinceIso),
       getIssue: async (owner: string, repo: string, issueNumber: number) => {
         const issue = await githubClient.getIssue(this.env, owner, repo, issueNumber);
-        return issue && { state: String(issue.state), body: typeof issue.body === "string" ? issue.body : "" };
+        const user = issue?.user as { login?: unknown } | null | undefined;
+        return issue && { state: String(issue.state), body: typeof issue.body === "string" ? issue.body : "", author: typeof user?.login === "string" ? user.login : null };
       },
       createIssue: (owner: string, repo: string, issue: { title: string; body: string }) => githubClient.createIssue(this.env, owner, repo, issue),
       findRaisedIssue: async (owner: string, repo: string, title: string, marker: string) =>

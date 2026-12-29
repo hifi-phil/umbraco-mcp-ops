@@ -9,8 +9,16 @@ import { ID, OWNER, REPO, world } from "./agent-world";
 
 const RAISED = 100;
 
+// The marker counts only in an issue the App opened, so the coordinator needs the App's login.
+async function appEnv() {
+  const { privateKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign"]);
+  const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", privateKey));
+  const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----\n`;
+  return { GITHUB_APP_ID: "1", GITHUB_APP_PRIVATE_KEY: pem };
+}
+
 async function round({ on = true, hooks = ["raise", "discuss"] } = {}) {
-  const w = world([{ number: RAISED, labels: [LABELS.AI_DISCUSSING], body: `The plan.\n\n${homeMarker(ID)}` }]);
+  const w = world([{ number: RAISED, labels: [LABELS.AI_DISCUSSING], body: `The plan.\n\n${homeMarker(ID)}`, user: { login: "the-app[bot]" } }], await appEnv());
   w.agentsJson = JSON.stringify({ agents: [{ id: ID, hooks }] });
   await w.turn(on);
   const payload = {

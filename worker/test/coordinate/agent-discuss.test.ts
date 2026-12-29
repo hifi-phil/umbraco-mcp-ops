@@ -27,17 +27,17 @@ const AGREED = outcome({ outcome: "agent_plan_agreed" });
 const NEEDS = outcome({ outcome: "agent_needs_person", decision: "which licence the sample may use" });
 
 type By = Partial<Omit<IssueComment, "body">>;
-type Options = { labels?: string[]; body?: string; state?: string; on?: boolean; hooks?: Agent["hooks"] | null; triage?: boolean } & Partial<Deps>;
+type Options = { author?: string | null; labels?: string[]; body?: string; state?: string; on?: boolean; hooks?: Agent["hooks"] | null; triage?: boolean } & Partial<Deps>;
 
 /** An issue under discussion: live labels, and a thread each `say` adds to before its webhook is handled. */
-function discussion({ labels = [LABELS.AI_DISCUSSING], body = `The plan.\n\n${homeMarker(ID)}`, state = "open", on = true, hooks = ["raise", "discuss"], triage = true, ...over }: Options = {}) {
+function discussion({ author = BOT, labels = [LABELS.AI_DISCUSSING], body = `The plan.\n\n${homeMarker(ID)}`, state = "open", on = true, hooks = ["raise", "discuss"], triage = true, ...over }: Options = {}) {
   const live = [...labels];
   const thread: IssueComment[] = [];
   const d = fakeDeps({
     getLabels: vi.fn(async () => [...live]),
     addLabel: vi.fn(async (_o: string, _r: string, _n: number, l: string) => void live.push(l)),
     removeLabel: vi.fn(async (_o: string, _r: string, _n: number, l: string) => void live.splice(live.indexOf(l), 1)),
-    getIssue: vi.fn(async () => ({ state, body })),
+    getIssue: vi.fn(async () => ({ state, body, author })),
     agentSwitchedOn: vi.fn(async () => on),
     agentConfig: vi.fn(async (id: string) => (hooks ? { id, schedule: null, hooks, paths: [], budget: {} } : null)),
     commentsSince: vi.fn(async () => [...thread]),
@@ -87,6 +87,8 @@ describe("issue-discuss-loop's comment on an agent's issue", () => {
 
   it.each<[string, Options]>([
     ["an issue no agent raised", { body: "The plan." }],
+    ["the marker in a person's issue", { author: "passer-by" }],
+    ["the marker in an issue of unknown author", { author: null }],
     ["a marker that isn't an agent id", { body: "<!-- specialist-agent:-x -->" }],
     ["the agent's switch off", { on: false }],
     ["an agent without the discuss hook", { hooks: ["raise"] }],
@@ -159,6 +161,28 @@ describe("the reply cap", () => {
     const { add, say } = discussion();
     for (let i = 0; i < 3; i++) add(REPLY, OUTSIDER);
     expect(await say(ROUND)).toMatchObject({ event: EVENTS.AGENT_DISCUSS_REQUESTED });
+  });
+});
+
+describe("a marker in a person's issue", () => {
+  it("is not an agent's issue: the agreed report is dropped", async () => {
+    const t = discussion({ author: "passer-by" });
+    await t.say(ROUND);
+    expect(await t.say(AGREED)).toMatchObject({ outcome: "dropped_no_rule", event: EVENTS.AGENT_PLAN_AGREED });
+  });
+});
+
+describe("a failed notice after the label moved", () => {
+  it("doesn't fail the delivery on needs_person, agreed (triage off) or the cap", async () => {
+    const commentOnIssue = vi.fn(async () => {
+      throw new Error("503");
+    });
+    const needs = discussion({ commentOnIssue });
+    await needs.say(ROUND);
+    expect(await needs.say(NEEDS)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_NEEDS_PERSON });
+    const agreed = discussion({ commentOnIssue, triage: false });
+    await agreed.say(ROUND);
+    expect(await agreed.say(AGREED)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_PLAN_AGREED });
   });
 });
 

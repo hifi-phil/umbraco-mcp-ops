@@ -25,7 +25,9 @@ export async function agentDiscussRequest(deps: Deps, input: CoordinateInput): P
   // Anyone can write the signature: only a trusted author's starts a run.
   if (!(await trustedAuthor(deps, input))) return null;
   if (deriveState(await deps.getLabels(input.owner, input.repo, input.issueNumber)) !== LABELS.AI_DISCUSSING) return null;
-  const agent = raisedBy((await deps.getIssue(input.owner, input.repo, input.issueNumber))?.body ?? "");
+  const home = await deps.getIssue(input.owner, input.repo, input.issueNumber);
+  // The marker is text anyone can write: only an issue the App opened counts as an agent's.
+  const agent = (await openedByApp(deps, home?.author)) ? raisedBy(home?.body ?? "") : null;
   if (!agent || !(await deps.agentSwitchedOn(agent))) return null;
   if (!(await deps.agentConfig(agent))?.hooks.includes("discuss")) return null;
   return { ...input, payload: { ...input.payload, action: "orchestrator.agent_discuss_requested", agent } };
@@ -38,7 +40,7 @@ export async function agentDiscussRequested(deps: Deps, input: CoordinateInput, 
   if (replies < MAX_AGENT_REPLIES) return applyEvent(deps, input, EVENTS.AGENT_DISCUSS_REQUESTED, labels, { agent });
   const capped = await applyEvent(deps, input, EVENTS.AGENT_DISCUSS_CAPPED, labels, { agent, replies });
   if (capped.outcome === "applied") {
-    await say(
+    await sayBestEffort(
       deps,
       input,
       EVENTS.AGENT_DISCUSS_CAPPED,
@@ -67,7 +69,7 @@ export async function agentPlanAgreed(deps: Deps, input: CoordinateInput, labels
   if (agreed.outcome !== "applied") return agreed;
   const next = `add \`${LABELS.AI_READY}\` to build it.`;
   if (!(await deps.buildTriageControls()).on) {
-    await say(deps, input, event, `🤝 \`${outcome.agent}\` agreed the plan. Build triage is off for this repo, so it waits for a person: ${next}`);
+    await sayBestEffort(deps, input, event, `🤝 \`${outcome.agent}\` agreed the plan. Build triage is off for this repo, so it waits for a person: ${next}`);
     return agreed;
   }
   try {
@@ -75,7 +77,7 @@ export async function agentPlanAgreed(deps: Deps, input: CoordinateInput, labels
   } catch (e) {
     // The label is off already, so a redelivery couldn't repeat this: say it instead.
     console.error(`re-triaging ${input.owner}/${input.repo}#${input.issueNumber} failed:`, e instanceof Error ? e.message : e);
-    await say(deps, input, event, `⚠️ \`${outcome.agent}\` agreed the plan, but triage didn't start; ${next}`);
+    await sayBestEffort(deps, input, event, `⚠️ \`${outcome.agent}\` agreed the plan, but triage didn't start; ${next}`);
     return agreed;
   }
 }
@@ -90,7 +92,7 @@ export async function agentNeedsPerson(deps: Deps, input: CoordinateInput, label
   const { agent, decision } = outcome;
   const blocked = await applyEvent(deps, input, event, labels, { agent, decision });
   if (blocked.outcome === "applied") {
-    await say(
+    await sayBestEffort(
       deps,
       input,
       event,
@@ -108,7 +110,23 @@ const reporterTrusted = ({ payload: { comment } }: CoordinateInput): boolean => 
 
 async function raisedByAgent(deps: Deps, input: CoordinateInput, agent: string): Promise<boolean> {
   const issue = await deps.getIssue(input.owner, input.repo, input.issueNumber);
-  return issue?.state === "open" && issue.body.includes(homeMarker(agent));
+  return issue?.state === "open" && issue.body.includes(homeMarker(agent)) && (await openedByApp(deps, issue.author));
+}
+
+/** Whether the App's bot opened the issue; unknown on either side fails closed. */
+async function openedByApp(deps: Deps, author: string | null | undefined): Promise<boolean> {
+  const bot = await deps.botLogin();
+  return bot !== null && !!author && author === bot;
+}
+
+/** A notice after the label has moved is best-effort: a throw would unmark the
+ * delivery, and a redelivery can't repeat a label change that already happened. */
+async function sayBestEffort(deps: Deps, input: CoordinateInput, event: Event, text: string): Promise<void> {
+  try {
+    await say(deps, input, event, text);
+  } catch (e) {
+    console.error(`notice on ${input.owner}/${input.repo}#${input.issueNumber} failed:`, e instanceof Error ? e.message : e);
+  }
 }
 
 const allComments = (deps: Deps, { owner, repo, issueNumber }: CoordinateInput): Promise<IssueComment[]> =>

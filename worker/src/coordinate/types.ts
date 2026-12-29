@@ -247,8 +247,8 @@ export type Deps = {
   // filters on last update, so callers filter on `createdAt` themselves),
   // oldest first: the watchdog's look for an outcome whose webhook was lost.
   commentsSince(owner: string, repo: string, issueNumber: number, sinceIso: string): Promise<IssueComment[]>;
-  // An issue as GitHub has it now, or null if it's gone.
-  getIssue(owner: string, repo: string, issueNumber: number): Promise<{ state: string; body: string } | null>;
+  // An issue as GitHub has it now, or null if it's gone. `author` is who opened it (null if unknown).
+  getIssue(owner: string, repo: string, issueNumber: number): Promise<{ state: string; body: string; author?: string | null } | null>;
   // Creates an issue with no labels, as the App; its number.
   createIssue(owner: string, repo: string, issue: { title: string; body: string }): Promise<number>;
   // The App's own recent open issue with this title and marker, or null.
