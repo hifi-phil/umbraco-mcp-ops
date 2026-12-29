@@ -120,7 +120,13 @@ issue fires `route=agent agent=<id> repo=<owner/repo> number=<home> pr=<n> line=
 into `v<N>/dev`, and release PRs, which merge into `main`), and the main→dev sync PR (head branch
 `chore/merge-main-to-dev`). One fire per (PR, line): the home issue keeps the last 200 in its DO storage, and a
 redelivery with the same delivery id is deduped as for any hand-off. A fire that fails is not recorded, so its
-redelivery fires again. Known limit: lines fired together overlap on one home issue, which tracks one pending
+redelivery fires again. The fire is **held under the fire budget** (below): the trigger waits in the home issue's
+DO storage (`agentHeld:<id>`, the last 200, oldest first) and is fired when the budget allows, at the latest from
+the Scheduler's next agent pass, which asks the home issue to release them whatever the agent's hour. Held
+triggers fire one at a time, oldest first, with the budget re-checked before each, and a new trigger waits behind
+an older held one. A held key is deduped like a fired one, and one whose `agents.json` trigger, switch or line
+has gone by then is dropped. Holding is logged once as `agent_skipped`, with the reason. In shadow mode nothing
+is sent, so nothing is held. Known limit: lines fired together overlap on one home issue, which tracks one pending
 fire, so only the last is watched by the watchdog; their outcomes are not deduped against each other, so each
 line's outcome applies. Also skipped, with only a `console.error` and no retry: an agent with no open home issue.
 An agent whose `agents.json` trigger, switch or line has gone by the time the home issue reads the fire is
@@ -133,6 +139,10 @@ waiting for comes first, so an agent doesn't fire while:
 
 - **2 or more builds are in flight** (`AUTO_BUILD_CAP`, the same limit build triage uses);
 - **any fire on the repo is waiting out a rate limit.**
+
+The check is one function (`coordinate/fire-budget.ts`), used by the daily fire and by a merge-triggered one.
+A daily fire that is over budget is skipped and tried at the next alarm; a merge-triggered one is **held**
+(*Fired by an event*), since dropping it would lose the port.
 
 If the agent's own fire is rate-limited (a 429), it isn't queued like the others. It tries again at
 the next alarm, the same day.

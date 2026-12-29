@@ -20,11 +20,9 @@
 // /ensure arrived while it ran.
 
 import { agentControl, copenhagen, homeIssue, homeMarker, isDue, type Agent } from "@orchestrator/graph/agents";
-import { AUTO_BUILD_CAP } from "@orchestrator/graph/build-triage";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
-import { FIRING_LABELS } from "@orchestrator/graph/graph";
-import { buildsInFlight, deriveState, resolveMode, TRIGGER_LABELS, type CoordinateInput, type CoordinateResult, type ReconcileResult } from "./coordinate";
+import { deriveState, fireBudgetWait, type HeldTrigger, resolveMode, TRIGGER_LABELS, type CoordinateInput, type CoordinateResult, type ReconcileResult } from "./coordinate";
 import { createIssue, getIssue, issuesWithMarker, openWithLabel, type GitHubEnv } from "./github-client";
 import { reposWithControlOff, reposWithControlOn } from "./controls";
 import { agentsConfig, type AgentsEnv, type CachedAgents } from "./agents-config";
@@ -308,6 +306,16 @@ export class Scheduler {
         const ranKey = `agentRan:${full.toLowerCase()}:${agent.id}`;
         // One failing repo is recorded and skipped, not the end of the pass.
         try {
+          // Held triggers go first, every pass and whatever the agent's hour: they were merged already.
+          if (agent.trigger) {
+            const [o, r] = full.split("/") as [string, string];
+            try {
+              for (const h of await this.releaseHeld(o, r, agent)) summary.fired.push(`${full} ${agent.id} PR #${h.pr} ${h.line}`);
+            } catch (e) {
+              // Not the daily fire's loss: it is recorded, and the next pass releases them.
+              summary.errors.push(`${full} ${agent.id}: held triggers: ${errorText(e)}`);
+            }
+          }
           if (!force && !isDue(agent.schedule, now, await this.ctx.storage.get<string>(ranKey))) continue;
           const [owner, repo] = full.split("/") as [string, string];
           const ready = await this.agentReady(owner, repo, agent.id);
@@ -341,20 +349,41 @@ export class Scheduler {
     if (deriveState(home.labels) !== LABELS.AI_AGENT) return { skip: `home issue #${home.number} carries another loop label` };
 
     // The routine is shared with every lane, and builds and a rate limit come first.
-    const listed = async (o: string, r: string, label: string) => (await openWithLabel(this.env, o, r, label)).map((i) => i.number);
-    const builds = await buildsInFlight({ openWithLabel: listed }, owner, repo);
-    if (builds >= AUTO_BUILD_CAP) return { skip: `${AUTO_BUILD_CAP} or more builds in flight` };
-    const items = new Set((await Promise.all(FIRING_LABELS.map((l) => listed(owner, repo, l)))).flat());
-    const deferred = await Promise.all(
-      [...items].map(async (n) => {
-        const res = await this.coordinator(owner, repo, n).fetch("https://issue-coordinator/deferred", { method: "POST" });
-        // Unknown isn't "none": no fire this time.
-        if (!res.ok) throw new Error(`reading #${n}'s pending fire failed: ${res.status}`);
-        return ((await res.json()) as { deferred: boolean }).deferred;
-      }),
-    );
-    if (deferred.includes(true)) return { skip: "a rate-limited fire is still waiting" };
+    const wait = await this.fireBudget(owner, repo);
+    if (wait !== null) return { skip: wait };
     return { home: home.number };
+  }
+
+  /** Why the repo has no room for an agent fire now (coordinate/fire-budget.ts, the rule merge-triggered fires follow too), or null. */
+  private async fireBudget(owner: string, repo: string): Promise<string | null> {
+    return fireBudgetWait(
+      {
+        openWithLabel: async (o, r, label) => (await openWithLabel(this.env, o, r, label)).map((i) => i.number),
+        deferred: async (n) => {
+          const res = await this.coordinator(owner, repo, n).fetch("https://issue-coordinator/deferred", { method: "POST" });
+          // Unknown isn't "none": no fire this time.
+          if (!res.ok) throw new Error(`reading #${n}'s pending fire failed: ${res.status}`);
+          return ((await res.json()) as { deferred: boolean }).deferred;
+        },
+      },
+      owner,
+      repo,
+    );
+  }
+
+  /** An event-triggered agent's held triggers (merged PRs the fire budget made wait): the home issue fires what the budget now allows, oldest first. The ones it fired. */
+  private async releaseHeld(owner: string, repo: string, agent: Agent): Promise<HeldTrigger[]> {
+    // The home issue as remembered, else looked up: a merge can come before the agent's first daily pass has met it.
+    let home = await this.ctx.storage.get<number>(this.homeKey(owner, repo, agent.id));
+    if (home === undefined) {
+      home = (await issuesWithMarker(this.env, owner, repo, LABELS.AI_AGENT, homeMarker(agent.id))).find((h) => h.open)?.number;
+      if (home === undefined) return [];
+      await this.knowHome(owner, repo, agent.id, home);
+    }
+    const input: CoordinateInput = { deliveryId: "", owner, repo, issueNumber: home, actor: "scheduler", payload: { action: "orchestrator.agent_held_release", agent: agent.id } };
+    const res = await this.coordinator(owner, repo, home).fetch("https://issue-coordinator/release-held", { method: "POST", body: JSON.stringify(input) });
+    if (!res.ok) throw new Error(`#${home}: releasing held triggers failed: ${res.status} ${await res.text()}`);
+    return ((await res.json()) as { released: HeldTrigger[] }).released;
   }
 
   private homeKey(owner: string, repo: string, id: string): string {

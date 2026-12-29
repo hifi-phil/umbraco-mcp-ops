@@ -381,3 +381,32 @@ describe("the sweep ignores agents", () => {
     expect(w.fires).toHaveLength(1);
   });
 });
+
+describe("a merge-triggered fire under the fire budget", () => {
+  const TRIGGERED = JSON.stringify({ agents: [{ id: ID, schedule: 23, hooks: [], budget: {}, trigger: { event: "pr_merged", base: "dev" }, repos: { [`${OWNER}/${REPO}`]: { lines: ["v18"] } } }] });
+  const trigger = (w: ReturnType<typeof world>, pr: number) =>
+    w.item(5).it.fetch(
+      new Request("https://issue-coordinator/", {
+        method: "POST",
+        body: JSON.stringify({ deliveryId: `d-${pr}`, owner: OWNER, repo: REPO, issueNumber: 5, payload: { action: "orchestrator.agent_triggered", agent: ID, agentTrigger: { pr, title: "t", line: "v18" } } }),
+      }),
+    );
+
+  it("is held while two builds are in flight, and the Scheduler's next pass fires it once, with the budget the daily fire uses", async () => {
+    const w = world([home(), { number: 8, labels: [LABELS.AI_READY] }, { number: 9, labels: [LABELS.AI_REVIEWING] }]);
+    w.agentsJson = TRIGGERED;
+    await w.turn(true);
+    await trigger(w, 50);
+    expect(w.fires).toEqual([]);
+    expect(await w.item(5).store.get("agentHeld:made-up")).toEqual([{ pr: 50, title: "t", line: "v18" }]);
+    expect((await w.log(0)).map((r) => [r.event, r.dropped_reason])).toContainEqual(["agent_skipped", "2 or more builds in flight"]);
+    await w.scheduler.agents();
+    expect(w.fires).toEqual([]); // still over budget
+    w.items.pop();
+    expect((await w.scheduler.agents()).fired).toEqual([`${OWNER}/${REPO} ${ID} PR #50 v18`]);
+    expect(w.fires).toEqual([FIRED]);
+    await w.scheduler.agents();
+    expect(w.fires).toHaveLength(1);
+    expect(await w.item(5).store.get("agentHeld:made-up")).toBeUndefined();
+  });
+});

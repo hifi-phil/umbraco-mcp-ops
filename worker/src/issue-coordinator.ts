@@ -26,6 +26,8 @@ import { fetchAgentsConfig, type AgentsEnv } from "./agents-config";
 import {
   coordinateWebhook,
   coordinateReconcile,
+  fireBudgetWait,
+  releaseHeld,
   coordinateRoutineSignal,
   coordinateWatchdogExpired,
   resolveEnforced,
@@ -37,6 +39,7 @@ import {
   type CiFix,
   type CoordinateInput,
   type Deps,
+  type HeldTrigger,
   type IssueRef,
   type PendingFire,
   type ReviewLoop,
@@ -119,6 +122,7 @@ const COMPLETED_KEY = "completed";
 const APPLIED_OUTCOME_KEY = "appliedOutcome"; // per routine ("appliedOutcome:<run>"): the last outcome applied for its fire (outcome-dedupe.ts)
 const AGENT_RECORD_KEY = "agentRecord"; // per agent ("agentRecord:<id>"), on its home issue: its caps' counts and last outcome
 const TRIGGERED_KEY = "agentTriggered"; // per agent ("agentTriggered:<id>"), on its home issue: the (PR, line) keys it was last fired for
+const HELD_KEY = "agentHeld"; // per agent ("agentHeld:<id>"), on its home issue: the triggers held back by the fire budget, oldest first
 const REVIEW_AGENT_KEY = "reviewAgent"; // the specialist agent that raised this issue, or whose issue this PR was built for
 const CLOSED_KEY = "closedOnGitHub"; // its status row stays gone until reopened
 const seenKeyFor = (deliveryId: string) => `seen:${deliveryId}`;
@@ -166,6 +170,27 @@ export class IssueCoordinator {
     if (new URL(request.url).pathname === "/deferred") {
       const pending = await this.ctx.storage.get<PendingFire>(PENDING_FIRE_KEY);
       return Response.json({ deferred: pending?.deferUntil !== undefined });
+    }
+
+    // The Scheduler's pass asking the home issue to fire what the budget now allows of its held triggers.
+    if (new URL(request.url).pathname === "/release-held") {
+      let input: CoordinateInput;
+      try {
+        input = await request.json();
+      } catch {
+        return new Response("invalid JSON body", { status: 400 });
+      }
+      const agent = input.payload.agent;
+      if (typeof agent !== "string" || agent === "") return new Response("agent required", { status: 400 });
+      return this.serial(() =>
+        respond(async () => {
+          const deps = this.deps(input);
+          // Nothing held (the usual pass): no GitHub call.
+          if ((await deps.getHeld(agent)).length === 0) return { released: [] };
+          const labels = await deps.getLabels(input.owner, input.repo, input.issueNumber);
+          return { released: await releaseHeld(deps, input, labels, agent) };
+        }),
+      );
     }
 
     // The dashboard (through the Scheduler) reading one agent's record: a read, so it doesn't queue.
@@ -304,6 +329,30 @@ export class IssueCoordinator {
       getTriggered: async (id: string) => (await this.ctx.storage.get<string[]>(`${TRIGGERED_KEY}:${id}`)) ?? [],
       setTriggered: async (id: string, keys: string[]) => {
         await this.ctx.storage.put(`${TRIGGERED_KEY}:${id}`, keys);
+      },
+      getHeld: async (id: string) => (await this.ctx.storage.get<HeldTrigger[]>(`${HELD_KEY}:${id}`)) ?? [],
+      setHeld: async (id: string, held: HeldTrigger[]) => {
+        if (held.length > 0) await this.ctx.storage.put(`${HELD_KEY}:${id}`, held);
+        else await this.ctx.storage.delete(`${HELD_KEY}:${id}`);
+      },
+      fireBudget: async () => {
+        if (!ref) throw new Error("no repo to read the fire budget of");
+        const ns = this.env.ISSUE_COORDINATOR;
+        if (!ns) throw new Error("no ISSUE_COORDINATOR binding to read the fire budget");
+        return fireBudgetWait(
+          {
+            openWithLabel: async (owner, repo, label) => (await githubClient.openWithLabel(this.env, owner, repo, label)).map((i) => i.number),
+            deferred: async (n) => {
+              if (n === ref.issueNumber) return (await this.ctx.storage.get<PendingFire>(PENDING_FIRE_KEY))?.deferUntil !== undefined;
+              const res = await ns.get(ns.idFromName(itemKey(ref.owner, ref.repo, n))).fetch("https://issue-coordinator/deferred", { method: "POST" });
+              // Unknown isn't "none": no fire this time.
+              if (!res.ok) throw new Error(`reading #${n}'s pending fire failed: ${res.status}`);
+              return ((await res.json()) as { deferred: boolean }).deferred;
+            },
+          },
+          ref.owner,
+          ref.repo,
+        );
       },
       getAgentRecord: async (id: string) => (await this.ctx.storage.get<AgentRecord>(`${AGENT_RECORD_KEY}:${id}`)) ?? null,
       setAgentRecord: async (id: string, record: AgentRecord) => {

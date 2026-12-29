@@ -39,6 +39,9 @@ export const LABEL_JUST_ADDED_BY: Partial<Record<Event, Label>> = {
   [EVENTS.LABELLED_AI_REVIEWING]: LABELS.AI_REVIEWING,
 };
 
+/** A merged PR and version line an event-triggered agent is waiting to be fired for. */
+export type HeldTrigger = { pr: number; title: string; line: string };
+
 export type TransitionRow = {
   // The GitHub delivery (X-GitHub-Delivery) that caused this row; null for
   // a row nothing delivered: the watchdog's own expiry, and the sweep's rows
@@ -278,6 +281,11 @@ export type Deps = {
   // The (PR, line) keys an event-triggered agent was last fired for, newest last, on its home issue (DO storage): the last MAX_TRIGGERED.
   getTriggered(id: string): Promise<string[]>;
   setTriggered(id: string, keys: string[]): Promise<void>;
+  // The triggers held back by the fire budget, oldest first, on the agent's home issue (DO storage): the last MAX_TRIGGERED.
+  getHeld(id: string): Promise<HeldTrigger[]>;
+  setHeld(id: string, held: HeldTrigger[]): Promise<void>;
+  // Why the repo has no room for an agent fire now (fire-budget.ts), or null when it has. Throws if it can't be read.
+  fireBudget(): Promise<string | null>;
   // The agent's record, on its home issue (DO storage).
   getAgentRecord(id: string): Promise<AgentRecord | null>;
   setAgentRecord(id: string, record: AgentRecord): Promise<void>;
@@ -543,6 +551,7 @@ export function actorOf(input: IssueRef & Acting): string | null {
 
 export type CoordinateResult =
   | { outcome: "deduped" }
+  | { outcome: "held"; reason: string } // an event-triggered agent fire waiting for the fire budget; fired by a later one
   | { outcome: "no_event" }
   | { outcome: "ambiguous_state" }
   | { outcome: "dropped_no_rule"; from: State; event: Event }
