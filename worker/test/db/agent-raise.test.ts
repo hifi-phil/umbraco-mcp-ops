@@ -220,6 +220,150 @@ describe("one proposal, one issue", () => {
   });
 });
 
+describe("several issues in one report", () => {
+  const ROOMY = { raisesPerDay: 5, openIssues: 5 };
+  const item = (n: number) => ({ title: `Port #7 to v${n}`, body: `Port it to v${n}.` });
+  const report = (...issues: object[]) => ({ outcome: "agent_issue_proposed", agent: ID, issues });
+  const two = report(item(18), item(17));
+  const triageOf = (n: number) => `route=${ROUTINES.BUILD_TRIAGE} repo=${OWNER}/${REPO} number=${n}`;
+  const titles = (w: World) => w.created.map((i) => i.title);
+  const CREATE = `POST /repos/${OWNER}/${REPO}/issues`;
+  /** Fails the nth create; with "!", after GitHub made the issue. */
+  const failCreate = (w: World, nth: number, applied: "" | "!" = "") => {
+    const real = globalThis.fetch;
+    let creates = 0;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (init?.method === "POST" && new URL(url).pathname.endsWith("/issues") && ++creates === nth) w.failOnce = `${CREATE}${applied}`;
+      return real(url, init);
+    });
+  };
+
+  it("both raised in order, named, triaged, counted, and told in one comment", async () => {
+    const w = await running({ budget: ROOMY });
+    expect(await signal(w, two)).toMatchObject({ result: { outcome: "applied" } });
+    expect(titles(w)).toEqual([item(18).title, item(17).title]);
+    expect(w.created.every((i) => i.body.includes(homeMarker(ID)))).toBe(true);
+    for (const n of [100, 101]) expect(w.item(n).store.get("reviewAgent")).toBe(ID);
+    expect(w.fires).toEqual([triageOf(100), triageOf(101)]);
+    expect(w.comments).toEqual([
+      `#${HOME} 🤖 Raised #100, and sent it to build triage.\n🤖 Raised #101, and sent it to build triage. (Automatic, from the orchestrator.)`,
+    ]);
+    expect(pending(w)).toBe(false);
+    expect(await last(w)).toEqual({ event: "agent_issue_proposed", effect: { kind: "noop", agent: ID, issues: [100, 101] }, dropped: null });
+    expect(record(w)).toMatchObject({ raises: 2, openIssues: [100, 101], lastOutcome: { outcome: "agent_issue_proposed" } });
+    expect(await comment(w, two), "its other carrier").toMatchObject({ outcome: "deduped" });
+    expect(w.created).toHaveLength(2);
+  });
+
+  it.each([
+    ["raisesPerDay", { raisesPerDay: 1, openIssues: 5 }],
+    ["openIssues", { raisesPerDay: 5, openIssues: 1 }],
+  ])("%s reached after the first: the rest are refused, and the one comment says so", async (cap, budget) => {
+    const w = await running({ budget });
+    await signal(w, report(item(18), item(17), item(16)));
+    expect(titles(w)).toEqual([item(18).title]);
+    expect(w.fires).toEqual([triageOf(100)]);
+    expect(w.comments).toHaveLength(1);
+    expect(w.comments[0]).toContain("Raised #100");
+    expect(w.comments[0]).toMatch(new RegExp(`also proposed \`${item(17).title}\`, \`${item(16).title}\`, not raised: .*${cap}`));
+    expect(await last(w)).toMatchObject({ event: "agent_issue_proposed", effect: { issues: [100], refused: expect.stringContaining(cap) } });
+    expect(record(w).lastOutcome).toMatchObject({ outcome: "agent_issue_proposed", reason: expect.stringContaining(cap) });
+    expect(pending(w)).toBe(false);
+  });
+
+  it("over a cap from the start: none raised, one comment", async () => {
+    const w = await running({ budget: ROOMY });
+    await w.turn(false);
+    await signal(w, two);
+    expect(w.created).toEqual([]);
+    expect(w.comments).toEqual([expect.stringContaining("proposed 2 issues, but none was raised: its switch is off")]);
+    expect(record(w).lastOutcome).toMatchObject({ outcome: "agent_cap_refused" });
+  });
+
+  it.each([1, 2])("the answer to create %i is lost: the retry finds that issue and raises only what is missing", async (nth) => {
+    const w = await running({ budget: ROOMY });
+    mute();
+    failCreate(w, nth, "!");
+    expect(await signal(w, two)).toMatchObject({ outcome: "error" });
+    expect(w.created).toHaveLength(nth);
+    expect(w.comments).toEqual([]);
+    await signal(w, two);
+    expect(titles(w)).toEqual([item(18).title, item(17).title]);
+    expect(w.fires).toEqual([triageOf(100), triageOf(101)]);
+    expect(w.comments).toHaveLength(1);
+    expect(record(w)).toMatchObject({ raises: 2, openIssues: [100, 101], raiseList: [{ state: "recorded" }, { state: "recorded" }] });
+  });
+
+  it("an unconfirmed 'creating' on item 2: item 1 is kept, and neither item 2 nor the one after it is created", async () => {
+    const w = await running({ budget: ROOMY });
+    mute();
+    const three = report(item(18), item(17), item(16));
+    failCreate(w, 2);
+    expect(await signal(w, three)).toMatchObject({ outcome: "error" });
+    expect(record(w).raiseList).toMatchObject([{ state: "triaged", issueNumber: 100 }, { state: "creating", title: item(17).title }]);
+    // The comment fails too: the retry after that still doesn't create item 2.
+    w.failOnce = `${CREATE}/${HOME}/comments`;
+    expect(await signal(w, three)).toMatchObject({ outcome: "error" });
+    await signal(w, three);
+    expect(titles(w)).toEqual([item(18).title]);
+    expect(w.fires).toEqual([triageOf(100)]);
+    expect(w.comments).toHaveLength(1);
+    expect(w.comments[0]).toContain("Raised #100");
+    expect(w.comments[0]).toMatch(/also proposed `Port #7 to v17`, `Port #7 to v16`, not raised: .*can't be confirmed/);
+    expect(record(w)).toMatchObject({ raises: 1, openIssues: [100], raise: { state: "recorded", issueNumber: 100 } });
+    expect(pending(w)).toBe(false);
+  });
+
+  it("the comment fails: the retry posts it once, and raises and triages nothing again", async () => {
+    const w = await running({ budget: ROOMY });
+    mute();
+    w.failOnce = `${CREATE}/${HOME}/comments`;
+    expect(await signal(w, two)).toMatchObject({ outcome: "error" });
+    await signal(w, two);
+    expect(w.created).toHaveLength(2);
+    expect(w.fires).toHaveLength(2);
+    expect(w.comments).toHaveLength(1);
+  });
+
+  it("the home issue was told but the run didn't end: the retry only ends it, and a refused item stays refused", async () => {
+    const w = await running({ budget: { raisesPerDay: 1, openIssues: 5 } });
+    const run = w.item(HOME).store.get("pendingFire");
+    await signal(w, two);
+    // As if the last step had been lost; and the cap has room by now.
+    w.item(HOME).store.set("pendingFire", run);
+    w.item(HOME).store.delete(`appliedOutcome:${ROUTINES.AGENT}`);
+    w.agentsJson = JSON.stringify([{ id: ID, schedule: 6, budget: ROOMY }]);
+    at("2026-12-28T07:10:00Z");
+    await comment(w, two);
+    expect(w.created).toHaveLength(1);
+    expect(w.comments).toHaveLength(1);
+    expect(await last(w)).toMatchObject({ effect: { issues: [100], refused: expect.stringContaining("raisesPerDay") } });
+  });
+
+  it("a run that ended mid-list: a later fire's report takes over the issue already made, wherever it is in the list", async () => {
+    const w = await running({ budget: ROOMY });
+    mute();
+    failCreate(w, 2, "!");
+    await signal(w, two);
+    w.item(HOME).store.delete("pendingFire"); // the watchdog
+    at("2026-12-29T05:10:00Z");
+    await w.scheduler.alarm();
+    w.fires.length = 0;
+    await signal(w, report(item(16), item(17), item(18)));
+    expect(titles(w)).toEqual([item(18).title, item(17).title, item(16).title]);
+    expect(w.comments).toHaveLength(1);
+    expect(await last(w)).toMatchObject({ effect: { issues: [102, 101, 100] } });
+  });
+
+  it("one malformed item: nothing is raised", async () => {
+    const w = await running({ budget: ROOMY });
+    await signal(w, report(item(18), { title: "No body" }));
+    expect([w.created, w.comments, w.fires]).toEqual([[], [], []]);
+    expect(await last(w)).toMatchObject({ event: "agent_noop", effect: { reason: expect.stringContaining("issue 2: no body") } });
+    expect(pending(w)).toBe(false);
+  });
+});
+
 describe("over a cap: no issue, one line on the home issue, the run ends", () => {
   const refused = async (w: World, naming: string) => {
     const before = w.created.length;

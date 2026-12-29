@@ -21,7 +21,7 @@ hooks its speciality needs.
 
 | Hook | When it's asked | What it gives | Phase |
 |---|---|---|---|
-| **Raise** | On its schedule | One issue worth doing, or nothing | 1 |
+| **Raise** | On its schedule | One issue worth doing (or the parts of one, as several), or nothing | 1 |
 | **Discuss** | A question on an issue it raised | An answer in the discussion | 2 |
 | **Review** | A PR is built from an issue it raised | Findings, after review-loop's own review passes | 3 |
 | **Triage** | Build triage judges an issue in its area | Advice to build triage | 5 |
@@ -169,6 +169,7 @@ One outcome per run, on its home issue, by `post-outcome.sh` like any loop:
 | Outcome | What the Worker does |
 |---|---|
 | `agent_issue_proposed {agent, title, body}` | Checks it, creates the issue and sends it to build triage. |
+| `agent_issue_proposed {agent, issues: [{title, body}, …]}` | The same for each of 1 to 5 issues, in order (*Several issues in one report*). |
 | `agent_noop {agent, reason}` | Ends the run and logs the reason (cut to 500 characters). |
 
 **A proposal is checked** (`parseOutcomeShape`): a known agent, the one this run was fired for; a title of
@@ -186,6 +187,17 @@ the home issue names the cap.
 - With it off, the issue waits for a person.
 - Either way one comment on the home issue links it, and says so if triage didn't start.
 
+**Several issues in one report.** A run has one report, so an agent whose finding must be built in separate
+parts (one per branch, say) proposes them together, as `issues` instead of `title` and `body`:
+
+- **All or nothing when read.** Each item is checked as a single proposal is. One bad item, two items with the same
+  title, or more than 50,000 characters of titles and bodies in all makes the whole report malformed. The
+  report is one GitHub comment, at most 65,536 characters, and its JSON takes more room than the text itself.
+- **In order, up to the caps.** The caps are checked again before each issue, so `budget` must allow as many as the
+  agent proposes. The first one over a cap stops the rest.
+- **One comment at the end** says which issues were raised, which weren't, and why. The log row lists the numbers
+  (`issues`) and the reason (`refused`).
+
 **One proposal, one issue.** The Worker keeps one record per agent in the home issue's Durable
 Object (`agentRecord:<id>`):
 
@@ -193,9 +205,11 @@ Object (`agentRecord:<id>`):
   proposal, and the closed ones dropped;
 - `homeIssue` and `lastOutcome`, for the dashboard (#708). `lastOutcome` is `agent_issue_proposed`,
   `agent_noop`, `agent_cap_refused` or `watchdog_expired`;
-- `raise`: how far the last raise got. It says `creating` before the issue is created and has its
+- `raise`: how far the last raise got (`raiseList` when the report raised several, one entry each). It says `creating` before the issue is created and has its
   number after. A retry that finds `creating` first looks for the App's own open issue with the same
-  title and marker.
+  title and marker. If there is none, nothing more is created in that run: the issues before it are kept, and it and
+  the ones after it aren't raised. An issue made by a run that ended before the home issue was told is taken over by a later
+  report with the same title.
 
 ## In a discussion
 
