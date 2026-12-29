@@ -90,6 +90,8 @@ export type PendingFire = {
   run: string;
   // Which specialist agent an agent fire is for (graph/agents.ts): the fire text names it.
   agent?: string;
+  // The merged PR and version line an event-triggered agent fire is for (agent-trigger.ts): the fire text names them as `pr=` and `line=`.
+  trigger?: { pr: number; line: string };
   // The specialist agent a review-loop fire asks for a review (agent-review.ts): the fire text names it as `agent=`.
   reviewer?: string;
   // The last "process" heartbeat for this attempt (03-components.md §3.4),
@@ -255,6 +257,8 @@ export type Deps = {
   createIssue(owner: string, repo: string, issue: { title: string; body: string }): Promise<number>;
   // The App's own recent open issue with this title and marker, or null.
   findRaisedIssue(owner: string, repo: string, title: string, marker: string): Promise<number | null>;
+  // Every agent in agents.json as it is now. Throws if it can't be read.
+  agentsConfig(): Promise<Agent[]>;
   // One specialist agent's agents.json entry as it is now, or null if it isn't there. Throws if it can't be read.
   agentConfig(id: string): Promise<Agent | null>;
   // Whether that agent is switched on for this item's repo.
@@ -269,11 +273,17 @@ export type Deps = {
   // that is itself waiting on a hand-off can be asked (as the dashboard's /agent-record is).
   reviewAgentOf(issueNumber: number): Promise<string | null>;
   setReviewAgentOf(issueNumber: number, agent: string): Promise<void>;
+  // The agent's open home issue in this item's repo, or null if it has none (GitHub: its label and marker).
+  agentHome(id: string): Promise<number | null>;
+  // The (PR, line) keys an event-triggered agent was last fired for, newest last, on its home issue (DO storage): the last MAX_TRIGGERED.
+  getTriggered(id: string): Promise<string[]>;
+  setTriggered(id: string, keys: string[]): Promise<void>;
   // The agent's record, on its home issue (DO storage).
   getAgentRecord(id: string): Promise<AgentRecord | null>;
   setAgentRecord(id: string, record: AgentRecord): Promise<void>;
   // Fires the repo's loop-dispatch routine with this route (routines-client.ts). `agent`: whose run it is, or the specialist that also reviews the PR.
-  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string): Promise<void>;
+  // `trigger`: the merged PR and line an event-triggered agent run is for.
+  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number; line: string }): Promise<void>;
   logTransition(row: TransitionRow): Promise<void>;
   hasSeenDelivery(deliveryId: string): Promise<boolean>;
   markSeenDelivery(deliveryId: string): Promise<void>;

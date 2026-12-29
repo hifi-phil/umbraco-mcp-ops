@@ -1,0 +1,155 @@
+// A PR merged into the branch an agent's trigger names hands its home issue one
+// agent_triggered per version line; the home issue fires it once per (PR, line).
+// Every agent here is made up: nothing in the Worker names a real one.
+import { describe, expect, it, vi } from "vitest";
+import type { Agent } from "@orchestrator/graph/agents";
+import { LABELS } from "@orchestrator/graph/constants/labels";
+import { ROUTINES } from "@orchestrator/graph/constants/routines";
+import { coordinateWebhook, type Deps } from "../../src/coordinate";
+import { MAX_TRIGGERED, SYNC_BRANCH } from "../../src/coordinate/agent-trigger";
+import { dispatchText } from "../../src/routines-client";
+import { fakeDeps, input } from "./helpers";
+
+const OWNER = "hifi-phil";
+const REPO = "umbraco-mcp-ops";
+const HOME = 77;
+const ID = "made-up";
+const agent = (over: Partial<Agent> = {}): Agent => ({
+  id: ID,
+  schedule: null,
+  hooks: [],
+  budget: {},
+  trigger: { event: "pr_merged", base: "dev" },
+  repos: { [`${OWNER}/${REPO}`]: { lines: ["v18", "v17"] } },
+  ...over,
+});
+
+const merged = (pr: Record<string, unknown> = {}, deliveryId = "d-merge") =>
+  input({
+    deliveryId,
+    issueNumber: 50,
+    payload: { action: "pull_request.closed", pull_request: { merged: true, body: null, merge_commit_sha: "m", number: 50, title: "Add a tool", base_ref: "dev", head_ref: "feat/x", ...pr } },
+  });
+const mergedDeps = (over: Partial<Deps> = {}, a: Agent[] = [agent()]) =>
+  fakeDeps({ anyAgentEverSet: vi.fn(async () => true), agentsConfig: vi.fn(async () => a), agentSwitchedOn: vi.fn(async () => true), agentHome: vi.fn(async () => HOME), ...over });
+const triggers = (d: Deps) => (d.forward as ReturnType<typeof vi.fn>).mock.calls.filter(([, p]) => p.action === "orchestrator.agent_triggered");
+
+describe("a PR merged into the trigger's base", () => {
+  it("hands the home issue one agent_triggered per line, naming the PR, its title and the line", async () => {
+    const d = mergedDeps();
+    await coordinateWebhook(d, merged());
+    expect(triggers(d)).toEqual([
+      [{ owner: OWNER, repo: REPO, issueNumber: HOME }, { action: "orchestrator.agent_triggered", agent: ID, agentTrigger: { pr: 50, title: "Add a tool", line: "v18" } }, `d-merge:agent:${ID}:v18`],
+      [{ owner: OWNER, repo: REPO, issueNumber: HOME }, { action: "orchestrator.agent_triggered", agent: ID, agentTrigger: { pr: 50, title: "Add a tool", line: "v17" } }, `d-merge:agent:${ID}:v17`],
+    ]);
+  });
+
+  it.each([
+    ["a merge into a line's branch (a port)", { base_ref: "v18/dev" }],
+    ["a release (into main)", { base_ref: "main" }],
+    ["the main -> dev sync PR", { head_ref: SYNC_BRANCH }],
+    ["a PR closed without merging", { merged: false }],
+    ["a payload with no base", { base_ref: null }],
+  ])("fires nothing for %s", async (_name, pr) => {
+    const d = mergedDeps();
+    await coordinateWebhook(d, merged(pr));
+    expect(triggers(d)).toEqual([]);
+  });
+
+  it.each([
+    ["the switch is off", { agentSwitchedOn: vi.fn(async () => false) }],
+    ["the repo has no switch row at all", { anyAgentEverSet: vi.fn(async () => false) }],
+    ["the agent has no open home issue", { agentHome: vi.fn(async () => null) }],
+  ])("fires nothing when %s", async (_name, over) => {
+    const d = mergedDeps(over);
+    await coordinateWebhook(d, merged());
+    expect(triggers(d)).toEqual([]);
+  });
+
+  it("fires nothing for an agent with no lines, no trigger, or another base", async () => {
+    for (const a of [agent({ repos: {} }), agent({ repos: { [`${OWNER}/${REPO}`]: { lines: [] } } }), agent({ trigger: undefined }), agent({ trigger: { event: "pr_merged", base: "main" } })]) {
+      const d = mergedDeps({}, [a]);
+      await coordinateWebhook(d, merged());
+      expect(triggers(d), JSON.stringify(a)).toEqual([]);
+    }
+  });
+});
+
+describe("the home issue's fire", () => {
+  const trigger = (pr: number, line: string, deliveryId = `d-${pr}-${line}`) =>
+    input({ deliveryId, issueNumber: HOME, payload: { action: "orchestrator.agent_triggered", agent: ID, agentTrigger: { pr, title: "t", line } } });
+  const homeDeps = (over: Partial<Deps> = {}) =>
+    fakeDeps({ getLabels: vi.fn(async () => [LABELS.AI_AGENT]), agentConfig: vi.fn(async () => agent()), agentSwitchedOn: vi.fn(async () => true), ...over });
+
+  it("fires the agent's run, naming the PR and the line", async () => {
+    const d = homeDeps();
+    expect(await coordinateWebhook(d, trigger(50, "v18"))).toMatchObject({ outcome: "applied", event: "agent_triggered" });
+    expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, HOME, ROUTINES.AGENT, ID, { pr: 50, line: "v18" });
+    expect(await d.getPendingFire()).toMatchObject({ run: ROUTINES.AGENT, agent: ID, trigger: { pr: 50, line: "v18" } });
+  });
+
+  it("one fire per (PR, line): the same merge under another delivery id fires nothing more", async () => {
+    const d = homeDeps();
+    await coordinateWebhook(d, trigger(50, "v18", "d-a"));
+    expect(await coordinateWebhook(d, trigger(50, "v18", "d-b"))).toEqual({ outcome: "deduped" });
+    await coordinateWebhook(d, trigger(50, "v17", "d-c")); // another line is its own fire
+    await coordinateWebhook(d, trigger(51, "v18", "d-d")); // so is another PR
+    expect(d.fireRoutine).toHaveBeenCalledTimes(3);
+  });
+
+  it("the same delivery id twice is caught by the delivery's own dedupe", async () => {
+    const d = homeDeps();
+    await coordinateWebhook(d, trigger(50, "v18", "d-a"));
+    expect(await coordinateWebhook(d, trigger(50, "v18", "d-a"))).toEqual({ outcome: "deduped" });
+    expect(d.fireRoutine).toHaveBeenCalledTimes(1);
+  });
+
+  it(`keeps the last ${MAX_TRIGGERED}: the oldest is forgotten, so it fires again`, async () => {
+    const d = homeDeps();
+    for (let pr = 1; pr <= MAX_TRIGGERED + 1; pr++) await coordinateWebhook(d, trigger(pr, "v18"));
+    expect(await d.getTriggered(ID)).toHaveLength(MAX_TRIGGERED);
+    await coordinateWebhook(d, trigger(1, "v18", "again"));
+    expect(d.fireRoutine).toHaveBeenCalledTimes(MAX_TRIGGERED + 2);
+  });
+
+  it("a fire that fails isn't remembered, so its redelivery fires again", async () => {
+    const fireRoutine = vi.fn().mockRejectedValueOnce(new Error("503")).mockResolvedValue(undefined);
+    const d = homeDeps({ fireRoutine });
+    await expect(coordinateWebhook(d, trigger(50, "v18"))).rejects.toThrow("503");
+    await coordinateWebhook(d, trigger(50, "v18"));
+    expect(fireRoutine).toHaveBeenCalledTimes(2);
+  });
+
+  it("a fire the rules dropped isn't remembered, so a later one for the same PR and line still fires", async () => {
+    let labels: string[] = [LABELS.AI_READY];
+    const d = homeDeps({ getLabels: vi.fn(async () => labels) });
+    expect(await coordinateWebhook(d, trigger(50, "v18", "d-a"))).toMatchObject({ outcome: "dropped_no_rule" });
+    expect(await d.getTriggered(ID)).toEqual([]);
+    labels = [LABELS.AI_AGENT];
+    expect(await coordinateWebhook(d, trigger(50, "v18", "d-b"))).toMatchObject({ outcome: "applied" });
+  });
+
+  it.each([
+    ["the switch is off", { agentSwitchedOn: vi.fn(async () => false) }],
+    ["the trigger has gone from agents.json", { agentConfig: vi.fn(async () => agent({ trigger: undefined })) }],
+    ["the line has gone from the repo's lines", { agentConfig: vi.fn(async () => agent({ repos: { [`${OWNER}/${REPO}`]: { lines: ["v17"] } } })) }],
+    ["the agent isn't in agents.json", { agentConfig: vi.fn(async () => null) }],
+  ])("fires nothing when %s", async (_name, over) => {
+    const d = homeDeps(over);
+    expect(await coordinateWebhook(d, trigger(50, "v18"))).toEqual({ outcome: "no_event" });
+    expect(d.fireRoutine).not.toHaveBeenCalled();
+  });
+
+  it("is dropped on an issue that isn't an agent's home", async () => {
+    const d = homeDeps({ getLabels: vi.fn(async () => [LABELS.AI_READY]) });
+    expect(await coordinateWebhook(d, trigger(50, "v18"))).toMatchObject({ outcome: "dropped_no_rule" });
+    expect(d.fireRoutine).not.toHaveBeenCalled();
+  });
+});
+
+describe("the fire text", () => {
+  it("names the PR and the line after the number, only when there is a trigger", () => {
+    expect(dispatchText("agent", OWNER, REPO, HOME, undefined, undefined, ID, { pr: 50, line: "v18" })).toContain(`route=agent agent=${ID} repo=${OWNER}/${REPO} number=${HOME} pr=50 line=v18.`);
+    expect(dispatchText("agent", OWNER, REPO, HOME, undefined, undefined, ID)).not.toContain("line=");
+  });
+});

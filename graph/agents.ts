@@ -16,8 +16,23 @@ export type Agent = {
   schedule: number | null; // the Copenhagen hour a daily run starts from; null: none
   hooks: AgentHook[];
   budget: Record<string, number>; // e.g. { raisesPerDay: 1, openIssues: 1 }
+  trigger?: AgentTrigger; // an event that fires it besides its schedule
   repos?: Record<string, Record<string, unknown>>; // per-repo config, "owner/repo" keys
 };
+
+/** An event that fires an agent: a PR merged into `base`. */
+export type AgentTrigger = { event: "pr_merged"; base: string };
+
+/** The version lines an agent works on a repo (`repos["owner/repo"].lines`): none if unset or not a list of names. */
+export function linesOf(agent: Pick<Agent, "repos">, owner: string, repo: string): string[] {
+  const want = `${owner}/${repo}`.toLowerCase();
+  const entry = Object.entries(agent.repos ?? {}).find(([key]) => key.toLowerCase() === want)?.[1];
+  const lines = entry?.lines;
+  return isStrings(lines) ? lines.filter((l) => LINE.test(l)) : [];
+}
+
+/** A version line's name, as `v18`: it names the branch `v18/dev` and goes into a fire's text. */
+export const LINE = /^v\d+$/;
 
 export const AGENT_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 export const isAgentId = (v: unknown): v is string => typeof v === "string" && AGENT_ID.test(v);
@@ -29,7 +44,7 @@ const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s)
 export function parseAgent(raw: unknown): { agent: Agent } | { error: string } {
   if (!isObject(raw)) return { error: "not an object" };
   if (!isAgentId(raw.id)) return { error: "id must be kebab-case" };
-  const { id, schedule, hooks, budget, repos } = raw;
+  const { id, schedule, hooks, budget, repos, trigger } = raw;
   if (schedule !== undefined && (!Number.isInteger(schedule) || (schedule as number) < 0 || (schedule as number) > 23)) {
     return { error: "schedule must be an hour, 0 to 23" };
   }
@@ -44,12 +59,19 @@ export function parseAgent(raw: unknown): { agent: Agent } | { error: string } {
     return { error: `budget's ${CAPS.join(" and ")} must be whole numbers, 0 or more` };
   }
   if (repos !== undefined && !(isObject(repos) && Object.values(repos).every(isObject))) return { error: "repos must map owner/repo to an object" };
+  if (trigger !== undefined && !(isObject(trigger) && trigger.event === "pr_merged" && typeof trigger.base === "string" && trigger.base !== "")) {
+    return { error: 'trigger must be {"event": "pr_merged", "base": "<branch>"}' };
+  }
+  if (isObject(repos) && (Object.values(repos) as Record<string, unknown>[]).some((r) => r.lines !== undefined && !(isStrings(r.lines) && r.lines.every((l) => LINE.test(l))))) {
+    return { error: 'a repo\'s lines must be a list of version lines, like "v18"' };
+  }
   return {
     agent: {
       id,
       schedule: (schedule as number | undefined) ?? null,
       hooks: (hooks as AgentHook[] | undefined) ?? [],
       budget: (budget as Record<string, number> | undefined) ?? {},
+      ...(trigger ? { trigger: trigger as AgentTrigger } : {}),
       ...(repos ? { repos: repos as Agent["repos"] } : {}),
     },
   };

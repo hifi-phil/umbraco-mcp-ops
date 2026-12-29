@@ -17,6 +17,7 @@ import { releaseApproved, retryReleasePublish, trustedAuthor } from "./release";
 import { mergeTriageTiered } from "./merge-triage";
 import { buildTriageAfterDiscussion, buildTriageRated, buildTriageRequest } from "./build-triage";
 import { agentReported } from "./agent";
+import { agentTriggered, handOffAgentTriggers } from "./agent-trigger";
 import { agentDiscussRequest, agentDiscussRequested, agentNeedsPerson, agentPlanAgreed, discussionAgreed } from "./agent-discuss";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { alreadyApplied, logDeduped, rememberApplied, reportedOutcome } from "./outcome-dedupe";
@@ -88,6 +89,7 @@ async function processWebhook(deps: Deps, input: CoordinateInput): Promise<Coord
   // redelivered; each issue dedupes its hand-off.
   if (input.payload.action === "pull_request.closed") {
     await handOffMerged(deps, input);
+    await handOffAgentTriggers(deps, input);
     await exportWorkLog(deps, input);
   }
   // Closed by anyone (a merge, a person, a release): off the dashboard,
@@ -449,6 +451,7 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
 
   if (event === EVENTS.MERGE_TRIAGE_TIERED) return mergeTriageTiered(deps, input, currentLabels);
   if (event === EVENTS.AGENT_ISSUE_PROPOSED || event === EVENTS.AGENT_NOOP) return agentReported(deps, input, event, currentLabels);
+  if (event === EVENTS.AGENT_TRIGGERED) return agentTriggered(deps, input, currentLabels);
   if (event === EVENTS.AGENT_DISCUSS_REQUESTED) return agentDiscussRequested(deps, input, currentLabels);
   if (event === EVENTS.DISCUSSION_AGREED) return discussionAgreed(deps, input, currentLabels);
   if (event === EVENTS.AGENT_PLAN_AGREED) return agentPlanAgreed(deps, input, currentLabels);

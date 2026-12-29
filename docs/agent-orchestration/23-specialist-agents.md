@@ -43,7 +43,8 @@ Agents are data, in `plugins/specialist-agents/agents.json` in this repo:
 | `schedule` | The Copenhagen hour a daily run starts from. Left out: it never runs on a schedule. |
 | `hooks` | `raise`, `discuss` and `review`. |
 | `budget` | `raisesPerDay` and `openIssues`: how many issues it may raise in a day, and have open at once, on each repo. Whole numbers; one left out is 1. |
-| `repos` | Optional. Config for one repo, `"owner/repo": {…}`. It doesn't limit where an agent runs: the switch does. |
+| `trigger` | Optional. An event that fires the agent besides its schedule: `{"event": "pr_merged", "base": "dev"}`, a PR merged into `base` (see *Fired by an event*). |
+| `repos` | Optional. Config for one repo, `"owner/repo": {…}`; `lines` (`["v18", "v17"]`) are the version lines an event-triggered agent works on that repo. It doesn't limit where an agent runs: the switch does. |
 
 - **The Worker reads it at run time** from `main` of this repo (`AGENTS_CONFIG_REPO`, default
   `hifi-phil/umbraco-mcp-ops`) through the contents API, the ref the skills are released from, so an
@@ -99,6 +100,18 @@ hasn't run that date, the Worker:
 1. looks up the home issue, or creates it;
 2. checks the fire budget (below);
 3. hands `agent_scheduled` (carrying `agent: <id>`) to the home issue, which fires `route=agent agent=<id>`.
+
+### Fired by an event
+
+An agent with a `trigger` is also fired when a PR merges into the trigger's `base`. The merged PR's item
+(`coordinate/agent-trigger.ts`), for each such agent that is switched on for the repo and has `lines` there,
+hands its home issue one `agent_triggered` per line, carrying the PR number, its title and the line. The home
+issue fires `route=agent agent=<id> pr=<n> line=<vN>`. Skipped: merges into any other base (so ports, which merge
+into `v<N>/dev`, and release PRs, which merge into `main`), and the main→dev sync PR (head branch
+`chore/merge-main-to-dev`). One fire per (PR, line): the home issue keeps the last 200 in its DO storage, and a
+redelivery with the same delivery id is deduped as for any hand-off. A fire that fails is not recorded, so its
+redelivery fires again. Known limit: lines fired together overlap on one home issue, which tracks one pending
+fire, so only the last is watched by the watchdog.
 
 It counts as today's run only once the home issue accepts it, so a failure is tried again at the
 next alarm. On a quiet repo a run can start up to an hour late.

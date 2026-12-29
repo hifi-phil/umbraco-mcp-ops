@@ -70,7 +70,18 @@ export type WebhookPayload = {
   review?: { state: "approved" | "changes_requested" | "commented" };
   // head_sha: the PR's head as of this event. The Worker pins merges to the head
   // a person approved with LABELS.AUTO_MERGING (#594).
-  pull_request?: { merged?: boolean; state?: string; body?: string | null; merge_commit_sha?: string | null; head_sha?: string | null };
+  // number, title, base_ref and head_ref: what a merge into a branch is handed on by (coordinate/agent-trigger.ts).
+  pull_request?: {
+    merged?: boolean;
+    state?: string;
+    body?: string | null;
+    merge_commit_sha?: string | null;
+    head_sha?: string | null;
+    number?: number;
+    title?: string;
+    base_ref?: string | null;
+    head_ref?: string | null;
+  };
   // The Worker's own hand-offs between items (coordinate/), never a GitHub
   // payload: a merged PR's commit to each issue it closes, and a published
   // release's version to each issue waiting for one.
@@ -82,6 +93,8 @@ export type WebhookPayload = {
   // The specialist agent (graph/agents.ts) this fire is for: its daily run, or
   // an answer in the discussion on an issue it raised.
   agent?: string;
+  // What an event-triggered agent fire (AGENT_TRIGGERED) is for: the merged PR, its title, and the version line to port it to.
+  agentTrigger?: { pr: number; title: string; line: string };
   check_suite?: { conclusion: "success" | "failure" | null; status: "completed" | "in_progress" };
 };
 
@@ -291,6 +304,8 @@ export function translate(payload: WebhookPayload, { botLogin = BOT_LOGIN }: { b
       return payload.release ? EVENTS.RELEASED : null;
     case "orchestrator.agent_scheduled":
       return isAgentId(payload.agent) ? EVENTS.AGENT_SCHEDULED : null;
+    case "orchestrator.agent_triggered":
+      return isAgentId(payload.agent) && payload.agentTrigger ? EVENTS.AGENT_TRIGGERED : null;
     case "orchestrator.agent_discuss_requested":
       return isAgentId(payload.agent) ? EVENTS.AGENT_DISCUSS_REQUESTED : null;
 

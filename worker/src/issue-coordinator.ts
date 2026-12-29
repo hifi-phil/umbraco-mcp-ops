@@ -58,7 +58,8 @@ import type { RoutinesEnv } from "./routines-client";
 import { mintLogToken, routineGetsLogToken } from "./work-log";
 import * as logEntries from "./db/log-entries";
 import type { MergeGateFacts } from "@orchestrator/graph/github/merge-gate";
-import type { LABELS } from "@orchestrator/graph/constants/labels"; // for the {@link LABELS.…} references in its doc comments
+import { LABELS } from "@orchestrator/graph/constants/labels";
+import { homeMarker } from "@orchestrator/graph/agents";
 
 export type IssueCoordinatorEnv = GitHubEnv &
   AgentsEnv &
@@ -117,6 +118,7 @@ const RECONCILE_REPORTED_KEY = "reconcileReported";
 const COMPLETED_KEY = "completed";
 const APPLIED_OUTCOME_KEY = "appliedOutcome"; // per routine ("appliedOutcome:<run>"): the last outcome applied for its fire (outcome-dedupe.ts)
 const AGENT_RECORD_KEY = "agentRecord"; // per agent ("agentRecord:<id>"), on its home issue: its caps' counts and last outcome
+const TRIGGERED_KEY = "agentTriggered"; // per agent ("agentTriggered:<id>"), on its home issue: the (PR, line) keys it was last fired for
 const REVIEW_AGENT_KEY = "reviewAgent"; // the specialist agent that raised this issue, or whose issue this PR was built for
 const CLOSED_KEY = "closedOnGitHub"; // its status row stays gone until reopened
 const seenKeyFor = (deliveryId: string) => `seen:${deliveryId}`;
@@ -282,6 +284,7 @@ export class IssueCoordinator {
       createIssue: (owner: string, repo: string, issue: { title: string; body: string }) => githubClient.createIssue(this.env, owner, repo, issue),
       findRaisedIssue: async (owner: string, repo: string, title: string, marker: string) =>
         githubClient.findRaisedIssue(this.env, owner, repo, { title, marker, author: await botLogin() }),
+      agentsConfig: async () => (await fetchAgentsConfig(this.env)).agents,
       agentConfig: async (id: string) => (await fetchAgentsConfig(this.env)).agents.find((a) => a.id === id) ?? null,
       agentSwitchedOn: async (id: string) => (ref ? agentSwitchedOn(this.env.DB, ref.owner, ref.repo, id) : false),
       anyAgentEverSet: async () => (ref ? anyAgentEverSet(this.env.DB, ref.owner, ref.repo) : false),
@@ -293,11 +296,20 @@ export class IssueCoordinator {
       setReviewAgentOf: async (n: number, agent: string) => {
         if (ref) await this.reviewAgentCall(ref, n, agent);
       },
+      agentHome: async (id: string) => {
+        if (!ref) return null;
+        const homes = await githubClient.issuesWithMarker(this.env, ref.owner, ref.repo, LABELS.AI_AGENT, homeMarker(id));
+        return homes.find((h) => h.open)?.number ?? null;
+      },
+      getTriggered: async (id: string) => (await this.ctx.storage.get<string[]>(`${TRIGGERED_KEY}:${id}`)) ?? [],
+      setTriggered: async (id: string, keys: string[]) => {
+        await this.ctx.storage.put(`${TRIGGERED_KEY}:${id}`, keys);
+      },
       getAgentRecord: async (id: string) => (await this.ctx.storage.get<AgentRecord>(`${AGENT_RECORD_KEY}:${id}`)) ?? null,
       setAgentRecord: async (id: string, record: AgentRecord) => {
         await this.ctx.storage.put(`${AGENT_RECORD_KEY}:${id}`, record);
       },
-      fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string, agent?: string) => {
+      fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number; line: string }) => {
         // The run's log_token (work-log.ts), good for twice its watchdog. merge-flow gets none (routineGetsLogToken).
         const secret = this.env.ROUTINE_SIGNAL_SECRET;
         const token = secret && routineGetsLogToken(routine)
@@ -305,7 +317,7 @@ export class IssueCoordinator {
           : undefined;
         // merge-flow merges only the head a person approved (#594).
         const sha = routine === ROUTINES.MERGE_FLOW ? ((await this.ctx.storage.get<string>(APPROVED_HEAD_KEY)) ?? undefined) : undefined;
-        await fireRoutine(this.env, owner, repo, issueNumber, routine, token, sha, agent);
+        await fireRoutine(this.env, owner, repo, issueNumber, routine, token, sha, agent, trigger);
       },
       workLogFor: (owner: string, repo: string, items: number[]) => logEntries.forItems(this.env.DB, owner, repo, items),
       builtByLoop: (owner: string, repo: string, issues: number[]) => transitions.builtByLoop(this.env.DB, owner, repo, issues),
