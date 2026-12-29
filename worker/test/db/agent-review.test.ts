@@ -17,12 +17,13 @@ const AGENTS = JSON.stringify([
 afterEach(() => vi.unstubAllGlobals());
 
 /** A green PR in review closing issue #100, which `issue` describes (none: the PR closes nothing). */
-async function review(issue: Partial<Item> | null, { on = [] as string[], prAgent = null as string | null, issueAgent = null as string | null } = {}) {
+async function review(issue: Partial<Item> | null, { on = [] as string[], off = [] as string[], prAgent = null as string | null, issueAgent = null as string | null } = {}) {
   const items: Item[] = [{ number: PR, labels: [LABELS.AI_REVIEWING], body: issue ? `Closes #${RAISED}` : "No issue." }];
   if (issue) items.push({ number: RAISED, labels: [], ...issue });
   const w = world(items);
   Object.assign(w, { agentsJson: AGENTS, green: true });
   for (const id of on) await w.control(agentControl(id), true);
+  for (const id of off) await w.control(agentControl(id), false);
   // The name the DOs keep (the issue's from its raise, the PR's from the build's report).
   if (prAgent) w.item(PR).store.set("reviewAgent", prAgent);
   if (issueAgent) w.item(RAISED).store.set("reviewAgent", issueAgent);
@@ -43,7 +44,7 @@ describe("a review-loop fire", () => {
     expect((await review(raisedBy("zed"), { on: ["zed", "alpha"], issueAgent: "zed" })).fires).toEqual([`${FIRED.replace("repo=", "agent=zed repo=")}`]);
   });
 
-  it("no agent otherwise: no issue, the agent off, or without the review hook", async () => {
+  it("no agent otherwise: no issue, no switch row for the repo, or without the review hook", async () => {
     expect((await review(null, { on: ["zed"] })).fires).toEqual([FIRED]);
     expect((await review(raisedBy("zed"), { on: [], issueAgent: "zed" })).fires).toEqual([FIRED]);
     expect((await review(raisedBy("alpha"), { on: ["alpha"], issueAgent: "alpha" })).fires).toEqual([FIRED]);
@@ -63,9 +64,15 @@ describe("a review-loop fire", () => {
     expect((await review(edited, { on: ["zed"], issueAgent: "zed" })).fires).toEqual([`${FIRED.replace("repo=", "agent=zed repo=")}`]);
   });
 
-  it("a kept name whose agent is off or has no review hook gets no review", async () => {
+  it("a kept name with no switch row for the repo, or without the review hook, gets no review", async () => {
     expect((await review(null, { on: [], prAgent: "zed" })).fires).toEqual([FIRED]);
     expect((await review(null, { on: ["alpha"], prAgent: "alpha" })).fires).toEqual([FIRED]);
+  });
+
+  it("a switch turned off still gets the review: a kept name whose agent has the review hook is named (switch row written, enabled = 0)", async () => {
+    const named = `${FIRED.replace("repo=", "agent=zed repo=")}`;
+    expect((await review(null, { off: ["zed"], prAgent: "zed" })).fires).toEqual([named]);
+    expect((await review(raisedBy("zed"), { off: ["zed"], issueAgent: "zed" })).fires).toEqual([named]);
   });
 
   it("an item's DO saves and reads its agent without waiting in its queue (/review-agent)", async () => {
