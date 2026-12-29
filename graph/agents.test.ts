@@ -5,11 +5,11 @@ import { agentControl, agentOfControl, capsOf, copenhagen, homeIssue, homeMarker
 
 describe("parseAgents — agents.json, checked", () => {
   it("reads a valid entry, with defaults for what it leaves out", () => {
-    const { agents, errors } = parseAgents(JSON.stringify({ agents: [{ id: "made-up", schedule: 6, hooks: ["raise"], paths: ["**/x"], budget: { raisesPerDay: 1 }, repos: { "o/r": { k: 1 } } }, { id: "bare" }] }));
+    const { agents, errors } = parseAgents(JSON.stringify({ agents: [{ id: "made-up", schedule: 6, hooks: ["raise"], budget: { raisesPerDay: 1 }, repos: { "o/r": { k: 1 } } }, { id: "bare" }] }));
     expect(errors).toEqual([]);
     expect(agents).toEqual([
-      { id: "made-up", schedule: 6, hooks: ["raise"], paths: ["**/x"], budget: { raisesPerDay: 1 }, repos: { "o/r": { k: 1 } } },
-      { id: "bare", schedule: null, hooks: [], paths: [], budget: {} },
+      { id: "made-up", schedule: 6, hooks: ["raise"], budget: { raisesPerDay: 1 }, repos: { "o/r": { k: 1 } } },
+      { id: "bare", schedule: null, hooks: [], budget: {} },
     ]);
   });
 
@@ -87,6 +87,39 @@ describe("agents.json and the agent skills match", () => {
   it("every entry has plugins/specialist-agents/skills/agent-<id>/SKILL.md", () => {
     const missing = ids.filter((id) => !dirs.includes(`agent-${id}`) || !statSync(join(skills, `agent-${id}`, "SKILL.md"), { throwIfNoEntry: false }));
     expect(missing).toEqual([]);
+  });
+  it("every entry with the review hook has the `## Review` section review-loop gives its reviewer", () => {
+    const reviewers = parseAgents(readFileSync(join(root, "plugins/specialist-agents/agents.json"), "utf8")).agents.filter((a) => a.hooks.includes("review"));
+    const without = reviewers.filter((a) => !/^## Review$/m.test(readFileSync(join(skills, `agent-${a.id}`, "SKILL.md"), "utf8")));
+    expect(without.map((a) => a.id)).toEqual([]);
+  });
+  // review-loop's Step 2b is skill text no automated run covers; these pin the rules the issue's Tested by lists.
+  describe("review-loop Step 2b keeps its rules", () => {
+    const skill = readFileSync(join(root, "plugins/mcp-issue-loop/skills/review-loop/SKILL.md"), "utf8");
+    const step = skill.slice(skill.indexOf("## Step 2b"), skill.indexOf("## Step 3"));
+    it("runs only when its own review would pass, with findings or a block meaning no specialist", () => {
+      expect(step).toMatch(/your review would pass/);
+      expect(step).toMatch(/with findings or a block of your own, report those and run no specialist/);
+    });
+    it("spawns general-purpose subagents and never fork", () => {
+      expect(step).toMatch(/`general-purpose`/);
+      expect(step).toMatch(/Never use\s+`fork`/);
+    });
+    it("hands the subagent a fetched diff, not a git command, and a Cannot review reply is nothing usable", () => {
+      expect(step).toMatch(/Never a `git diff`/);
+      expect(step).toMatch(/Cannot review/);
+      expect(step).toMatch(/Nothing usable/);
+    });
+    it("a missing marker never stops the specialist review", () => {
+      expect(step).toMatch(/A missing marker never stops the specialist review/);
+    });
+    it("a repeat of an answered thread is not counted again", () => {
+      expect(step).toMatch(/same problem as an earlier\s+thread you marked answered/);
+    });
+    it("an agent that fails twice is review_blocked, never a pass", () => {
+      expect(step).toMatch(/verdict is `review_blocked`/);
+      expect(step).toMatch(/Never\s+report a pass/);
+    });
   });
   it("every agent skill has an entry", () => {
     expect(dirs.filter((d) => !ids.includes(d.slice("agent-".length)))).toEqual([]);

@@ -55,7 +55,8 @@ export function routineTargetFor(env: RoutinesEnv, owner: string, repo: string):
 
 /** The workflow's text, word for word, with route-event.sh's result line,
  * and the run's log_token when there is one (work-log.ts). A merge-flow fire
- * also names the head a person approved (`sha=`, #594): it merges only that. An agent's fire names the agent (`agent=<id>`, after the route). */
+ * also names the head a person approved (`sha=`, #594): it merges only that. An agent's fire names the agent (`agent=<id>`, after the route).
+ * A review-loop fire names the specialist agent that also reviews the PR the same way (`agent=<id>`, #705). */
 export function dispatchText(route: string, owner: string, repo: string, issueNumber: number, logToken?: string, sha?: string, agent?: string): string {
   const result = `route=${route}${agent ? ` agent=${agent}` : ""} repo=${owner}/${repo} number=${issueNumber}${sha ? ` sha=${sha}` : ""}`;
   const log = logToken

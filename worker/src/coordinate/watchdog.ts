@@ -94,7 +94,7 @@ export async function coordinateWatchdogExpired(deps: Deps, now = Date.now()): P
     try {
       fired = unwatched
         ? await fireUnwatched(deps, ref, ref.run, ref.agent ? { agent: ref.agent } : {}, true)
-        : await fireWatched(deps, ref, ref.run, ref.retried ? { retried: true } : {}, true);
+        : await fireWatched(deps, ref, ref.run, { ...(ref.retried ? { retried: true } : {}), ...reviewersOf(ref) }, true);
     } catch (e) {
       await reportDeferredFireFailed(deps, pending, e);
       // Nothing is running now: end the status row the deferral left waiting.
@@ -292,6 +292,9 @@ export async function recoverOutcome(deps: Deps, pending: PendingFire): Promise<
   return null;
 }
 
+/** The specialist a review fire named, for sending it again. */
+const reviewersOf = ({ reviewer }: Pick<PendingFire, "reviewer">): Pick<PendingFire, "reviewer"> => (reviewer ? { reviewer } : {});
+
 /** Whether the issue's tracked label is still one that fires `run`: the
  * target of a rule that runs it (or, for a rule that stays put, its source). */
 function stillWanted(state: ReturnType<typeof deriveState>, run: string): boolean {
@@ -307,7 +310,7 @@ async function retryOnce(deps: Deps, pending: PendingFire): Promise<WatchdogResu
   const minutes = deps.watchdogMinutes(pending.run);
   try {
     // Rate-limited: it's pending with its alarm, and already said on the issue.
-    if ((await fireWatched(deps, pending, pending.run, { retried: true })) === "deferred") {
+    if ((await fireWatched(deps, pending, pending.run, { retried: true, ...reviewersOf(pending) })) === "deferred") {
       return { outcome: "deferred_again", run: pending.run };
     }
   } catch (e) {

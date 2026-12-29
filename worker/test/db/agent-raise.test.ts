@@ -98,6 +98,26 @@ describe("a valid proposal", () => {
     });
   });
 
+  it("the agent's name is saved in the new issue's own DO, with build triage on or off", async () => {
+    for (const triage of [true, false]) {
+      const w = await running({ triage });
+      await signal(w, proposal());
+      expect(w.item(RAISED).store.get("reviewAgent")).toBe(ID);
+      expect(w.item(HOME).store.has("reviewAgent"), "not the home issue's").toBe(false);
+    }
+  });
+
+  it("the name is saved before triage starts, and again on a retry after a crash", async () => {
+    const w = await running();
+    mute();
+    w.failOnce = `POST /repos/${OWNER}/${REPO}/issues/${HOME}/comments`;
+    expect(await signal(w, proposal())).toMatchObject({ outcome: "error" });
+    expect(w.item(RAISED).store.get("reviewAgent")).toBe(ID);
+    w.item(RAISED).store.delete("reviewAgent"); // as if the first save had been lost
+    await signal(w, proposal());
+    expect(w.item(RAISED).store.get("reviewAgent")).toBe(ID);
+  });
+
   it("with build triage off: raised and left to a person, and the home issue says so", async () => {
     const w = await running({ triage: false });
     await signal(w, proposal());

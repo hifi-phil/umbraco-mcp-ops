@@ -10,6 +10,7 @@ import { EVENTS } from "@orchestrator/graph/constants/events";
 import { actorOf, depsFor, type Acting, type CoordinateInput, type CoordinateResult, type Deps, type IssueRef } from "./types";
 import { applyEvent } from "./apply";
 import { settledGateFacts } from "./merge-gate";
+import { agentReviewing } from "./agent-review";
 
 /**
  * Reads the PR's CI and moves it on: green fires review-loop, red hands it to
@@ -48,7 +49,8 @@ export async function reviewGate(deps: Deps, input: IssueRef & Acting, currentLa
   // moment it opens would otherwise be reviewed before CI ran.
   if (facts.checkRuns.length === 0 || facts.checkRuns.some((c) => c.status !== "completed")) return { outcome: "no_event" };
   if (failedCheckNames(facts).length > 0) return handReviewToRework(deps, input, currentLabels, facts, "ci");
-  return applyEvent(deps, input, EVENTS.REVIEW_CI_PASSED, currentLabels);
+  const agent = await agentReviewing(deps, input);
+  return applyEvent(deps, input, EVENTS.REVIEW_CI_PASSED, currentLabels, agent ? { agent } : {}, agent ? { reviewer: agent } : {});
 }
 
 /** What the PR is handed to rework for: its hand-off comment's opening, and

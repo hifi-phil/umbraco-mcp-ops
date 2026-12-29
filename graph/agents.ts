@@ -15,7 +15,6 @@ export type Agent = {
   id: string; // kebab-case; its skill is `agent-<id>`
   schedule: number | null; // the Copenhagen hour a daily run starts from; null: none
   hooks: AgentHook[];
-  paths: string[]; // globs, for the review hook
   budget: Record<string, number>; // e.g. { raisesPerDay: 1, openIssues: 1 }
   repos?: Record<string, Record<string, unknown>>; // per-repo config, "owner/repo" keys
 };
@@ -30,14 +29,13 @@ const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s)
 export function parseAgent(raw: unknown): { agent: Agent } | { error: string } {
   if (!isObject(raw)) return { error: "not an object" };
   if (!isAgentId(raw.id)) return { error: "id must be kebab-case" };
-  const { id, schedule, hooks, paths, budget, repos } = raw;
+  const { id, schedule, hooks, budget, repos } = raw;
   if (schedule !== undefined && (!Number.isInteger(schedule) || (schedule as number) < 0 || (schedule as number) > 23)) {
     return { error: "schedule must be an hour, 0 to 23" };
   }
   if (hooks !== undefined && !(isStrings(hooks) && hooks.every((h) => (HOOKS as readonly string[]).includes(h)))) {
     return { error: `hooks must be a list of ${HOOKS.join(", ")}` };
   }
-  if (paths !== undefined && !isStrings(paths)) return { error: "paths must be a list of globs" };
   if (budget !== undefined && !(isObject(budget) && Object.values(budget).every((n) => typeof n === "number"))) {
     return { error: "budget must map names to numbers" };
   }
@@ -51,7 +49,6 @@ export function parseAgent(raw: unknown): { agent: Agent } | { error: string } {
       id,
       schedule: (schedule as number | undefined) ?? null,
       hooks: (hooks as AgentHook[] | undefined) ?? [],
-      paths: (paths as string[] | undefined) ?? [],
       budget: (budget as Record<string, number> | undefined) ?? {},
       ...(repos ? { repos: repos as Agent["repos"] } : {}),
     },

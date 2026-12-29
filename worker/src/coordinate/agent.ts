@@ -163,6 +163,10 @@ async function finish(report: Report, record: AgentRecord): Promise<CoordinateRe
   const issue = raise?.issueNumber;
   if (!raise || issue === undefined) throw new Error(`no raised issue on ${report.agent}'s record`);
   if (raise.state !== "recorded") {
+    // The agent's name goes in the new issue's own DO before triage starts (triage on or off), so the
+    // PR built for it can be reviewed by the agent however the issue's text is later edited. Saved again on
+    // every pass, so a retry after a crash still does it.
+    await report.deps.setReviewAgentOf(issue, report.agent);
     // Triage dedupes on the issue, so it runs once; its line is kept ("triaged") before it is posted, so a retry
     // after a failed comment posts it again (a repeat beats a lost instruction), and "recorded" follows the comment.
     let note = raise.note;

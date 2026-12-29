@@ -90,6 +90,8 @@ export type PendingFire = {
   run: string;
   // Which specialist agent an agent fire is for (graph/agents.ts): the fire text names it.
   agent?: string;
+  // The specialist agent a review-loop fire asks for a review (agent-review.ts): the fire text names it as `agent=`.
+  reviewer?: string;
   // The last "process" heartbeat for this attempt (03-components.md §3.4),
   // so a watchdog expiry can say where the run got to, not just "timed out".
   lastStep?: string;
@@ -257,10 +259,20 @@ export type Deps = {
   agentConfig(id: string): Promise<Agent | null>;
   // Whether that agent is switched on for this item's repo.
   agentSwitchedOn(id: string): Promise<boolean>;
+  /** Whether the repo has a switch row for any agent, on or off (the Worker's own D1, no GitHub call). */
+  anyAgentEverSet(): Promise<boolean>;
+  // The specialist agent that raised this issue, or whose raised issue this PR was built for (DO storage;
+  // 23-specialist-agents.md): what the review is fired with. Set on raise, passed on with the build's PR.
+  getReviewAgent(): Promise<string | null>;
+  setReviewAgent(agent: string): Promise<void>;
+  // The same, in another issue's or PR's DO: a read and a write that skip that DO's queue, so a DO
+  // that is itself waiting on a hand-off can be asked (as the dashboard's /agent-record is).
+  reviewAgentOf(issueNumber: number): Promise<string | null>;
+  setReviewAgentOf(issueNumber: number, agent: string): Promise<void>;
   // The agent's record, on its home issue (DO storage).
   getAgentRecord(id: string): Promise<AgentRecord | null>;
   setAgentRecord(id: string, record: AgentRecord): Promise<void>;
-  // Fires the repo's loop-dispatch routine with this route (routines-client.ts).
+  // Fires the repo's loop-dispatch routine with this route (routines-client.ts). `agent`: whose run it is, or the specialist that also reviews the PR.
   fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string): Promise<void>;
   logTransition(row: TransitionRow): Promise<void>;
   hasSeenDelivery(deliveryId: string): Promise<boolean>;

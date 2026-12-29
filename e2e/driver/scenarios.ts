@@ -10,7 +10,7 @@ import { expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { agentControl, homeMarker, parseAgents } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
-import { BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, outcomeComment } from "../stub/src/loops";
+import { agentLine, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, outcomeComment } from "../stub/src/loops";
 import { runHook } from "./hook";
 import type { Outcome } from "@orchestrator/graph/outcomes";
 import {
@@ -151,6 +151,8 @@ const lateOutcome = (n: number, loop: string, outcome: Outcome) => comment(n, ou
 const shippedAgents = () => parseAgents(readFileSync(new URL("../../plugins/specialist-agents/agents.json", import.meta.url), "utf8")).agents;
 /** The first that answers in discussions, if one does yet. */
 const discussAgent = shippedAgents().find((a) => a.hooks.includes("discuss"))?.id;
+/** The agent firedAgent raises issues for, when it also has the review hook. */
+const reviewAgent = shippedAgents()[0]?.hooks.includes("review") ? shippedAgents()[0]!.id : undefined;
 
 /**
  * A home issue (whose hint scripts the stub's agent) for the first agent in
@@ -914,6 +916,40 @@ export const scenarios: Scenario[] = [
           );
         } finally {
           await setControl("build_triage", false);
+          await setControl(agentControl(id), false);
+        }
+      }),
+  },
+  {
+    // Alone: the scenarios above switch the same agent on and off. What an agent finds is review-loop's skill's,
+    // which the stub doesn't run: this proves the Worker names the agent that raised the PR's issue in every review fire.
+    name: "agents: a PR closing an issue an agent raised -> its review fires name that agent, again after a rework",
+    timeoutMs: 15 * MIN + 2 * CI_WAIT,
+    alone: true,
+    ...(reviewAgent ? {} : { skip: "the first agent in agents.json has no review hook" }),
+    run: () =>
+      scoped(async (t) => {
+        const id = reviewAgent!;
+        const home = await firedAgent(t, "agent_propose");
+        const said = (await snapshot(home)).comments.map((c) => c.match(/Raised #(\d+)/)?.[1]).filter(Boolean);
+        expect(said, `#${home} links one raised issue`).toHaveLength(1);
+        const raised = t.n(Number(said[0]));
+        await setControl(agentControl(id), true);
+        try {
+          const pr = await trackedPr(t, { title: "review with agent", hint: "review_findings_once", closes: raised, files: { [`notes/${Date.now()}.txt`]: "draft\n" } });
+          await addLabel(pr.number, LABELS.AI_REVIEWING);
+          const s = await waitFor(pr.number, (x) => labelsAre(LABELS.READY_FOR_REVIEW)(x) && hasMarker(x, "review-loop", "review_passed"), 2 * CI_WAIT);
+          expectLabels(s, pr.number, LABELS.READY_FOR_REVIEW);
+          expect(s.comments.filter((c) => c.startsWith(agentLine(id).trim())), "both reviews were fired with the agent").toHaveLength(2);
+          const effect = JSON.stringify({ agent: id }).slice(1, -1);
+          await expectLogged(
+            pr.number,
+            { event: "review_ci_passed", run: "review-loop", effect },
+            { event: "review_findings", effect: LABELS.AUTO_REWORKING, run: "rework-loop" },
+            { event: "review_ci_passed", run: "review-loop", effect },
+            { event: "review_passed", effect: LABELS.READY_FOR_REVIEW },
+          );
+        } finally {
           await setControl(agentControl(id), false);
         }
       }),

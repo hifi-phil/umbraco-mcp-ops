@@ -312,6 +312,9 @@ async function triage(gh: Gh, f: Fire): Promise<Action> {
   return "merge_triage_tiered";
 }
 
+/** The specialist agent a review fire named, as the stub's verdict repeats it. */
+export const agentLine = (agent: string): string => `e2e stub (review-loop): fired with agent ${agent}.\n\n`;
+
 async function review(gh: Gh, f: Fire, hint: string | null): Promise<Action> {
   const verdict = async (outcome: Outcome) => {
     // As the real review-loop: findings and a block go in a PR review (a
@@ -319,7 +322,7 @@ async function review(gh: Gh, f: Fire, hint: string | null): Promise<Action> {
     if (outcome.outcome !== "review_passed") {
       await gh("POST", `${base(f)}/pulls/${f.number}/reviews`, { event: "COMMENT", body: `${REVIEW_SIGNATURE}\n${outcome.outcome}` });
     }
-    await comment(gh, f, outcomeComment("review-loop", outcome));
+    await comment(gh, f, (f.agent ? agentLine(f.agent) : "") + outcomeComment("review-loop", outcome));
     return outcome.outcome as Action;
   };
   switch (hint) {

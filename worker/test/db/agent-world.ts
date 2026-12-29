@@ -37,7 +37,7 @@ function fakeCtx() {
 
 /** A repo with `items` on GitHub; `fireStatus` is what the routines API answers. */
 export function world(items: Item[], env: Partial<IssueCoordinatorEnv & SchedulerEnv> = {}) {
-  const w = { items, agentsJson: AGENTS_JSON as string | null, agentsStatus: 200, agentsReply: null as object | null, agentsReads: [] as string[], fireStatus: 200, listStatus: 200, fires: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[], coordinatorSees: null as string[] | null, created: [] as { number: number; title: string; body: string; labels: string[] }[], failOnce: null as string | null, posted: [] as object[] };
+  const w = { items, agentsJson: AGENTS_JSON as string | null, agentsStatus: 200, agentsReply: null as object | null, agentsReads: [] as string[], fireStatus: 200, listStatus: 200, fires: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[], coordinatorSees: null as string[] | null, created: [] as { number: number; title: string; body: string; labels: string[] }[], failOnce: null as string | null, posted: [] as object[], green: false, pullReads: [] as string[] };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -84,6 +84,15 @@ export function world(items: Item[], env: Partial<IssueCoordinatorEnv & Schedule
             .filter((i) => (!label || i.labels.includes(label)) && (!open || i.state !== "closed"))
             .map((i) => ({ title: "x", updated_at: "2020-01-01T00:00:00Z", state: "open", body: null, ...i, labels: i.labels.map((name) => ({ name })) })),
         );
+      }
+      // Shapes from GitHub's REST docs (docs.github.com/en/rest): "Get a pull request" (`head`, `base.repo.default_branch`,
+      // `mergeable`, `merged`, `state`), "List check runs for a Git reference" (`check_runs`), "List reviews for a pull request".
+      // A PR with green CI, for a world whose `green` is set (the review's fire).
+      if (method === "GET" && w.green && /\/(pulls|commits)\//.test(pathname)) {
+        w.pullReads.push(pathname.replace(/^\/repos\/[^/]+\/[^/]+/, ""));
+        if (pathname.endsWith("/check-runs")) return Response.json({ check_runs: [{ name: "test", status: "completed", conclusion: "success" }] });
+        if (pathname.endsWith("/reviews")) return Response.json([]);
+        return Response.json({ head: { sha: "abc1234", ref: "claude/x" }, base: { ref: "dev", repo: { default_branch: "main" } }, state: "open", merged: false, mergeable: true });
       }
       const n = Number(/issues\/(\d+)/.exec(pathname)?.[1]);
       if (method === "GET" && pathname.endsWith("/labels") && w.coordinatorSees) return Response.json(w.coordinatorSees.map((name) => ({ name })));
