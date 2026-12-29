@@ -33,7 +33,7 @@ Raise, Discuss and Review exist so far.
 Agents are data, in `plugins/specialist-agents/agents.json` in this repo:
 
 ```json
-{ "agents": [ { "id": "test-improver", "schedule": 6, "hooks": ["raise", "review"],
+{ "agents": [ { "id": "test-improver", "schedule": 6, "hooks": ["raise", "review", "discuss"],
                 "budget": { "raisesPerDay": 1, "openIssues": 1 } } ] }
 ```
 
