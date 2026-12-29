@@ -37,13 +37,13 @@ agent_case() { # name, sed script applied to the template (the skill is the temp
   sed -e "$2" "$tpl" > "$d/skills/agent-x/SKILL.md"
 }
 agent_case ok 's/^## Raise$/## Raise/'
-agent_case missing '/^## Limits$/d'
+agent_case missing '/^## What to read$/d'
 agent_case nohook '/^## \(Raise\|Discuss\|Review\)$/d'
 agent_case review 's/^## Raise$/## Review/'
 agent_case notemplate 's/^## Raise$/## Raise/'; rm -r "$work/notemplate/specialist-agents/templates"
 node "$here/check.mjs" "$work/ok" >/dev/null || { echo "FAIL: agent skill with every section flagged"; fail=1; }
 out="$(node "$here/check.mjs" "$work/missing")"; rc=$?
-{ [ "$rc" -eq 1 ] && grep -q 'missing the template section "## Limits"' <<<"$out"; } || { echo "FAIL: agent skill missing a section not flagged"; fail=1; }
+{ [ "$rc" -eq 1 ] && grep -q 'missing the template section "## What to read"' <<<"$out"; } || { echo "FAIL: agent skill missing a section not flagged"; fail=1; }
 out="$(node "$here/check.mjs" "$work/nohook")"; rc=$?
 { [ "$rc" -eq 1 ] && grep -q 'no hook section' <<<"$out"; } || { echo "FAIL: agent skill with no hook section not flagged"; fail=1; }
 node "$here/check.mjs" "$work/review" >/dev/null || { echo "FAIL: agent skill with ## Review flagged"; fail=1; }

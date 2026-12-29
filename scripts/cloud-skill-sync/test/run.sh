@@ -76,7 +76,7 @@ opsx="$tmp/ops-x"; mkdir -p "$opsx"; cp -R "$ops/plugins" "$opsx/plugins"; cp -R
 mkdir -p "$opsx/plugins/specialist-agents/skills/agent-x"; printf -- '---\nname: agent-x\ndescription: x\n---\n' > "$opsx/plugins/specialist-agents/skills/agent-x/SKILL.md"
 hx="$tmp/home-x"; mkdir -p "$hx"
 HOME="$hx" OPS_SRC="$opsx" SKILL_SYNC_LOG="$tmp/syncx.log" timeout 120 bash "$sync" >>"$tmp/sync.out" 2>&1
-! grep '^SKILLS=' "$sync" | grep -q 'agent-x' && [ -f "$hx/.claude/skills/agent-x/SKILL.md" ] && [ -f "$hx/.claude/skills/agent-test-improver/SKILL.md" ] && echo "ok   sync-installs-unlisted-agent-skill" || { echo "FAIL sync-installs-unlisted-agent-skill"; fail=1; }
+! grep '^SKILLS=' "$sync" | grep -q 'agent-x' && [ -f "$hx/.claude/skills/agent-x/SKILL.md" ] && [ -f "$hx/.claude/skills/agent-test-improver/SKILL.md" ] && [ -f "$hx/.claude/skills/specialist-agent/SKILL.md" ] && echo "ok   sync-installs-unlisted-agent-skill" || { echo "FAIL sync-installs-unlisted-agent-skill"; fail=1; }
 jqt '.permissions.denyInsteadOfPrompting == true' && echo "ok   sync-sets-deny-instead-of-prompting" || { echo "FAIL sync-sets-deny-instead-of-prompting"; fail=1; }
 jqt '.permissions.allow | index("Bash(ls:*)")' && jqt '.model == "x" and .permissions.defaultMode == "auto"' && echo "ok   sync-deny-key-keeps-others" || { echo "FAIL sync-deny-key-keeps-others"; fail=1; }
 before_s="$(cksum < "$s")"

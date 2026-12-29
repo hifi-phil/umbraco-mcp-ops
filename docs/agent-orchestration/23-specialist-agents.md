@@ -4,7 +4,7 @@
 
 ---
 
-**Status:** Phases 1a (#701) and 1b (#702) built: the agents config, the switches, the home issue, the daily fire, and the issues an agent raises. Phase 2's Worker side (#704) is built too: an agent in the discussion on its own issue. test-improver lists the `discuss` hook (#704, part b: the template's and its own `## Discuss` section and loop-dispatch; discussions use the stored agent name, not the marker). Phase 3 (#705) is built: the agent that raised a PR's issue reviews it inside review-loop's run. Off by default on every repo. **Date:** 28-12-2026
+**Status:** Phases 1a (#701) and 1b (#702) built: the agents config, the switches, the home issue, the daily fire, and the issues an agent raises. Phase 2's Worker side (#704) is built too: an agent in the discussion on its own issue. test-improver lists the `discuss` hook (#704, part b: the shared `specialist-agent` skill, the speciality skill and loop-dispatch; discussions use the stored agent name, not the marker). Phase 3 (#705) is built: the agent that raised a PR's issue reviews it inside review-loop's run. Off by default on every repo. **Date:** 28-12-2026
 
 The loops act on work a person raised. A specialist agent finds work itself: it knows one thing
 well (a repo's tests, say), looks at a repo once a day, and raises what it finds as an issue. That
@@ -39,7 +39,7 @@ Agents are data, in `plugins/specialist-agents/agents.json` in this repo:
 
 | Field | Meaning |
 |---|---|
-| `id` | Kebab-case. Its skill is `agent-<id>`. |
+| `id` | Kebab-case. Its skill is `agent-<id>`, which holds only the speciality; the rules every agent shares are in the one `specialist-agent` skill (below). |
 | `schedule` | The Copenhagen hour a daily run starts from. Left out: it never runs on a schedule. |
 | `hooks` | `raise`, `discuss` and `review`. |
 | `budget` | `raisesPerDay` and `openIssues`: how many issues it may raise in a day, and have open at once, on each repo. Whole numbers; one left out is 1. |
@@ -57,7 +57,20 @@ Agents are data, in `plugins/specialist-agents/agents.json` in this repo:
   pass records an error and tries again at the next alarm.
 - **One routine for every agent:** `route=agent` (`graph/constants/routines.ts`). The fire text is
   `route=agent agent=<id> repo=<o/r> number=<n>`; `post-outcome.sh` and the hooks accept the
-  `agent=<id>` part (a review-loop fire carries it too, below). `loop-dispatch` runs the skill `agent-<id>`, and does nothing if there isn't one.
+  `agent=<id>` part (a review-loop fire carries it too, below). `loop-dispatch` runs the skill `agent-<id>` for that number, whatever the label, and does nothing if there isn't one.
+
+### Two skills: shared and speciality
+
+The generic rules live once in `plugins/specialist-agents/skills/specialist-agent`: reading the fire (the mode comes from
+the issue's label: `ai-agent` raise, `ai-discussing` discuss), the raise steps and issue shape, the discuss protocol,
+evidence, trusted inputs, limits and the outcomes. An agent's `agent-<id>` skill (from `templates/agent-skill.md`)
+holds only its speciality: what it reads, what is worth raising, discuss notes, and its `## Review` question and
+criteria. review-loop's fixed instruction to a review subagent carries the generic review rules. The skill sync installs
+`specialist-agent` alongside every `agent-*` skill.
+
+An agent's issues are identified by the name the Worker stores when it raises one, for both discussion and
+review. The marker in the body is for crash recovery and people only. A person's agreement in a discussion ends it
+with `discussion_agreed`, on an agent's issue as on any other, so the agent's `agent_plan_agreed` isn't needed then.
 
 ## The switches
 

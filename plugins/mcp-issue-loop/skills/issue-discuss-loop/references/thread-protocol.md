@@ -101,8 +101,10 @@ this round's signed comment, only when **all** of these hold:
   report. If the plan was only in the comments, write the body (below) and don't report it yet:
   they haven't seen that text, so ask them to confirm it.
 - Nothing is still open, and the comment doesn't change direction. Otherwise reply as usual.
-- The issue wasn't raised by an agent. There the
-  agent's own `agent_plan_agreed` ends the discussion.
+
+This holds on an issue a specialist agent raised too: a person's agreement ends the discussion
+with your `discussion_agreed`, and the agent's own `agent_plan_agreed` isn't needed (the Worker
+checks neither the agent nor who raised the issue for it).
 
 The Worker then ends the discussion and sends the issue to build triage, unless a person has
 commented after your report: their comment wins and the discussion carries on.
