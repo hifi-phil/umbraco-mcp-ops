@@ -28,5 +28,26 @@ expect_fail plain "description is"
 expect_fail crlf "description is"
 expect_fail space "description is"
 expect_fail nofm "no frontmatter description"
+# specialist-agents: an agent skill must carry every section of the template. Each case is built
+# from the real template, so the cases follow it.
+tpl="$here/../../plugins/specialist-agents/templates/agent-skill.md"
+agent_case() { # name, sed script applied to the template (the skill is the template's text)
+  local d="$work/$1/specialist-agents"; mkdir -p "$d/skills/agent-x" "$d/templates"
+  cp "$tpl" "$d/templates/agent-skill.md"
+  sed -e "$2" "$tpl" > "$d/skills/agent-x/SKILL.md"
+}
+agent_case ok 's/^## Raise$/## Raise/'
+agent_case missing '/^## Limits$/d'
+agent_case nohook '/^## \(Raise\|Discuss\|Review\)$/d'
+agent_case review 's/^## Raise$/## Review/'
+agent_case notemplate 's/^## Raise$/## Raise/'; rm -r "$work/notemplate/specialist-agents/templates"
+node "$here/check.mjs" "$work/ok" >/dev/null || { echo "FAIL: agent skill with every section flagged"; fail=1; }
+out="$(node "$here/check.mjs" "$work/missing")"; rc=$?
+{ [ "$rc" -eq 1 ] && grep -q 'missing the template section "## Limits"' <<<"$out"; } || { echo "FAIL: agent skill missing a section not flagged"; fail=1; }
+out="$(node "$here/check.mjs" "$work/nohook")"; rc=$?
+{ [ "$rc" -eq 1 ] && grep -q 'no hook section' <<<"$out"; } || { echo "FAIL: agent skill with no hook section not flagged"; fail=1; }
+node "$here/check.mjs" "$work/review" >/dev/null || { echo "FAIL: agent skill with ## Review flagged"; fail=1; }
+out="$(node "$here/check.mjs" "$work/notemplate")"; rc=$?
+{ [ "$rc" -eq 1 ] && grep -q 'template missing' <<<"$out"; } || { echo "FAIL: agent skill without a template not flagged"; fail=1; }
 [ "$fail" -eq 0 ] && echo "skill-lint self-test: ok"
 exit "$fail"
