@@ -37,14 +37,14 @@ function fakeCtx() {
 
 /** A repo with `items` on GitHub; `fireStatus` is what the routines API answers. */
 export function world(items: Item[], env: Partial<IssueCoordinatorEnv & SchedulerEnv> = {}) {
-  const w = { items, agentsJson: AGENTS_JSON as string | null, agentsStatus: 200, agentsReply: null as object | null, agentsReads: [] as string[], fireStatus: 200, listStatus: 200, fires: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[], coordinatorSees: null as string[] | null, created: [] as { number: number; title: string; body: string; labels: string[] }[], failOnce: null as string | null, posted: [] as object[] };
+  const w = { items, agentsJson: AGENTS_JSON as string | null, agentsStatus: 200, agentsReply: null as object | null, agentsReads: [] as string[], fireStatus: 200, listStatus: 200, fires: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[], coordinatorSees: null as string[] | null, created: [] as { number: number; title: string; body: string; labels: string[] }[], failOnce: null as string | null, posted: [] as object[], changed: null as string[] | null, base: "dev", pullReads: [] as string[] };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       if (url === FIRE_URL) {
         if (w.fireStatus !== 200) return new Response("Try again in 30m21s.", { status: w.fireStatus });
-        w.fires.push(/route=\S+( agent=\S+)? repo=\S+ number=\d+/.exec(JSON.parse(init!.body as string).text)![0]);
+        w.fires.push(/route=\S+( agent=\S+)? repo=\S+ number=\d+( agents=[\w,-]+)?/.exec(JSON.parse(init!.body as string).text)![0]);
         return Response.json({});
       }
       const { pathname, searchParams } = new URL(url);
@@ -84,6 +84,14 @@ export function world(items: Item[], env: Partial<IssueCoordinatorEnv & Schedule
             .filter((i) => (!label || i.labels.includes(label)) && (!open || i.state !== "closed"))
             .map((i) => ({ title: "x", updated_at: "2020-01-01T00:00:00Z", state: "open", body: null, ...i, labels: i.labels.map((name) => ({ name })) })),
         );
+      }
+      // A PR with green CI, for a world whose `changed` lists its files (the review's fire).
+      if (method === "GET" && w.changed && /\/(pulls|commits)\//.test(pathname)) {
+        w.pullReads.push(pathname.replace(/^\/repos\/[^/]+\/[^/]+/, ""));
+        if (pathname.endsWith("/files")) return Response.json(w.changed.map((filename) => ({ filename, status: "modified" })));
+        if (pathname.endsWith("/check-runs")) return Response.json({ check_runs: [{ name: "test", status: "completed", conclusion: "success" }] });
+        if (pathname.endsWith("/reviews")) return Response.json([]);
+        return Response.json({ head: { sha: "abc1234", ref: "claude/x" }, base: { ref: w.base, repo: { default_branch: "main" } }, state: "open", merged: false, mergeable: true });
       }
       const n = Number(/issues\/(\d+)/.exec(pathname)?.[1]);
       if (method === "GET" && pathname.endsWith("/labels") && w.coordinatorSees) return Response.json(w.coordinatorSees.map((name) => ({ name })));

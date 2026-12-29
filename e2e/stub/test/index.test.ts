@@ -197,6 +197,15 @@ describe("act — review-loop", () => {
     const second = fakeGh({ [`GET ${R}/issues/7/comments`]: [{ body: asked }] });
     expect(await act(second, fireFor("review-loop"), "review_findings_once")).toBe("review_passed");
   });
+
+  it("a fire naming specialist agents: they are parsed, and the verdict's comment repeats them", async () => {
+    const fire = parseFire(text().replace("route=issue-build-loop", "route=review-loop").replace("number=7", "number=7 agents=made-up,other-one"));
+    expect(fire).toMatchObject({ ...fireFor("review-loop"), agents: ["made-up", "other-one"] });
+    const gh = fakeGh();
+    await act(gh, fire!, "review_pass");
+    expect(verdictOf(gh)).toEqual({ outcome: "review_passed" });
+    expect(JSON.stringify(gh.mock.calls)).toContain("fired with agents made-up,other-one.");
+  });
 });
 
 describe("act — merge-flow (mergeIfGreen)", () => {

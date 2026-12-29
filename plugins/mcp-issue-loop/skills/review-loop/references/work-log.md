@@ -21,7 +21,7 @@ seeing something. Check each finding against the journal:
 
 ## The build entry (Step 4, before the verdict comment)
 
-The head SHA reviewed, the reviewers that ran, the verdict, how many findings, which journal
+The head SHA reviewed, the reviewers that ran (each specialist agent and its result included), the verdict, how many findings, which journal
 entries were challenged, and which you relied on to drop or shape a finding
 (`Journal used: #7, #9`, or `none`), and the `jev-check` lines with what you did about each item they flagged.
 

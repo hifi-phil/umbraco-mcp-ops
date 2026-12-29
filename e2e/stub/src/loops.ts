@@ -17,7 +17,7 @@ export type Signal = (signal: Record<string, unknown>) => Promise<string>;
  * the loop's comments (so only a human's reply starts the next round). */
 export const DISCUSS_SIGNATURE = "<!-- issue-discuss-loop -->";
 
-export type Fire = { route: string; agent?: string; owner: string; repo: string; number: number; logToken?: string };
+export type Fire = { route: string; agent?: string; agents?: string[]; owner: string; repo: string; number: number; logToken?: string };
 
 /** Adds one work-log entry with the fire's log_token, as log-entry.sh would. */
 export type LogEntry = { kind: "journal" | "decision" | "build"; category?: string; refs?: number[]; body: string };
@@ -312,6 +312,9 @@ async function triage(gh: Gh, f: Fire): Promise<Action> {
   return "merge_triage_tiered";
 }
 
+/** The specialist agents a review fire named, as the stub's verdict repeats them. */
+export const agentsLine = (agents: string[]): string => `e2e stub (review-loop): fired with agents ${agents.join(",")}.\n\n`;
+
 async function review(gh: Gh, f: Fire, hint: string | null): Promise<Action> {
   const verdict = async (outcome: Outcome) => {
     // As the real review-loop: findings and a block go in a PR review (a
@@ -319,7 +322,7 @@ async function review(gh: Gh, f: Fire, hint: string | null): Promise<Action> {
     if (outcome.outcome !== "review_passed") {
       await gh("POST", `${base(f)}/pulls/${f.number}/reviews`, { event: "COMMENT", body: `${REVIEW_SIGNATURE}\n${outcome.outcome}` });
     }
-    await comment(gh, f, outcomeComment("review-loop", outcome));
+    await comment(gh, f, (f.agents ? agentsLine(f.agents) : "") + outcomeComment("review-loop", outcome));
     return outcome.outcome as Action;
   };
   switch (hint) {

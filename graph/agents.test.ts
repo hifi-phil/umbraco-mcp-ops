@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { agentControl, agentOfControl, capsOf, copenhagen, homeIssue, homeMarker, isAgentId, isDue, parseAgents, raisedBody, raisedBy } from "./agents";
+import { agentControl, agentOfControl, capsOf, copenhagen, globMatches, homeIssue, homeMarker, isAgentId, isDue, parseAgents, raisedBody, raisedBy, reviewsPull } from "./agents";
 
 describe("parseAgents — agents.json, checked", () => {
   it("reads a valid entry, with defaults for what it leaves out", () => {
@@ -47,6 +47,45 @@ describe("parseAgents — agents.json, checked", () => {
   });
 });
 
+describe("which PRs an agent reviews", () => {
+  it.each([
+    ["**/__tests__/**", "__tests__/a.ts", true],
+    ["**/__tests__/**", "src/deep/__tests__/x/a.ts", true],
+    ["**/__tests__/**", "src/my__tests__/a.ts", false],
+    ["**/*.test.*", "a.test.ts", true],
+    ["**/*.test.*", "src/a.test.ts", true],
+    ["**/*.test.*", "src/atest.ts", false],
+    ["src/*.ts", "src/a.ts", true],
+    ["src/*.ts", "src/deep/a.ts", false],
+    ["v?/dev", "v9/dev", true],
+    ["v?/dev", "v17/dev", false],
+    ["v*/dev", "v17/dev", true],
+    ["v*/dev", "dev", false],
+    ["a+(b).ts", "a+(b).ts", true],
+  ])("globMatches(%s, %s) is %s", (glob, path, want) => {
+    expect(globMatches(glob, path)).toBe(want);
+  });
+
+  const agent = (over: object) => {
+    const parsed = parseAgents(JSON.stringify([{ id: "made-up", hooks: ["review"], paths: ["**/*.md", "docs/**"], ...over }]));
+    expect(parsed.errors).toEqual([]);
+    return parsed.agents[0]!;
+  };
+
+  it("one with the review hook, when any changed file matches any of its paths", () => {
+    expect(reviewsPull(agent({}), ["src/a.ts", "README.md"], "dev")).toBe(true);
+    expect(reviewsPull(agent({}), ["src/a.ts"], "dev")).toBe(false);
+    expect(reviewsPull(agent({ paths: [] }), ["README.md"], "dev"), "no paths: no PR").toBe(false);
+    expect(reviewsPull(agent({ hooks: ["raise"] }), ["README.md"], "dev")).toBe(false);
+  });
+
+  it("`base` limits it to PRs into a matching branch; it must be a glob", () => {
+    expect(reviewsPull(agent({ base: "v*/dev" }), ["README.md"], "v17/dev")).toBe(true);
+    expect(reviewsPull(agent({ base: "v*/dev" }), ["README.md"], "dev")).toBe(false);
+    for (const base of ["", 1, ["dev"]]) expect(parseAgents(JSON.stringify([{ id: "made-up", base }])).errors).toEqual(["agent made-up: base must be a glob"]);
+  });
+});
+
 describe("ids, switches and markers", () => {
   it("an id is kebab-case", () => {
     expect(isAgentId("some-agent")).toBe(true);
@@ -87,6 +126,11 @@ describe("agents.json and the agent skills match", () => {
   it("every entry has plugins/specialist-agents/skills/agent-<id>/SKILL.md", () => {
     const missing = ids.filter((id) => !dirs.includes(`agent-${id}`) || !statSync(join(skills, `agent-${id}`, "SKILL.md"), { throwIfNoEntry: false }));
     expect(missing).toEqual([]);
+  });
+  it("every entry with the review hook has the `## Review` section review-loop gives its reviewer", () => {
+    const reviewers = parseAgents(readFileSync(join(root, "plugins/specialist-agents/agents.json"), "utf8")).agents.filter((a) => a.hooks.includes("review"));
+    const without = reviewers.filter((a) => !/^## Review$/m.test(readFileSync(join(skills, `agent-${a.id}`, "SKILL.md"), "utf8")));
+    expect(without.map((a) => a.id)).toEqual([]);
   });
   it("every agent skill has an entry", () => {
     expect(dirs.filter((d) => !ids.includes(d.slice("agent-".length)))).toEqual([]);

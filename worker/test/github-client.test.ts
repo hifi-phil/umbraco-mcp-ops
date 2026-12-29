@@ -8,6 +8,7 @@ import {
   commentOnIssue,
   commentsSince,
   commitInTag,
+  getChangedFiles,
   getCheckRuns,
   getCommitParents,
   isInPrBase,
@@ -474,6 +475,28 @@ describe("mergeAddsOnlyBase", () => {
     expect(await call()).toBeNull();
     expect(err).toHaveBeenCalled();
     err.mockRestore();
+  });
+});
+
+describe("getChangedFiles", () => {
+  // GitHub's "List pull requests files" (GET /repos/{o}/{r}/pulls/{n}/files): `filename`, `status`, and `previous_filename` on a rename.
+  const url = (page: number) => `https://api.github.com/repos/hifi-phil/umbraco-mcp-ops/pulls/9/files?per_page=100&page=${page}`;
+
+  it("reads every page, with both names of a renamed file", async () => {
+    const first = Array.from({ length: 100 }, (_, i) => ({ filename: `f${i}.ts`, status: "modified" }));
+    const fetchMock = vi.fn(async (u: string) =>
+      Response.json(u === url(1) ? first : [{ filename: "new.ts", previous_filename: "old.test.ts", status: "renamed" }, { filename: "gone.ts", status: "removed" }]),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const files = await getChangedFiles(env, "hifi-phil", "umbraco-mcp-ops", 9);
+    expect(files).toHaveLength(103);
+    expect(files.slice(100)).toEqual(["new.ts", "old.test.ts", "gone.ts"]);
+    expect(fetchMock.mock.calls.map(([u]) => u)).toEqual([url(1), url(2)]);
+  });
+
+  it("a failed read throws", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 404 })));
+    await expect(getChangedFiles(env, "hifi-phil", "umbraco-mcp-ops", 9)).rejects.toThrow(/404/);
   });
 });
 

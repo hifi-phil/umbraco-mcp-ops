@@ -15,7 +15,8 @@ export type Agent = {
   id: string; // kebab-case; its skill is `agent-<id>`
   schedule: number | null; // the Copenhagen hour a daily run starts from; null: none
   hooks: AgentHook[];
-  paths: string[]; // globs, for the review hook
+  paths: string[]; // globs, for the review hook: it reviews a PR that changes a matching file
+  base?: string; // a glob, for the review hook: only PRs whose base branch matches; left out: any base
   budget: Record<string, number>; // e.g. { raisesPerDay: 1, openIssues: 1 }
   repos?: Record<string, Record<string, unknown>>; // per-repo config, "owner/repo" keys
 };
@@ -30,7 +31,7 @@ const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s)
 export function parseAgent(raw: unknown): { agent: Agent } | { error: string } {
   if (!isObject(raw)) return { error: "not an object" };
   if (!isAgentId(raw.id)) return { error: "id must be kebab-case" };
-  const { id, schedule, hooks, paths, budget, repos } = raw;
+  const { id, schedule, hooks, paths, base, budget, repos } = raw;
   if (schedule !== undefined && (!Number.isInteger(schedule) || (schedule as number) < 0 || (schedule as number) > 23)) {
     return { error: "schedule must be an hour, 0 to 23" };
   }
@@ -38,6 +39,7 @@ export function parseAgent(raw: unknown): { agent: Agent } | { error: string } {
     return { error: `hooks must be a list of ${HOOKS.join(", ")}` };
   }
   if (paths !== undefined && !isStrings(paths)) return { error: "paths must be a list of globs" };
+  if (base !== undefined && (typeof base !== "string" || base === "")) return { error: "base must be a glob" };
   if (budget !== undefined && !(isObject(budget) && Object.values(budget).every((n) => typeof n === "number"))) {
     return { error: "budget must map names to numbers" };
   }
@@ -52,6 +54,7 @@ export function parseAgent(raw: unknown): { agent: Agent } | { error: string } {
       schedule: (schedule as number | undefined) ?? null,
       hooks: (hooks as AgentHook[] | undefined) ?? [],
       paths: (paths as string[] | undefined) ?? [],
+      ...(base ? { base: base as string } : {}),
       budget: (budget as Record<string, number> | undefined) ?? {},
       ...(repos ? { repos: repos as Agent["repos"] } : {}),
     },
@@ -79,6 +82,24 @@ export function parseAgents(json: string): { agents: Agent[]; errors: string[]; 
   });
   return { agents, errors };
 }
+
+/** Whether `path` (a file, or a branch name) matches `glob`: `**` is any number of
+ * whole segments, `*` and `?` stay inside one; anything else is literal. */
+export function globMatches(glob: string, path: string): boolean {
+  const source = glob.replace(/\*\*\/|\*+|\?|[^*?]+/g, (part) => {
+    if (part === "**/") return "(?:[^/]+/)*";
+    if (part === "?") return "[^/]";
+    if (part.startsWith("*")) return part.length > 1 ? ".*" : "[^/]*";
+    return part.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  });
+  return new RegExp(`^${source}$`).test(path);
+}
+
+/** Whether an agent reviews a PR into `baseRef` that changes `files`. */
+export const reviewsPull = (agent: Agent, files: readonly string[], baseRef: string): boolean =>
+  agent.hooks.includes("review") &&
+  (agent.base === undefined || globMatches(agent.base, baseRef)) &&
+  agent.paths.some((glob) => files.some((file) => globMatches(glob, file)));
 
 /** A repo's switch for an agent, as stored in repo_controls. */
 export const agentControl = (id: string): `agent:${string}` => `agent:${id}`;

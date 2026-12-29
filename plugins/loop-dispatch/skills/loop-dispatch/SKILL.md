@@ -78,7 +78,8 @@ triggering label / is still open. If not, **quiet no-op**.
 
 If the fire text carries a `log_token=…`, tell the loop its fire text carries it ("record the work log with the work-log
 skill"). Never retype or echo the token: `log-entry.sh` reads it from the fire text itself. A `sha=…` on a merge-flow route goes to merge-flow
-too: the head it may merge.
+too: the head it may merge. An `agents=…` on a review-loop route goes to review-loop too: the
+specialist agents that also review the PR.
 
 Invoke the matched skill exactly as its own dedicated routine would, scoped to the
 specific issue/PR, and **follow that skill's instructions verbatim**:

@@ -402,6 +402,20 @@ export async function getPullDetails(
   return { headRef: p.head.ref, headSha: p.head.sha, baseRef: p.base.ref, defaultBranch: p.base.repo.default_branch, merged: p.merged, open: p.state === "open" };
 }
 
+/** The paths a PR changes, a renamed file's old one included. GitHub lists at
+ * most 3,000 files (30 pages of 100); a list that long is logged as maybe cut short. */
+export async function getChangedFiles(env: GitHubEnv, owner: string, repo: string, pr: number): Promise<string[]> {
+  const paths: string[] = [];
+  for (let page = 1; page <= 30; page++) {
+    const res = await gh(env, "GET", `/repos/${owner}/${repo}/pulls/${pr}/files?per_page=100&page=${page}`);
+    const files = (await res.json()) as Array<{ filename: string; previous_filename?: string }>;
+    paths.push(...files.flatMap((f) => (f.previous_filename ? [f.filename, f.previous_filename] : [f.filename])));
+    if (files.length < 100) return paths;
+  }
+  console.error(`changed files of ${owner}/${repo}#${pr}: 3,000 read, GitHub's limit; more may be missing`);
+  return paths;
+}
+
 /** Merges a PR the way the project says (merge, squash or rebase), only if
  * its head is still `sha`. GitHub's refusal (head moved, not mergeable)
  * throws with its message. */

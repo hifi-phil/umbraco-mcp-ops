@@ -45,13 +45,19 @@ export async function fireWatched(
   const alreadyDeferred = await deferredFor(deps, run);
   await deps.setPendingFire({ owner: ref.owner, repo: ref.repo, issueNumber: ref.issueNumber, run, ...extra });
   try {
-    await (extra.agent ? deps.fireRoutine(ref.owner, ref.repo, ref.issueNumber, run, extra.agent) : deps.fireRoutine(ref.owner, ref.repo, ref.issueNumber, run));
+    await send(deps, ref, run, extra);
   } catch (e) {
     if (e instanceof FireRateLimited && run !== ROUTINES.AGENT) return deferFire(deps, ref, run, e, extra, redeferral || alreadyDeferred);
     await deps.clearPendingFire();
     throw e;
   }
   return "sent";
+}
+
+/** The fire itself, naming the agents it is for only when there are any. */
+function send(deps: Deps, { owner, repo, issueNumber }: IssueRef, run: string, { agent, agents }: Pick<PendingFire, "agent" | "agents">): Promise<void> {
+  if (agents) return deps.fireRoutine(owner, repo, issueNumber, run, agent, agents);
+  return agent ? deps.fireRoutine(owner, repo, issueNumber, run, agent) : deps.fireRoutine(owner, repo, issueNumber, run);
 }
 
 /** A new run of `run` starts: the outcome its last run reported
@@ -79,7 +85,7 @@ export async function fireUnwatched(deps: Deps, ref: IssueRef, run: string, { ag
   const alreadyDeferred = await deferredFor(deps, run);
   await deps.clearPendingFire();
   try {
-    await (agent ? deps.fireRoutine(ref.owner, ref.repo, ref.issueNumber, run, agent) : deps.fireRoutine(ref.owner, ref.repo, ref.issueNumber, run));
+    await send(deps, ref, run, { agent });
   } catch (e) {
     if (e instanceof FireRateLimited) return deferFire(deps, ref, run, e, { unwatched: true, ...(agent ? { agent } : {}) }, redeferral || alreadyDeferred);
     throw e;
@@ -128,13 +134,15 @@ async function deferFire(
 
 /** The shared reduce() -> labelOps() -> fire/log tail, once an Event has
  * been decided (however it was decided) and the current labels are
- * already in hand. `detail` goes in the log row, beside the rule's effect. */
+ * already in hand. `detail` goes in the log row, beside the rule's effect;
+ * `reviewers` on the rule's fire. */
 export async function applyEvent(
   allDeps: Deps,
   input: IssueRef & Acting,
   event: Event,
   currentLabels: string[],
   detail: Record<string, unknown> = {},
+  reviewers: Pick<PendingFire, "agents"> = {},
 ): Promise<CoordinateResult> {
   const { io: deps, mode } = depsFor(allDeps, event);
   // Present when a webhook caused this; the watchdog passes its pending fire.
@@ -211,7 +219,7 @@ export async function applyEvent(
     try {
       // An agent's fire names which agent (the event's payload; translate() checked it).
       const agent = rule.run === ROUTINES.AGENT ? (input as Partial<CoordinateInput>).payload?.agent : undefined;
-      const whose = agent ? { agent } : {};
+      const whose = { ...(agent ? { agent } : {}), ...reviewers };
       fired = watched ? await fireWatched(deps, input, rule.run, whose) : await fireUnwatched(deps, input, rule.run, whose);
     } catch (e) {
       await reportRefusedFire(deps, input, { deliveryId, actor, mode, current, event, rule }, e);

@@ -59,6 +59,14 @@ describe("dispatchText", () => {
     expect(dispatchText("merge-flow", "hifi-phil", "umbraco-mcp-ops", 126)).not.toContain("sha=");
   });
 
+  it("a review-loop fire names the specialist agents after the number, in order (#705); none, the text is as before", () => {
+    const fire = (agents?: string[]) => dispatchText("review-loop", "hifi-phil", "umbraco-mcp-ops", 9, "tok.sig", undefined, undefined, agents);
+    expect(fire(["made-up", "other-one"])).toContain("route=review-loop repo=hifi-phil/umbraco-mcp-ops number=9 agents=made-up,other-one. ");
+    expect(fire(["made-up"])).toContain("number=9 agents=made-up. ");
+    expect(fire([])).toBe(fire());
+    expect(fire()).not.toContain("agents=");
+  });
+
   it("carries the run's log_token when there is one, and says nothing of it otherwise", () => {
     expect(dispatchText("issue-build-loop", "hifi-phil", "umbraco-mcp-ops", 7, "tok.sig")).toContain(
       "with the work-log skill: log_token=tok.sig (never post it anywhere).",

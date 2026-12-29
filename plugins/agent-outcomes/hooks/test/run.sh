@@ -676,6 +676,14 @@ s.serve_forever()
   mkdir -p "$WORK/wl-failed"; echo "failed build: the Worker answered 401" >"$WORK/wl-failed/worklog-$(wkey)"
   wl_allowed worklog_failed_build_sent "$WORK/wl-failed" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
 
+  # 22d. a review-loop fire that names specialist agents after the number (#705) is the same run, token and all
+  TOK_A="$WORK/tok-review-agents.jsonl"
+  jq -cn '{type:"user", message:{content:"routed at the edge: route=review-loop repo=hifi-phil/umbraco-mcp-ops number=412 agents=made-up,other-one. Record it: log_token=abc.def-1 (never post it)."}}' >"$TOK_A"
+  wl_refused agents_fire_token_still_checked "$WS" "$TOK_A" review_passed "$RJ"
+  : >"$SERVER_LOG"
+  wl_allowed agents_fire_reported "$WORK/wl-ok" "$TOK_A" review_findings "$FJ"
+  expect_last agents_fire_sent_for_the_run '.body.owner == "hifi-phil" and .body.repo == "umbraco-mcp-ops" and .body.signal.routine == "review-loop" and .body.signal.issue == 412'
+
   # 22b. jev-check: a logged run's build or review verdict needs the jev-check result for its PR
   jev_refused() { # <name> <args...> (state wl-ok, token transcript)
     local n="$1"; shift
@@ -784,6 +792,19 @@ AGENT_CTX="$(
   run_context strict
 )"
 if [ "$AGENT_CTX" = "agent o r 5" ]; then echo "PASS [run_context_agent_fire]"; pass=$((pass+1)); else echo "FAIL [run_context_agent_fire]: got '$AGENT_CTX'"; fail=$((fail+1)); fi
+
+# A review-loop fire names the specialist agents after the number (#705): the run is the same without them.
+jq -cn '{type:"user", message:{content:"loop-dispatch. route=review-loop repo=o/r number=5 agents=made-up,other-one. Run the skill."}}' >"$AGENT_T"
+AGENTS_CTX="$(
+  EVENT="$(jq -cn --arg t "$AGENT_T" '{session_id:"agents-sess", transcript_path:$t}')"
+  STATE="$WORK/agent-state"
+  LOG="$WORK/agent.log"
+  export EVENT STATE LOG
+  # shellcheck source=/dev/null
+  . "$PLUGIN_ROOT/hooks/signal-lib.sh"
+  run_context strict
+)"
+if [ "$AGENTS_CTX" = "review-loop o r 5" ]; then echo "PASS [run_context_agents_fire]"; pass=$((pass+1)); else echo "FAIL [run_context_agents_fire]: got '$AGENTS_CTX'"; fail=$((fail+1)); fi
 
 # post-outcome.sh with no run context: an agent_* outcome's routine is agent-<id>, from its `agent` field
 NOCTX_HOME="$WORK/noctx"; mkdir -p "$NOCTX_HOME"

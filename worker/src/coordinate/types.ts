@@ -90,6 +90,8 @@ export type PendingFire = {
   run: string;
   // Which specialist agent an agent fire is for (graph/agents.ts): the fire text names it.
   agent?: string;
+  // The specialist agents a review-loop fire asks for a review (agent-review.ts): the fire text names them.
+  agents?: string[];
   // The last "process" heartbeat for this attempt (03-components.md §3.4),
   // so a watchdog expiry can say where the run got to, not just "timed out".
   lastStep?: string;
@@ -257,11 +259,15 @@ export type Deps = {
   agentConfig(id: string): Promise<Agent | null>;
   // Whether that agent is switched on for this item's repo.
   agentSwitchedOn(id: string): Promise<boolean>;
+  // The agents.json entries switched on for this item's repo, in the file's order. With none on the file isn't read; throws if it can't be.
+  agentsSwitchedOn(): Promise<Agent[]>;
+  // The paths a PR changes: added, edited, deleted, and both names of a renamed file.
+  getChangedFiles(owner: string, repo: string, pr: number): Promise<string[]>;
   // The agent's record, on its home issue (DO storage).
   getAgentRecord(id: string): Promise<AgentRecord | null>;
   setAgentRecord(id: string, record: AgentRecord): Promise<void>;
-  // Fires the repo's loop-dispatch routine with this route (routines-client.ts).
-  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string): Promise<void>;
+  // Fires the repo's loop-dispatch routine with this route (routines-client.ts). `agent`: whose run it is; `agents`: who else reviews the PR.
+  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string, agents?: string[]): Promise<void>;
   logTransition(row: TransitionRow): Promise<void>;
   hasSeenDelivery(deliveryId: string): Promise<boolean>;
   markSeenDelivery(deliveryId: string): Promise<void>;
