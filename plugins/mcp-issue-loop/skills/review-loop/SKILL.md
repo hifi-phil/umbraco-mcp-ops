@@ -178,7 +178,7 @@ Otherwise skip this step: with findings or a block of your own, report those and
 That agent reviews the PR once, for its own speciality, as a fresh instance. Spawn one subagent
 for it with the Agent tool: `subagent_type` `general-purpose`, on `opus`. Never use
 `fork`, even when the repo's review mode is forks: a fork inherits this conversation, your findings
-included. Its prompt holds only:
+included. (A trial: a fresh subagent keeps the specialist unanchored but re-reads the diff; it may change to a fork or a separate fire once live runs show cost and value.) Its prompt holds only:
 
 - the `## Review` section of that agent's installed skill (`~/.claude/skills/agent-<id>/SKILL.md`), word for word;
 - the whole PR's diff against its base, in every round, fetched by you (the REST pull request read with `Accept: application/vnd.github.diff`) and pasted;

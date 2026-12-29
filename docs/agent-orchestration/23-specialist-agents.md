@@ -209,6 +209,10 @@ The fire text then names it, as an agent's own fire does:
 **review-loop runs it** (its Step 2b), only once its own review would pass. The agent is a fresh subagent that gets
 its skill's `## Review` section, the diff and the issue, and nothing of what review-loop found.
 
+A fresh subagent was chosen over a fork so the specialist isn't anchored on review-loop's findings, at the cost of
+re-reading the diff and files. This is a trial: it may change (to a fork, or a separate routine fire) once live runs
+show its cost and value.
+
 | Result | Outcome |
 |---|---|
 | review-loop's own review has findings | `review_findings`, and no agent runs |
