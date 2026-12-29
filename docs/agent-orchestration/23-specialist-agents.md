@@ -175,7 +175,7 @@ On an issue it raised, an agent with the `discuss` hook is the other side of the
 | `agent_plan_agreed {agent}` | Takes `ai-discussing` off and sends the issue to build triage. With `build_triage` off, a comment leaves it to a person. |
 | `agent_needs_person {agent, decision}` | Swaps `ai-discussing` for `ai-blocked`, with a comment naming the decision. |
 
-- **Three answers per issue.** The Worker counts the `agent_reply` comments when issue-discuss-loop
+- **Three answers per issue.** The Worker counts the `agent_reply` and `agent_plan_agreed` comments when issue-discuss-loop
   comments. At three it doesn't fire the agent: the issue goes to `ai-blocked`, since the two didn't
   converge. So the 4th discussion comment is the one that blocks. This cap (`MAX_AGENT_REPLIES`), not
   issue-discuss-loop's own of 10 rounds, ends the exchange: don't change one without the other. It
