@@ -13,20 +13,20 @@ const MAX_CLOSING_ISSUES = 10;
  *  2. the DO of each issue the PR closes (a review that fires before the build's report, or a report
  *     that never comes).
  * Nowhere else: the marker in an issue's body is text anyone can edit.
- * The agent must be switched on for the repo and have the review hook in agents.json. A PR whose closing
+ * The agent must have the review hook in agents.json. Its switch is not checked: the switch stops new work, not
+ * reviews of the agent's own issues. A PR whose closing
  * issues have no name saved, or that closes none, gets no specialist, whatever is on. A failed read throws, as the
  * review gate's others do: the sweep tries again, rather than the PR passing without a review it should have had. */
 export async function agentReviewing(deps: Deps, pr: IssueRef): Promise<string | null> {
-  // No agent on for the repo: no lookup at all, so a failed GitHub read can't delay a plain review.
-  if (!(await deps.anyAgentSwitchedOn())) return null;
+  // No agent switch row for the repo, on or off: no lookup at all, so a failed GitHub read can't delay a plain review.
+  if (!(await deps.anyAgentEverSet())) return null;
   const ref = `${pr.owner}/${pr.repo}#${pr.issueNumber}`;
   const skip = (reason: string): null => {
     console.warn(`specialist review skipped for ${ref}: ${reason}`);
     return null;
   };
-  // The agent must be on and have the hook; otherwise, why not.
+  // The agent must have the hook, whatever its switch says now; otherwise, why not.
   const reviews = async (agent: string): Promise<string | null> => {
-    if (!(await deps.agentSwitchedOn(agent))) return `agent ${agent} is off`;
     return (await deps.agentConfig(agent))?.hooks.includes("review") ? null : `agent ${agent} has no review hook`;
   };
 

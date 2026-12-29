@@ -259,8 +259,8 @@ export type Deps = {
   agentConfig(id: string): Promise<Agent | null>;
   // Whether that agent is switched on for this item's repo.
   agentSwitchedOn(id: string): Promise<boolean>;
-  /** Whether any agent is switched on for the repo (the Worker's own D1, no GitHub call). */
-  anyAgentSwitchedOn(): Promise<boolean>;
+  /** Whether the repo has a switch row for any agent, on or off (the Worker's own D1, no GitHub call). */
+  anyAgentEverSet(): Promise<boolean>;
   // The specialist agent that raised this issue, or whose raised issue this PR was built for (DO storage;
   // 23-specialist-agents.md): what the review is fired with. Set on raise, passed on with the build's PR.
   getReviewAgent(): Promise<string | null>;

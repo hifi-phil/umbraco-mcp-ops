@@ -22,7 +22,7 @@ const closing = (n: number): Issue => ({ state: "open", body: `Closes #${n}`, au
 
 /** A PR in review, with `issues` on GitHub by number (the PR itself is #412), the agents.json entries and the repo's switches.
  *  The agent's name is only ever in a DO: `own` is the PR's, `names` each issue's. An issue's body (its marker) names nothing. */
-function reviewing({ issues, own = null, names = {}, agents = [agent("one")], on = ["one"], over = {} }: { issues: Record<number, Issue>; own?: string | null; names?: Record<number, string>; agents?: Agent[]; on?: string[]; over?: Partial<Deps> }) {
+function reviewing({ issues, own = null, names = {}, agents = [agent("one")], on = ["one"], set = ["one"], over = {} }: { issues: Record<number, Issue>; own?: string | null; names?: Record<number, string>; agents?: Agent[]; on?: string[]; set?: string[]; over?: Partial<Deps> }) {
   const d = fakeDeps({
     getLabels: vi.fn(async () => [LABELS.AI_REVIEWING]),
     botLogin: async () => BOT,
@@ -30,7 +30,7 @@ function reviewing({ issues, own = null, names = {}, agents = [agent("one")], on
     getReviewAgent: vi.fn(async () => own),
     reviewAgentOf: vi.fn(async (n: number) => names[n] ?? null),
     agentSwitchedOn: vi.fn(async (id: string) => on.includes(id)),
-    anyAgentSwitchedOn: vi.fn(async () => on.length > 0),
+    anyAgentEverSet: vi.fn(async () => set.length > 0),
     agentConfig: vi.fn(async (id: string) => agents.find((a) => a.id === id) ?? null),
     ...over,
   });
@@ -48,8 +48,21 @@ describe("the agent a review-loop fire names", () => {
     );
   });
 
-  it("no agent switched on for the repo: no PR or issue is read, and the fire is the plain one", async () => {
-    const { d, fires } = reviewing({ issues: { 412: closing(7) }, names: { 7: "one" }, on: [], over: { getIssue: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) } });
+  it("an agent switched off after it raised the issue: the PR built from it still gets that agent", async () => {
+    const { d, fires } = reviewing({ issues: { 412: closing(7) }, names: { 7: "one" }, on: [], set: ["one"] });
+    await coordinateWebhook(d, green());
+    expect(fires()).toEqual([fireWith("one")]);
+  });
+
+  it("a repo whose only agent row is off: the lookup still happens", async () => {
+    const { d } = reviewing({ issues: { 412: closing(7) }, names: { 7: "one" }, on: [], set: ["one"] });
+    await coordinateWebhook(d, green());
+    expect(d.anyAgentEverSet).toHaveBeenCalled();
+    expect(d.getIssue).toHaveBeenCalled();
+  });
+
+  it("no agent row for the repo: no PR or issue is read, and the fire is the plain one", async () => {
+    const { d, fires } = reviewing({ issues: { 412: closing(7) }, names: { 7: "one" }, on: [], set: [], over: { getIssue: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) } });
     await coordinateWebhook(d, green());
     expect(d.getIssue).not.toHaveBeenCalled();
     expect(fires()).toEqual([PLAIN_FIRE]);
@@ -72,8 +85,8 @@ describe("the agent a review-loop fire names", () => {
     expect(d.reviewAgentOf).toHaveBeenCalledWith(7);
   });
 
-  it("an agent whose name is saved but is off, has no review hook, or isn't in agents.json: no agent", async () => {
-    for (const setup of [{ on: [] }, { agents: [agent("one", { hooks: ["raise"] })] }, { agents: [] }]) {
+  it("an agent whose name is saved but has no review hook, or isn't in agents.json: no agent", async () => {
+    for (const setup of [{ agents: [agent("one", { hooks: ["raise"] })] }, { agents: [] }]) {
       const { d, fires } = reviewing({ issues: { 412: closing(7) }, names: { 7: "one" }, ...setup });
       await coordinateWebhook(d, green());
       expect(fires()).toEqual([PLAIN_FIRE]);
@@ -142,10 +155,10 @@ describe("the agent a review-loop fire names", () => {
     expect(d.reviewAgentOf).toHaveBeenCalledTimes(10);
   });
 
-  it("passes over a named agent that is off or has no review hook, to a later one that reviews", async () => {
+  it("passes over a named agent with no review hook, to a later one that reviews, switch or not", async () => {
     const issues = { 412: { state: "open", body: "Closes #7, closes #8, closes #9", author: "someone" } };
-    const agents = [agent("off"), agent("raise-only", { hooks: ["raise"] }), agent("one")];
-    const { d, fires } = reviewing({ issues, names: { 7: "off", 8: "raise-only", 9: "one" }, agents, on: ["raise-only", "one"] });
+    const agents = [agent("raise-only", { hooks: ["raise"] }), agent("one")];
+    const { d, fires } = reviewing({ issues, names: { 8: "raise-only", 9: "one" }, agents, on: [] });
     await coordinateWebhook(d, green());
     expect(fires()).toEqual([fireWith("one")]);
   });
@@ -173,10 +186,10 @@ describe("the agent a review-loop fire names", () => {
       expect(fires()).toEqual([fireWith("one")]);
     });
 
-    it("a name whose agent is off or has no review hook gets no review, and is not replaced by a later source", async () => {
-      for (const setup of [{ on: ["two"] }, { agents: [agent("one", { hooks: ["raise"] })] }]) {
+    it("a name whose agent has no review hook gets no review, and is not replaced by a later source", async () => {
+      for (const setup of [{ agents: [agent("one", { hooks: ["raise"] }), agent("two")], on: ["one", "two"] }]) {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        const { d, fires } = reviewing({ issues: { 412: closing(7) }, names: { 7: "two" }, agents: [agent("one"), agent("two")], ...setup, own: "one" });
+        const { d, fires } = reviewing({ issues: { 412: closing(7) }, names: { 7: "two" }, ...setup, own: "one" });
         await coordinateWebhook(d, green());
         expect(fires()).toEqual([PLAIN_FIRE]);
         expect(d.getIssue).not.toHaveBeenCalled();
@@ -185,15 +198,15 @@ describe("the agent a review-loop fire names", () => {
       }
     });
 
-    it("no agent on for the repo: the DOs aren't read either", async () => {
-      const { d, fires } = reviewing({ issues: {}, on: [], own: "one" });
+    it("no agent row for the repo: the DOs aren't read either", async () => {
+      const { d, fires } = reviewing({ issues: {}, on: [], set: [], own: "one" });
       await coordinateWebhook(d, green());
       expect(fires()).toEqual([PLAIN_FIRE]);
       expect(d.getReviewAgent).not.toHaveBeenCalled();
     });
   });
 
-  describe("the skip log, when an agent is on but none is picked", () => {
+  describe("the skip log, when the repo has an agent but none is picked", () => {
     const skipped = async (setup: Parameters<typeof reviewing>[0]) => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       try {
@@ -209,7 +222,6 @@ describe("the agent a review-loop fire names", () => {
     it.each([
       ["no closing issue", { issues: { 412: { state: "open", body: "No issue.", author: "someone" } } }, "closes no issue"],
       ["no name in any DO", { issues: { 412: closing(7), 7: raised("one") } }, "no closing issue has an agent's name saved"],
-      ["agent off", { issues: { 412: closing(7) }, names: { 7: "one" }, on: ["two"] }, "#7: agent one is off"],
       ["no review hook", { issues: { 412: closing(7) }, names: { 7: "one" }, agents: [agent("one", { hooks: ["raise"] })] }, "#7: agent one has no review hook"],
     ] as const)("%s: logs the reason", async (_name, setup, reason) => {
       const logs = await skipped(setup as Parameters<typeof reviewing>[0]);
@@ -218,8 +230,8 @@ describe("the agent a review-loop fire names", () => {
       expect(logs[0]).toContain(reason);
     });
 
-    it("no agent on for the repo: nothing is logged", async () => {
-      expect(await skipped({ issues: { 412: closing(7) }, names: { 7: "one" }, on: [] })).toEqual([]);
+    it("no agent row for the repo: nothing is logged", async () => {
+      expect(await skipped({ issues: { 412: closing(7) }, names: { 7: "one" }, on: [], set: [] })).toEqual([]);
     });
 
     it("an agent is picked: nothing is logged", async () => {
