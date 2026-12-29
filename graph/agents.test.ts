@@ -110,6 +110,9 @@ describe("agents.json and the agent skills match", () => {
       expect(step).toMatch(/Cannot review/);
       expect(step).toMatch(/Nothing usable/);
     });
+    it("a missing marker never stops the specialist review", () => {
+      expect(step).toMatch(/A missing marker never stops the specialist review/);
+    });
     it("a repeat of an answered thread is not counted again", () => {
       expect(step).toMatch(/same problem as an earlier\s+thread you marked answered/);
     });

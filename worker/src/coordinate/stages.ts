@@ -33,9 +33,11 @@ export async function handOffMerged(deps: Deps, input: CoordinateInput): Promise
  * label would; one that already carries it is left as it is. */
 export async function handOffReview(deps: Deps, input: CoordinateInput, pr: number): Promise<void> {
   if (pr === input.issueNumber) return;
+  // The specialist agent that raised this issue (DO storage), passed to the PR's own DO: its review is fired with it.
+  const agent = await deps.getReviewAgent();
   await deps.forward(
     { owner: input.owner, repo: input.repo, issueNumber: pr },
-    { action: "orchestrator.review_requested", reviewRequest: { requestedBy: input.issueNumber } },
+    { action: "orchestrator.review_requested", reviewRequest: { requestedBy: input.issueNumber, ...(agent ? { agent } : {}) } },
     handOffId(input.deliveryId, pr),
   );
 }

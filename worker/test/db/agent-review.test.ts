@@ -25,12 +25,15 @@ async function appEnv() {
 }
 
 /** A green PR in review closing issue #100, which `issue` describes (none: the PR closes nothing). */
-async function review(issue: Partial<Item> | null, { on = [] as string[] } = {}) {
+async function review(issue: Partial<Item> | null, { on = [] as string[], prAgent = null as string | null, issueAgent = null as string | null } = {}) {
   const items: Item[] = [{ number: PR, labels: [LABELS.AI_REVIEWING], body: issue ? `Closes #${RAISED}` : "No issue." }];
   if (issue) items.push({ number: RAISED, labels: [], ...issue });
   const w = world(items, await appEnv());
   Object.assign(w, { agentsJson: AGENTS, green: true });
   for (const id of on) await w.control(agentControl(id), true);
+  // The name the DOs keep (the issue's from its raise, the PR's from the build's report).
+  if (prAgent) w.item(PR).store.set("reviewAgent", prAgent);
+  if (issueAgent) w.item(RAISED).store.set("reviewAgent", issueAgent);
   const res = await w.item(PR).it.fetch(
     new Request("https://issue-coordinator/", {
       method: "POST",
@@ -53,6 +56,32 @@ describe("a review-loop fire", () => {
     expect((await review(null, { on: ["zed"] })).fires).toEqual([FIRED]);
     expect((await review(byAgent("zed"), { on: [] })).fires).toEqual([FIRED]);
     expect((await review(byAgent("alpha"), { on: ["alpha"] })).fires).toEqual([FIRED]);
+  });
+
+  it("the name in the PR's DO names the agent with the marker and the closing reference both gone", async () => {
+    const w = await review(null, { on: ["zed"], prAgent: "zed" });
+    expect(w.fires).toEqual([`${FIRED.replace("repo=", "agent=zed repo=")}`]);
+  });
+
+  it("the name in the closing issue's DO names the agent after a person edited the marker out", async () => {
+    const edited: Partial<Item> = { body: "Rewritten, no marker.", user: { login: "a-person" } };
+    expect((await review(edited, { on: ["zed"], issueAgent: "zed" })).fires).toEqual([`${FIRED.replace("repo=", "agent=zed repo=")}`]);
+  });
+
+  it("a kept name whose agent is off or has no review hook gets no review", async () => {
+    expect((await review(null, { on: [], prAgent: "zed" })).fires).toEqual([FIRED]);
+    expect((await review(null, { on: ["alpha"], prAgent: "alpha" })).fires).toEqual([FIRED]);
+  });
+
+  it("an item's DO saves and reads its agent without waiting in its queue (/review-agent)", async () => {
+    const w = world([{ number: PR, labels: [] }]);
+    const ask = async (body: object) => w.item(PR).it.fetch(new Request("https://issue-coordinator/review-agent", { method: "POST", body: JSON.stringify(body) }));
+    expect(await (await ask({})).json()).toEqual({ agent: null });
+    expect(await (await ask({ agent: "zed" })).json()).toEqual({ agent: "zed" });
+    expect(await (await ask({})).json()).toEqual({ agent: "zed" });
+    expect((await ask({ agent: "" })).status).toBe(400);
+    expect((await ask({ agent: 7 })).status).toBe(400);
+    expect(w.item(PR).store.get("reviewAgent")).toBe("zed");
   });
 
   it("with no issue to read, agents.json isn't read", async () => {

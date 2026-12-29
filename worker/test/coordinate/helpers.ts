@@ -40,6 +40,8 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
   let reconcileReported: string | null = null;
   let completed: string | null = null;
   const agentRecords = new Map<string, AgentRecord>();
+  let reviewAgent: string | null = null;
+  const reviewAgents = new Map<number, string>();
   const appliedOutcomes = new Map<string, AppliedOutcome>();
   return {
     getLabels: vi.fn(async () => []),
@@ -54,6 +56,14 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
     agentConfig: vi.fn(async () => null),
     agentSwitchedOn: vi.fn(async () => false),
     anyAgentSwitchedOn: vi.fn(async () => false),
+    getReviewAgent: vi.fn(async () => reviewAgent),
+    setReviewAgent: vi.fn(async (a: string) => {
+      reviewAgent = a;
+    }),
+    reviewAgentOf: vi.fn(async (n: number) => reviewAgents.get(n) ?? null),
+    setReviewAgentOf: vi.fn(async (n: number, a: string) => {
+      reviewAgents.set(n, a);
+    }),
     getAgentRecord: vi.fn(async (id: string) => agentRecords.get(id) ?? null),
     setAgentRecord: vi.fn(async (id: string, r: AgentRecord) => {
       agentRecords.set(id, r);

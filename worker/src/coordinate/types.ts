@@ -261,6 +261,14 @@ export type Deps = {
   agentSwitchedOn(id: string): Promise<boolean>;
   /** Whether any agent is switched on for the repo (the Worker's own D1, no GitHub call). */
   anyAgentSwitchedOn(): Promise<boolean>;
+  // The specialist agent that raised this issue, or whose raised issue this PR was built for (DO storage;
+  // 23-specialist-agents.md): what the review is fired with. Set on raise, passed on with the build's PR.
+  getReviewAgent(): Promise<string | null>;
+  setReviewAgent(agent: string): Promise<void>;
+  // The same, in another issue's or PR's DO: a read and a write that skip that DO's queue, so a DO
+  // that is itself waiting on a hand-off can be asked (as the dashboard's /agent-record is).
+  reviewAgentOf(issueNumber: number): Promise<string | null>;
+  setReviewAgentOf(issueNumber: number, agent: string): Promise<void>;
   // The agent's record, on its home issue (DO storage).
   getAgentRecord(id: string): Promise<AgentRecord | null>;
   setAgentRecord(id: string, record: AgentRecord): Promise<void>;

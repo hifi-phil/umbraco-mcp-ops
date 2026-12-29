@@ -194,17 +194,36 @@ new state, label or fire: the PR stays in `ai-reviewing`, and the watchdog and t
 A specialist reviews only a PR built from an issue it raised: a different instance of the same agent, looking from
 its own speciality. At most one agent reviews a PR.
 
-**The Worker picks the agent** when it fires review-loop (`worker/src/coordinate/agent-review.ts`, called by the
-review gate): first it checks the repo's switches (the Worker's own D1, no GitHub call) and, with no `agent:<id>` switch on, reads nothing and fires as before #705. Otherwise it reads the first ten issues the PR's description closes. The first that the App opened and that carries
-`<!-- specialist-agent:<id> -->` (the same check as the discussion's: `raisedBy`, and the issue's author is the App's
-bot) names the agent, if `agent:<id>` is switched on for the repo and its `agents.json` entry has the `review` hook.
-The fire text then names it, as an agent's own fire does:
-`route=review-loop agent=<id> repo=<o/r> number=<n>`. The log row of the fire names it too.
+**The Worker keeps the agent's name in Durable Object storage**, not in text anyone can edit:
 
-- A PR that closes no issue, or only a person's, or one whose agent is off or has no `review` hook: the fire is as
-  it always was. Nothing but the PR and its issues is read, and `agents.json` only for an agent issue.
-- An issue or `agents.json` can't be read: the review isn't fired, and the sweep tries again, rather
-  than a PR passing without a review it should have had.
+1. When the Worker raises an agent's issue (`coordinate/agent.ts`), it saves the agent's name in the **new issue's**
+   DO, before build triage starts and whether or not triage is on. Every pass of the raise saves it again, so a retry
+   after a crash still does.
+2. When the build reports its PR (`build_succeeded`), the hand-off to the PR (`handOffReview` in `coordinate/stages.ts`)
+   reads the name from the issue's DO, adds it to the review request, and the PR's own DO saves it, before the
+   request's early returns, so it is kept when `ai-reviewing` is already on.
+3. Reading the name in another item's DO (`/review-agent`) skips that DO's queue, as `/agent-record` does: the issue's DO
+   waits on its hand-off while the PR's DO may be asked about the issue.
+
+**The Worker picks the agent** when it fires review-loop (`worker/src/coordinate/agent-review.ts`, called by the
+review gate): first it checks the repo's switches (the Worker's own D1, no GitHub call) and, with no `agent:<id>` switch on, reads nothing and fires as before #705. Otherwise it looks for the name, in this order:
+
+1. the PR's own DO;
+2. the DO of each of the first ten issues the PR's description closes (a review that fires before the build's
+   report, or a report that never comes);
+3. the marker `<!-- specialist-agent:<id> -->` on a closing issue the App opened (`raisedBy`, and the issue's author is
+   the App's bot): for issues raised before the DO kept the name.
+
+The agent it finds names the review if `agent:<id>` is switched on for the repo and its `agents.json` entry has the
+`review` hook. The fire text then names it, as an agent's own fire does:
+`route=review-loop agent=<id> repo=<o/r> number=<n>`. The log row of the fire names it too. Editing the marker out of
+the issue, or the closing reference out of the PR, changes nothing once the name is in a DO.
+
+- A PR with no name in either DO that closes no issue, or only a person's, or whose agent is off or has no `review`
+  hook: the fire is as it always was. When an agent is on for the repo and none is picked, one `console.warn` line
+  says why.
+- A PR or issue or `agents.json` can't be read: the review isn't fired, and the sweep tries again, rather
+  than a PR passing without a review it should have had. (A 404 on `agents.json` or an invalid entry gives a plain fire.)
 
 **review-loop runs it** (its Step 2b), only once its own review would pass. The agent is a fresh subagent that gets
 its skill's `## Review` section, the diff and the issue, and nothing of what review-loop found.

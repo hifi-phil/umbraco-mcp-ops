@@ -305,6 +305,10 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     // One already there was handled when it was added; a state with no rule
     // for it is logged as dropped, with nothing added.
     if (input.payload.action === "orchestrator.review_requested") {
+      // The specialist agent the build was raised by, kept in this PR's DO before any early return
+      // below, so it is there when review is already on, or the hand-off is later dropped or redelivered.
+      const raisedBy = input.payload.reviewRequest?.agent;
+      if (typeof raisedBy === "string" && raisedBy !== "") await deps.setReviewAgent(raisedBy);
       if (currentLabels.includes(LABELS.AI_REVIEWING)) {
         // On with nothing else tracked: either handled already (a review is
         // pending, below) or added by a delivery that failed before its rule

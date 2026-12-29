@@ -78,7 +78,7 @@ export type WebhookPayload = {
   release?: { version: string; tag: string };
   // A build's PR, handed its review (build_succeeded's `pr`): the Worker adds
   // LABELS.AI_REVIEWING there and runs the CI gate, as a person's label would.
-  reviewRequest?: { requestedBy: number };
+  reviewRequest?: { requestedBy: number; agent?: string };
   // The specialist agent (graph/agents.ts) this fire is for: its daily run, or
   // an answer in the discussion on an issue it raised.
   agent?: string;

@@ -160,6 +160,63 @@ describe("the agent a review-loop fire names", () => {
     expect(d.unmarkSeenDelivery).toHaveBeenCalled();
   });
 
+  describe("the name kept in Durable Object storage", () => {
+    // The name is the PR's own, or each closing issue's, so editing the marker or the closing reference out changes nothing.
+    const stored = (own: string | null, ofIssue: Record<number, string> = {}) => ({
+      getReviewAgent: vi.fn(async () => own),
+      reviewAgentOf: vi.fn(async (n: number) => ofIssue[n] ?? null),
+    });
+
+    it("the PR's own DO names the agent: no PR or issue is read, even with the marker and closing reference gone", async () => {
+      const { d, fires } = reviewing({ issues: { 412: { state: "open", body: "No reference.", author: "someone" } }, over: stored("one") });
+      await coordinateWebhook(d, green());
+      expect(fires()).toEqual([fireWith("one")]);
+      expect(d.getIssue).not.toHaveBeenCalled();
+      expect(d.reviewAgentOf).not.toHaveBeenCalled();
+    });
+
+    it("the PR's DO is empty: the closing issue's DO names it, with no marker and an issue a person edited", async () => {
+      const { d, fires } = reviewing({
+        issues: { 412: closing(7), 7: { state: "open", body: "Marker edited out.", author: "a-person" } },
+        over: stored(null, { 7: "one" }),
+      });
+      await coordinateWebhook(d, green());
+      expect(fires()).toEqual([fireWith("one")]);
+    });
+
+    it("neither DO has a name: the marker on an App-opened issue still does (issues raised before)", async () => {
+      const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, over: stored(null) });
+      await coordinateWebhook(d, green());
+      expect(fires()).toEqual([fireWith("one")]);
+      expect(d.reviewAgentOf).toHaveBeenCalledWith(7);
+    });
+
+    it("a DO's name is trusted without the App-login check (the Worker wrote it); the marker isn't", async () => {
+      const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one", { author: "a-person" }) }, over: { ...stored(null, { 7: "one" }), botLogin: async () => null } });
+      await coordinateWebhook(d, green());
+      expect(fires()).toEqual([fireWith("one")]);
+    });
+
+    it("a name whose agent is off or has no review hook gets no review, and is not replaced by a later source", async () => {
+      for (const setup of [{ on: ["two"] }, { agents: [agent("one", { hooks: ["raise"] })] }]) {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, agents: [agent("one"), agent("two")], ...setup, over: stored("one") });
+        await coordinateWebhook(d, green());
+        expect(fires()).toEqual([PLAIN_FIRE]);
+        expect(d.getIssue).not.toHaveBeenCalled();
+        expect(String(warn.mock.calls[0]?.[0])).toContain("the PR's agent was passed over");
+        warn.mockRestore();
+      }
+    });
+
+    it("no agent on for the repo: the DOs aren't read either", async () => {
+      const { d, fires } = reviewing({ issues: {}, on: [], over: stored("one") });
+      await coordinateWebhook(d, green());
+      expect(fires()).toEqual([PLAIN_FIRE]);
+      expect(d.getReviewAgent).not.toHaveBeenCalled();
+    });
+  });
+
   describe("the skip log, when an agent is on but none is picked", () => {
     const skipped = async (setup: Parameters<typeof reviewing>[0]) => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -176,7 +233,7 @@ describe("the agent a review-loop fire names", () => {
     it.each([
       ["no App login", { issues: { 412: closing(7), 7: raised("one") }, over: { botLogin: async () => null } }, "the App's login is unknown"],
       ["no closing issue", { issues: { 412: { state: "open", body: "No issue.", author: "someone" } } }, "closes no issue"],
-      ["no App-opened marked issue", { issues: { 412: closing(7), 7: raised("one", { author: "a-person" }) } }, "no closing issue the App opened"],
+      ["no App-opened marked issue", { issues: { 412: closing(7), 7: raised("one", { author: "a-person" }) } }, "or the App opened with an agent marker"],
       ["agent off", { issues: { 412: closing(7), 7: raised("one") }, on: ["two"] }, "#7: agent one is off"],
       ["no review hook", { issues: { 412: closing(7), 7: raised("one") }, agents: [agent("one", { hooks: ["raise"] })] }, "#7: agent one has no review hook"],
     ] as const)("%s: logs the reason", async (_name, setup, reason) => {

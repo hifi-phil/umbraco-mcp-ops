@@ -117,6 +117,7 @@ const RECONCILE_REPORTED_KEY = "reconcileReported";
 const COMPLETED_KEY = "completed";
 const APPLIED_OUTCOME_KEY = "appliedOutcome"; // per routine ("appliedOutcome:<run>"): the last outcome applied for its fire (outcome-dedupe.ts)
 const AGENT_RECORD_KEY = "agentRecord"; // per agent ("agentRecord:<id>"), on its home issue: its caps' counts and last outcome
+const REVIEW_AGENT_KEY = "reviewAgent"; // the specialist agent that raised this issue, or whose issue this PR was built for
 const CLOSED_KEY = "closedOnGitHub"; // its status row stays gone until reopened
 const seenKeyFor = (deliveryId: string) => `seen:${deliveryId}`;
 
@@ -172,6 +173,17 @@ export class IssueCoordinator {
       return Response.json({ record: (await this.ctx.storage.get<AgentRecord>(`${AGENT_RECORD_KEY}:${agent}`)) ?? null });
     }
 
+    // Another item's DO reading or saving this item's specialist agent (Deps.reviewAgentOf / setReviewAgentOf).
+    // Not queued: the caller may be in the middle of a hand-off while this item waits on it. Saving is idempotent.
+    if (new URL(request.url).pathname === "/review-agent") {
+      const { agent } = ((await request.json().catch(() => ({}))) ?? {}) as { agent?: unknown };
+      if (agent !== undefined) {
+        if (typeof agent !== "string" || agent === "") return new Response("agent must be a non-empty string", { status: 400 });
+        await this.ctx.storage.put(REVIEW_AGENT_KEY, agent);
+      }
+      return Response.json({ agent: (await this.ctx.storage.get<string>(REVIEW_AGENT_KEY)) ?? null });
+    }
+
     if (new URL(request.url).pathname === "/routine-signal") {
       let input: RoutineSignalInput;
       try {
@@ -204,6 +216,18 @@ export class IssueCoordinator {
       const pending = await this.ctx.storage.get<PendingFire>(PENDING_FIRE_KEY);
       await coordinateWatchdogExpired(this.deps(pending ?? undefined));
     });
+  }
+
+  /** Reads (or, with `agent`, saves and reads) another item's specialist agent, straight in its DO. */
+  private async reviewAgentCall(ref: { owner: string; repo: string }, issueNumber: number, agent?: string): Promise<string | null> {
+    const ns = this.env.ISSUE_COORDINATOR;
+    if (!ns) throw new Error("no ISSUE_COORDINATOR binding to reach another item");
+    const res = await ns.get(ns.idFromName(itemKey(ref.owner, ref.repo, issueNumber))).fetch("https://issue-coordinator/review-agent", {
+      method: "POST",
+      body: JSON.stringify(agent === undefined ? {} : { agent }),
+    });
+    if (!res.ok) throw new Error(`reading #${issueNumber}'s specialist agent failed: ${res.status} ${await res.text()}`);
+    return ((await res.json()) as { agent: string | null }).agent;
   }
 
   /** Real I/O; coordinate/ switches each event to shadow writes unless
@@ -261,6 +285,14 @@ export class IssueCoordinator {
       agentConfig: async (id: string) => (await fetchAgentsConfig(this.env)).agents.find((a) => a.id === id) ?? null,
       agentSwitchedOn: async (id: string) => (ref ? agentSwitchedOn(this.env.DB, ref.owner, ref.repo, id) : false),
       anyAgentSwitchedOn: async () => (ref ? anyAgentSwitchedOn(this.env.DB, ref.owner, ref.repo) : false),
+      getReviewAgent: async () => (await this.ctx.storage.get<string>(REVIEW_AGENT_KEY)) ?? null,
+      setReviewAgent: async (agent: string) => {
+        await this.ctx.storage.put(REVIEW_AGENT_KEY, agent);
+      },
+      reviewAgentOf: async (n: number) => (ref ? this.reviewAgentCall(ref, n) : null),
+      setReviewAgentOf: async (n: number, agent: string) => {
+        if (ref) await this.reviewAgentCall(ref, n, agent);
+      },
       getAgentRecord: async (id: string) => (await this.ctx.storage.get<AgentRecord>(`${AGENT_RECORD_KEY}:${id}`)) ?? null,
       setAgentRecord: async (id: string, record: AgentRecord) => {
         await this.ctx.storage.put(`${AGENT_RECORD_KEY}:${id}`, record);
