@@ -88,6 +88,25 @@ Report `discussion_capped` through the `agent-outcomes` script and append the bo
 because the count only looks at marked comments *after* the cap marker, re-adding the label
 genuinely restarts at zero.
 
+## Reporting the plan agreed
+
+Report `discussion_agreed` through the `agent-outcomes` script and append the body it printed to
+this round's signed comment, only when **all** of these hold:
+
+- This is a **Mode A** round: never a first fire, a stub rewrite or a critique.
+- The newest unsigned comment addressed to you, from someone with write access, **confirms the
+  plan** ("looks good", "go") or **settles the last open question**. Re-read the thread just
+  before posting; if a newer one has arrived, it's that one that counts.
+- **The body already held the plan** when they commented; add their last answer to it before you
+  report. If the plan was only in the comments, write the body (below) and don't report it yet:
+  they haven't seen that text, so ask them to confirm it.
+- Nothing is still open, and the comment doesn't change direction. Otherwise reply as usual.
+- The issue wasn't raised by an agent (no `<!-- specialist-agent:` marker in its body). There the
+  agent's own `agent_plan_agreed` ends the discussion.
+
+The Worker then ends the discussion and sends the issue to build triage, unless a person has
+commented after your report: their comment wins and the discussion carries on.
+
 ## Body or comment?
 
 **One rule, two cases:**

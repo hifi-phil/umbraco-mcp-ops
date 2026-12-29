@@ -112,6 +112,13 @@ describe("reduce — outcomes that replace a session's label write", () => {
     expect(reduce(LABELS.AI_DISCUSSING, EVENTS.DISCUSSION_CAPPED)?.to).toEqual(unlabel);
     expect(reduce(LABELS.AI_READY, EVENTS.DISCUSSION_CAPPED)).toBeNull();
   });
+
+  it(`discussion_agreed takes ${LABELS.AI_DISCUSSING} off, firing nothing; nowhere else`, () => {
+    const rule = reduce(LABELS.AI_DISCUSSING, EVENTS.DISCUSSION_AGREED);
+    expect(rule?.to).toEqual(unlabel);
+    expect(rule?.run).toBeUndefined();
+    expect(rules.filter((r) => r.on === EVENTS.DISCUSSION_AGREED)).toHaveLength(1);
+  });
 });
 
 describe("reduce — PR lifecycle", () => {

@@ -160,7 +160,7 @@ export const rules: Rule[] = [
   {
     // Each trusted reply fires the next round; the state doesn't change.
     // Leaving LABELS.AI_DISCUSSING is a person's, bar the round cap
-    // (DISCUSSION_CAPPED) and an agent's own issue (AGENT_PLAN_AGREED and the
+    // (DISCUSSION_CAPPED), a plan they agreed (DISCUSSION_AGREED) and an agent's own issue (AGENT_PLAN_AGREED and the
     // two after it, below).
     from: LABELS.AI_DISCUSSING,
     on: EVENTS.DISCUSSION_REPLY,
@@ -545,6 +545,13 @@ export const rules: Rule[] = [
     on: EVENTS.DISCUSSION_CAPPED,
     to: unlabel,
     verifiedBy: "external-judgment", // issue-discuss-loop's own round cap
+  },
+  {
+    // coordinate/ checked who reported it and that no person commented since; it then re-triages the agreed body.
+    from: LABELS.AI_DISCUSSING,
+    on: EVENTS.DISCUSSION_AGREED,
+    to: unlabel,
+    verifiedBy: "external-judgment", // issue-discuss-loop's reading that a person agreed
   },
 
   // --- the issue's stages after its PR ---

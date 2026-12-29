@@ -5,11 +5,12 @@
 // agreed (the Worker takes LABELS.AI_DISCUSSING off and re-triages), a decision
 // for a person, or the agent's replies used up (both LABELS.AI_BLOCKED). What to
 // answer is the skill's; the Worker counts, and checks who spoke last.
+// A person's discussion ends here too, once they agree the plan (discussionAgreed).
 
 import { homeMarker, MAX_AGENT_REPLIES, raisedBy } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { EVENTS, type Event } from "@orchestrator/graph/constants/events";
-import { isDiscussRound, parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
+import { COMMENT_SIGNATURE, isDiscussRound, parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { actorOf, depsFor, type CoordinateInput, type CoordinateResult, type Deps, type IssueComment } from "./types";
 import { applyEvent, deriveState } from "./apply";
 import { TRUSTED_ASSOCIATIONS, trustedAuthor } from "./release";
@@ -55,11 +56,7 @@ export async function agentDiscussRequested(deps: Deps, input: CoordinateInput, 
   return capped;
 }
 
-/**
- * agent_plan_agreed: takes LABELS.AI_DISCUSSING off and triages the agreed body,
- * as when a person takes it off (buildTriageAfterDiscussion). The Worker's own
- * removal comes back as its bot's and is ignored, so the triage is asked for here.
- */
+/** agent_plan_agreed: the agent agreed the plan on an issue it raised. */
 export async function agentPlanAgreed(deps: Deps, input: CoordinateInput, labels: string[]): Promise<CoordinateResult> {
   const event = EVENTS.AGENT_PLAN_AGREED;
   const outcome = parseOutcomeArtifact(input.payload.comment?.body);
@@ -68,12 +65,33 @@ export async function agentPlanAgreed(deps: Deps, input: CoordinateInput, labels
   if (deriveState(labels) !== LABELS.AI_DISCUSSING) return applyEvent(deps, input, event, labels);
   if (!(await raisedByAgent(deps, input, outcome.agent))) return drop(deps, input, event, `not an open issue ${outcome.agent} raised`);
   if (!(await followsDiscussRound(deps, input))) return drop(deps, input, event, "the newest comment before it isn't issue-discuss-loop's, so the discussion stays open");
+  return endAgreed(deps, input, event, labels, `\`${outcome.agent}\` agreed the plan`, { agent: outcome.agent });
+}
 
-  const agreed = await applyEvent(deps, input, event, labels, { agent: outcome.agent });
+/** discussion_agreed: a person agreed the plan, by issue-discuss-loop's reading.
+ * The Worker checks the facts: who reported it, and that no person commented since. */
+export async function discussionAgreed(deps: Deps, input: CoordinateInput, labels: string[]): Promise<CoordinateResult> {
+  const event = EVENTS.DISCUSSION_AGREED;
+  if (!reporterTrusted(input)) return { outcome: "no_event" };
+  // Not in a discussion: the table has no rule, so it's dropped and logged.
+  if (deriveState(labels) !== LABELS.AI_DISCUSSING) return applyEvent(deps, input, event, labels);
+  if (input.payload.issue?.state !== "open") return drop(deps, input, event, "not an open issue");
+  if (await personCommentedSince(deps, input)) return drop(deps, input, event, "a person commented after it, so the discussion stays open");
+  return endAgreed(deps, input, event, labels, "The plan is agreed");
+}
+
+/**
+ * Takes LABELS.AI_DISCUSSING off and triages the agreed body, as when a person
+ * takes it off (buildTriageAfterDiscussion). The Worker's own removal comes back
+ * as its bot's and is ignored, so the triage is asked for here. `said` opens the
+ * comment when that doesn't happen.
+ */
+async function endAgreed(deps: Deps, input: CoordinateInput, event: Event, labels: string[], said: string, detail?: { agent: string }): Promise<CoordinateResult> {
+  const agreed = await applyEvent(deps, input, event, labels, detail);
   if (agreed.outcome !== "applied") return agreed;
   const next = `add \`${LABELS.AI_READY}\` to build it.`;
   if (!(await deps.buildTriageControls()).on) {
-    await sayBestEffort(deps, input, event, `🤝 \`${outcome.agent}\` agreed the plan. Build triage is off for this repo, so it waits for a person: ${next}`);
+    await sayBestEffort(deps, input, event, `🤝 ${said}. Build triage is off for this repo, so it waits for a person: ${next}`);
     return agreed;
   }
   try {
@@ -81,7 +99,7 @@ export async function agentPlanAgreed(deps: Deps, input: CoordinateInput, labels
   } catch (e) {
     // The label is off already, so a redelivery couldn't repeat this: say it instead.
     console.error(`re-triaging ${input.owner}/${input.repo}#${input.issueNumber} failed:`, e instanceof Error ? e.message : e);
-    await sayBestEffort(deps, input, event, `⚠️ \`${outcome.agent}\` agreed the plan, but triage didn't start; ${next}`);
+    await sayBestEffort(deps, input, event, `⚠️ ${said}, but triage didn't start; ${next}`);
     return agreed;
   }
 }
@@ -148,6 +166,21 @@ async function followsDiscussRound(deps: Deps, input: CoordinateInput): Promise<
   // Not listed (GitHub lags, or it was edited): judge by the newest there is.
   const before = at === -1 ? thread.at(-1) : thread[at - 1];
   return before !== undefined && isDiscussRound(before.body) && (byBot(before) || TRUSTED_ASSOCIATIONS.includes(before.authorAssociation));
+}
+
+/** The loop's signature as a line of its own. A person's reply that quotes a
+ * round puts `> ` before it, so a quote doesn't pass for the loop's comment. */
+const signedOnItsOwnLine = (body: string): boolean => body.split(/\r?\n/).some((line) => line.trim() === COMMENT_SIGNATURE);
+
+/** Whether a person commented after the report. The loop posts as a person's
+ * account, so its own comments are told by their signature or outcome. From the
+ * report's own second on: GitHub's times are no finer, and a person's comment wins. */
+async function personCommentedSince(deps: Deps, input: CoordinateInput): Promise<boolean> {
+  const reportedAt = Date.parse(input.payload.comment?.created_at ?? "");
+  return (await allComments(deps, input)).some(
+    // No time on the report (never from GitHub): every comment counts, so it fails closed.
+    (c) => !(Date.parse(c.createdAt) < reportedAt) && c.userType === "User" && !signedOnItsOwnLine(c.body) && !parseOutcomeArtifact(c.body),
+  );
 }
 
 /** A report the Worker doesn't accept: a row saying why, and nothing else. */

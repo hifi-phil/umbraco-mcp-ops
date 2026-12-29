@@ -169,14 +169,17 @@ export function translate(payload: WebhookPayload, { botLogin = BOT_LOGIN }: { b
       // Self-trigger guard, content-marker case — see 03-components.md §3.3.
       // issue-discuss-loop posts as the maintainer's own account on purpose,
       // so identity filtering (above) can't catch its own comments; the
-      // signed marker is the only thing that does.
-      if (hasOwnSignatureMarker(payload.comment?.body)) return null;
+      // signed marker is the only thing that does. The one signed comment read
+      // is the round that reports the plan agreed.
+      const outcome = parseOutcomeArtifact(payload.comment?.body);
+      if (hasOwnSignatureMarker(payload.comment?.body)) {
+        return outcome?.outcome === "discussion_agreed" ? EVENTS.DISCUSSION_AGREED : null;
+      }
 
       // A loop's structured outcome artifact — see 11-outcome-artifact.md.
       // Deliberately not identity-guarded: this comment is posted under
       // the same bot identity a future reducer would use, but it's the
       // loop's own new fact, not an echo of anything we wrote.
-      const outcome = parseOutcomeArtifact(payload.comment?.body);
       if (outcome) {
         switch (outcome.outcome) {
           case "build_succeeded":
@@ -205,6 +208,8 @@ export function translate(payload: WebhookPayload, { botLogin = BOT_LOGIN }: { b
             return EVENTS.MERGE_BLOCKED;
           case "discussion_capped":
             return EVENTS.DISCUSSION_CAPPED;
+          case "discussion_agreed":
+            return EVENTS.DISCUSSION_AGREED;
           case "agent_issue_proposed":
             return EVENTS.AGENT_ISSUE_PROPOSED;
           case "agent_noop":

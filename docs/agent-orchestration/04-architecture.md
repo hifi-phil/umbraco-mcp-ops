@@ -88,9 +88,9 @@ flowchart TD
   `ai-blocked`. Once the PR merges, the issue moves to `ready-for-release`
   and waits; the release whose tag contains that merge closes it.
 - **Discussion:** `ai-discussing` runs issue-discuss-loop while a human and
-  the agent go back and forth; it comes off only when a human swaps it for
-  something else (`ai-ready` to build, or it's dropped after a capped
-  number of rounds). On an issue a specialist agent raised, that agent can be
+  the agent go back and forth; it comes off when the human agrees the plan
+  (the Worker then re-triages the issue), when a human swaps it for
+  something else (`ai-ready` to build), or after a capped number of rounds. On an issue a specialist agent raised, that agent can be
   the other side, and can end it ([23](23-specialist-agents.md)).
 - **The review (on the PR):** `ai-reviewing` is added by the build (or a
   person) once the PR opens. It waits for green CI, then runs the
@@ -132,7 +132,7 @@ events that cause it:
 | `ai-build-triaging` | `ai-blocked` | `build_triage_held`, `watchdog_expired` |
 | `ai-build-triaging` | `ai-discussing` | `build_triage_discuss`, `labelled_ai_discussing` |
 | `ai-build-triaging` | `ai-ready` | `build_triage_build`, `labelled_ai_ready` |
-| `ai-discussing` | (none) | `discussion_capped`, `agent_plan_agreed` |
+| `ai-discussing` | (none) | `discussion_capped`, `discussion_agreed`, `agent_plan_agreed` |
 | `ai-discussing` | `ai-blocked` | `agent_discuss_capped`, `agent_needs_person` |
 | `ai-merge-triaging` | (closed) | `merged` |
 | `ai-merge-triaging` | `ai-reviewing` | `labelled_ai_reviewing` |

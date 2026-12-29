@@ -248,6 +248,12 @@ describe("translate — outcomes that replace a session's label write", () => {
     }
   });
 
+  it("discussion_agreed is read from issue-discuss-loop's signed comment; any other outcome in one is still dropped", () => {
+    const signed = (json: object) => translate(payload({ action: "issue_comment.created", comment: { body: `Agreed.\n\n${COMMENT_SIGNATURE}\n${outcomeComment(ROUTINES.ISSUE_DISCUSS_LOOP, json)}` } }));
+    expect(signed({ outcome: "discussion_agreed" })).toBe(EVENTS.DISCUSSION_AGREED);
+    expect(signed({ outcome: "build_blocked", reason: "x" })).toBeNull();
+  });
+
   it(`a build's PR handed its review reads as ${LABELS.AI_REVIEWING} added, only with the request`, () => {
     expect(translate(payload({ action: "orchestrator.review_requested", reviewRequest: { requestedBy: 364 } }))).toBe(EVENTS.LABELLED_AI_REVIEWING);
     expect(translate(payload({ action: "orchestrator.review_requested" }))).toBeNull();
