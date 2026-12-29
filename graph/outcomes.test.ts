@@ -134,6 +134,34 @@ describe("parseOutcomeShape — a specialist agent's outcomes", () => {
     });
   });
 
+  describe("with several issues", () => {
+    const item = (n: number, body = "B") => ({ title: `T${n}`, body });
+    const items = (n: number) => Array.from({ length: n }, (_, i) => item(i));
+    const report = (issues: unknown, over = {}) => ({ outcome: "agent_issue_proposed", agent: "some-agent", issues, ...over });
+
+    it("accepts 1 to 5, each title on one line, up to 50000 characters in all; it survives being parsed again", () => {
+      for (const n of [1, 5]) expect(parseOutcomeShape(report(items(n)))).toEqual(report(items(n)));
+      expect(parseOutcomeShape(report([{ title: " a\n b ", body: "B" }]))).toEqual(report([{ title: "a b", body: "B" }]));
+      const full = report([item(1, "b".repeat(25_000)), item(2, "b".repeat(24_996))]);
+      expect(parseOutcomeShape(full)).toEqual(full);
+    });
+
+    it.each([
+      ["none", report([]), "a list of 1 to 5"],
+      ["six", report(items(6)), "a list of 1 to 5"],
+      ["not a list", report("x"), "a list of 1 to 5"],
+      ["a bad item", report([item(1), { title: "T2" }]), "issue 2: no body"],
+      ["an item that isn't an object", report([item(1), null]), "issue 2: no title"],
+      ["a json fence in one", report([item(1, "```json\n{}\n```"), item(2)]), "issue 1: the body has a json fence"],
+      ["a long title in one", report([item(1), { title: "t".repeat(201), body: "B" }]), "issue 2: the title is over 200"],
+      ["the same title twice", report([item(1), { title: " T1 ", body: "other" }]), "issue 2: the same title"],
+      ["over the total", report([item(1, "b".repeat(25_000)), item(2, "b".repeat(24_997))]), "over 50000 characters in total"],
+      ["a title as well", report(items(2), { title: "T" }), "both issues and a title"],
+    ])("%s: the whole report is malformed", (_n, value, why) => {
+      expect(parseOutcomeShape(value)).toEqual({ outcome: "agent_noop", agent: "some-agent", reason: expect.stringContaining(why) });
+    });
+  });
+
   it("agent_noop needs a reason, cut to 500 characters; it survives being parsed again", () => {
     const noop = parseOutcomeShape({ outcome: "agent_noop", agent: "some-agent", reason: "r".repeat(600) });
     expect(noop).toEqual({ outcome: "agent_noop", agent: "some-agent", reason: "r".repeat(500) });

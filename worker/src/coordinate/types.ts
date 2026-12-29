@@ -221,15 +221,16 @@ export type AppliedOutcome = {
  * refused over a cap, or no outcome at all. */
 export type AgentLastOutcome = {
   outcome: "agent_issue_proposed" | "agent_noop" | "agent_cap_refused" | "watchdog_expired";
-  reason?: string;
+  reason?: string; // on agent_issue_proposed: why some of its issues weren't raised
   at: string; // ISO timestamp
 };
 
-/** The issue an agent's proposal became, step by step, so a retry after a crash
+/** The issue an agent's proposal (or one item of its `issues`) became, step by step, so a retry after a crash
  * goes on from there instead of raising a second one. */
 export type AgentRaise = {
   proposalId: string; // the delivery that started it
-  firedAt: number | null; // the fire it answered: one issue per fire
+  firedAt: number | null; // the fire it answered: one issue per fire and `index`
+  index?: number; // its place in the report's `issues`; absent (a record from before lists): 0
   title: string;
   // triaged: triage asked for, the home-issue line kept in `note`; recorded: that line posted
   state: "creating" | "created" | "triaged" | "recorded";
@@ -245,7 +246,10 @@ export type AgentRecord = {
   openIssues: number[]; // the issues it raised, open when last checked (at a proposal)
   homeIssue: number | null;
   lastOutcome: AgentLastOutcome | null;
+  // How far the last report's raises got: `raise` when there is one, `raiseList` when there are more. Read and
+  // written through raisesOf and withRaises (agent.ts).
   raise?: AgentRaise;
+  raiseList?: AgentRaise[];
 };
 
 export type Deps = {
