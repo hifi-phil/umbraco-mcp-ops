@@ -25,13 +25,14 @@ import {
 import { applyEvent, deriveState } from "./apply";
 import { triageRaisedIssue } from "./build-triage";
 import { trustedAuthor } from "./release";
+import { releaseAfterRun } from "./agent-trigger";
 
 const BY = "(Automatic, from the orchestrator.)";
 
 type Proposal = Extract<Outcome, { outcome: "agent_issue_proposed" }>;
 type AgentEvent = typeof EVENTS.AGENT_ISSUE_PROPOSED | typeof EVENTS.AGENT_NOOP;
 /** One accepted report: the run it ends, and the agent the Worker fired it for. */
-type Report = { deps: Deps; input: CoordinateInput; labels: string[]; agent: string; pending: PendingFire };
+type Report = { deps: Deps; input: CoordinateInput; labels: string[]; agent: string; pending: PendingFire; reported: string };
 
 /** agent_issue_proposed or agent_noop: accepted only on the home issue, from a trusted author, as the answer to the Worker's own fire. */
 export async function agentReported(deps: Deps, input: CoordinateInput, event: AgentEvent, labels: string[]): Promise<CoordinateResult> {
@@ -44,7 +45,7 @@ export async function agentReported(deps: Deps, input: CoordinateInput, event: A
 
   const pending = await deps.getPendingFire();
   if (!pending?.agent || !answers(input, pending)) return dropUnasked(deps, input, event);
-  const report: Report = { deps, input, labels, agent: pending.agent, pending };
+  const report: Report = { deps, input, labels, agent: pending.agent, pending, reported: outcome.outcome };
 
   if (outcome.outcome === "agent_noop") return noop(report, outcome.reason);
   return proposed(report, outcome);
@@ -203,14 +204,21 @@ async function noop(report: Report, reason: string): Promise<CoordinateResult> {
 
 /** The run is over: its outcome on the record, then the rule, which clears the pending fire and logs `detail`. */
 async function end(
-  { deps, input, labels, agent }: Report,
+  { deps, input, labels, agent, pending, reported }: Report,
   event: AgentEvent,
   record: AgentRecord,
   last: Omit<AgentLastOutcome, "at">,
   detail: Record<string, unknown>,
 ): Promise<CoordinateResult> {
   await deps.setAgentRecord(agent, { ...record, lastOutcome: { ...last, at: new Date().toISOString() } });
-  return applyEvent(deps, input, event, labels, { agent, ...detail });
+  const result = await applyEvent(deps, input, event, labels, { agent, ...detail });
+  // The run is over: the next held trigger (a PR merged while it ran) may fire now. The outcome's other carrier is
+  // still to come; remembered against the fire it came from, it isn't taken for the next run's answer.
+  if (result.outcome === "applied") {
+    const next = await releaseAfterRun(deps, input, labels, agent);
+    if (next !== null) await deps.setAppliedOutcome(ROUTINES.AGENT, { run: ROUTINES.AGENT, firedAt: pending.firedAt ?? null, outcome: reported, releasedFire: next });
+  }
+  return result;
 }
 
 const say = ({ deps, input }: Report, text: string) => deps.commentOnIssue(input.owner, input.repo, input.issueNumber, `${text} ${BY}`);

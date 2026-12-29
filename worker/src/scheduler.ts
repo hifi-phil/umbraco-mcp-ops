@@ -324,7 +324,13 @@ export class Scheduler {
             await this.logAgentSkip(owner, repo, agent, ready.skip, today);
             continue;
           }
-          await this.fireAgent(owner, repo, ready.home, agent.id, today);
+          const held = await this.fireAgent(owner, repo, ready.home, agent.id, today);
+          if (held !== null) {
+            // An agent run is already out (the home issue says so): not an error, and not the day's run; the next pass tries again.
+            summary.skipped.push(`${full} ${agent.id}: ${held}`);
+            await this.logAgentSkip(owner, repo, agent, held, today);
+            continue;
+          }
           await this.ctx.storage.put(ranKey, today);
           summary.fired.push(`${full}#${ready.home} ${agent.id}`);
         } catch (e) {
@@ -422,8 +428,8 @@ export class Scheduler {
     return { home };
   }
 
-  /** Hands the home issue its agent's fire; throws unless it was accepted. */
-  private async fireAgent(owner: string, repo: string, home: number, id: string, today: string): Promise<void> {
+  /** Hands the home issue its agent's fire; throws unless it was accepted or held (the reason, when a run is already out). */
+  private async fireAgent(owner: string, repo: string, home: number, id: string, today: string): Promise<string | null> {
     const input: CoordinateInput = {
       // One a day: if this pass dies before recording the run, the next one's
       // fire is a duplicate there. A refused fire releases the id.
@@ -436,7 +442,8 @@ export class Scheduler {
     };
     const res = await this.coordinator(owner, repo, home).fetch("https://issue-coordinator/", { method: "POST", body: JSON.stringify(input) });
     const result = (await res.json().catch(() => null)) as CoordinateResult | { outcome: "error"; error: string } | null;
-    if (res.ok && (result?.outcome === "applied" || result?.outcome === "deduped")) return;
+    if (res.ok && (result?.outcome === "applied" || result?.outcome === "deduped")) return null;
+    if (res.ok && result?.outcome === "held") return result.reason;
     throw new Error(`#${home}: ${result?.outcome === "error" ? result.error : (result?.outcome ?? res.status)}`);
   }
 

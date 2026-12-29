@@ -211,6 +211,7 @@ describe("one proposal, one issue", () => {
     mute();
     w.failOnce = `POST /repos/${OWNER}/${REPO}/issues!`;
     await signal(w, proposal());
+    w.item(HOME).store.delete("pendingFire"); // the first run ended (the watchdog)
     at("2026-12-29T05:10:00Z");
     await w.scheduler.alarm();
     await signal(w, proposal({ title: "Another thing" }));
@@ -380,5 +381,109 @@ describe("the watchdog", () => {
     await w.item(HOME).it.alarm();
     expect(w.created).toHaveLength(1);
     expect(record(w).lastOutcome).toMatchObject({ outcome: "agent_issue_proposed" });
+  });
+});
+
+describe("triggered runs are one at a time on a home issue", () => {
+  const FIRE = `route=${ROUTINES.AGENT} agent=${ID} repo=${OWNER}/${REPO} number=${HOME}`;
+  /** The PR the run that is out was fired for. */
+  const outFor = (w: World) => (w.item(HOME).store.get("pendingFire") as { trigger?: { pr: number } } | undefined)?.trigger?.pr;
+  /** A scheduled run is out, and the agent also has a pr_merged trigger. */
+  async function busy(): Promise<World> {
+    const w = world([home()]);
+    w.agentsJson = JSON.stringify([{ id: ID, schedule: 6, trigger: { event: "pr_merged", base: "dev" } }]);
+    await w.turn(true);
+    await w.scheduler.alarm();
+    expect(w.fires).toHaveLength(1);
+    w.fires.length = 0;
+    return w;
+  }
+  /** The clock is frozen: each run needs its own fire time, as it has in production. */
+  let minute = 10;
+  beforeEach(() => void (minute = 10));
+  const tick = () => at(`2026-12-28T05:${String(++minute).padStart(2, "0")}:00Z`);
+  const merged = (w: World, pr: number) =>
+    post(w, "/", { deliveryId: `d-${pr}:agent:${ID}`, owner: OWNER, repo: REPO, issueNumber: HOME, payload: { action: "orchestrator.agent_triggered", agent: ID, agentTrigger: { pr, title: "t" } } });
+
+  it("a trigger while a run is out is held, not fired; the run's outcome fires it", async () => {
+    const w = await busy();
+    expect(await merged(w, 50)).toMatchObject({ outcome: "held" });
+    expect(w.fires).toEqual([]);
+    tick();
+    await signal(w, { outcome: "agent_noop", reason: "nothing to do" });
+    expect(w.fires).toEqual([FIRE]);
+    expect(outFor(w)).toBe(50);
+  });
+
+  it("two held triggers fire one per run: the second waits for the first's outcome", async () => {
+    const w = await busy();
+    await merged(w, 50);
+    await merged(w, 51);
+    tick();
+    await signal(w, { outcome: "agent_noop", reason: "scheduled run done" });
+    expect(w.fires).toEqual([FIRE]);
+    expect(outFor(w)).toBe(50);
+    tick();
+    await comment(w, { outcome: "agent_noop", agent: ID, reason: "scheduled run done" }); // the first run's other carrier
+    tick();
+    await signal(w, { outcome: "agent_noop", reason: "PR 50 done" });
+    expect(w.fires).toEqual([FIRE, FIRE]);
+    expect(outFor(w)).toBe(51);
+  });
+
+  it("the run's other carrier (its comment, after the signal) is that run's: it doesn't end the run released after it", async () => {
+    const w = await busy();
+    await merged(w, 50);
+    tick();
+    await signal(w, { outcome: "agent_noop", reason: "scheduled run done" });
+    expect(outFor(w)).toBe(50);
+    tick();
+    expect(await comment(w, { outcome: "agent_noop", agent: ID, reason: "scheduled run done" })).toMatchObject({ outcome: "deduped" });
+    expect(outFor(w), "run 50 is still out").toBe(50);
+    tick();
+    await signal(w, { outcome: "agent_noop", reason: "PR 50 done" });
+    expect(pending(w)).toBe(false);
+  });
+
+  it("an outcome over a cap releases the next held trigger too", async () => {
+    const w = await busy();
+    await merged(w, 50);
+    w.item(HOME).store.set(`agentRecord:${ID}`, { date: "2026-12-28", raises: 99, openIssues: [], homeIssue: HOME, lastOutcome: null });
+    tick();
+    await signal(w, proposal());
+    expect(record(w).lastOutcome).toMatchObject({ outcome: "agent_cap_refused" });
+    expect(outFor(w)).toBe(50);
+  });
+
+  it("the watchdog's expiry of a run releases the next held trigger", async () => {
+    const w = await busy();
+    await merged(w, 50);
+    at("2026-12-28T05:45:00Z");
+    await w.item(HOME).it.alarm();
+    expect(record(w).lastOutcome).toMatchObject({ outcome: "watchdog_expired" });
+    expect(w.fires).toEqual([FIRE]);
+    expect(outFor(w)).toBe(50);
+  });
+
+  it("the scheduled fire doesn't overlap a triggered run: it is skipped, not an error, and tries again next pass", async () => {
+    const w = await busy();
+    tick();
+    await signal(w, { outcome: "agent_noop", reason: "done" });
+    at("2026-12-29T05:00:00Z");
+    await merged(w, 50);
+    expect(outFor(w)).toBe(50);
+    w.fires.length = 0;
+    at("2026-12-29T05:10:00Z");
+    const res = await w.scheduler.agents();
+    expect(w.fires).toEqual([]);
+    expect(res.errors).toEqual([]);
+    expect(res.skipped).toEqual([expect.stringContaining("an agent run is already out")]);
+    expect((await w.log(0)).map((r) => [r.event, r.dropped_reason])).toContainEqual(["agent_skipped", "an agent run is already out on this home issue"]);
+    // The day wasn't used up: once the run ends, the next pass fires it.
+    at("2026-12-29T05:15:00Z");
+    await signal(w, { outcome: "agent_noop", reason: "PR 50 done" });
+    at("2026-12-29T05:20:00Z");
+    await w.scheduler.agents();
+    expect(w.fires).toHaveLength(1);
   });
 });

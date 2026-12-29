@@ -36,18 +36,23 @@ export async function alreadyApplied(deps: Deps, reported: ReportedOutcome): Pro
   const applied = await deps.getAppliedOutcome(reported.routine);
   if (!applied || applied.outcome !== reported.outcome) return false;
   const pending = await deps.getPendingFire();
+  // The outcome that ended a run started the next at once (a held trigger): the first report of that name after it is
+  // the ended run's other carrier. Taken once: the next run's own outcome is then its own.
+  if (applied.releasedFire !== undefined) {
+    if (pending?.run !== reported.routine || (pending.firedAt ?? null) !== applied.releasedFire) return false;
+    await deps.setAppliedOutcome(reported.routine, { run: applied.run, firedAt: applied.firedAt, outcome: applied.outcome });
+    return true;
+  }
   return !(pending?.run === reported.routine && (pending.firedAt ?? null) !== applied.firedAt);
 }
 
 /** Remembers an applied outcome against `pending`, the fire it ended (read
  * before it applied). An outcome with no fire of its routine running (a
  * late one, after the watchdog) has no fire to key on, so isn't remembered.
- * Nor is it when applying it started a newer fire of the same routine.
- * Nor is a fire an event triggered (a merged PR): several of those share one
- * home issue and its one pending fire, so a later PR's outcome would read as
- * the first's second carrier and be thrown away. */
+ * Nor is it when applying it started a newer fire of the same routine (an
+ * agent run's end that fires the next held trigger records itself, agent.ts). */
 export async function rememberApplied(deps: Deps, reported: ReportedOutcome, pending: PendingFire | null): Promise<void> {
-  if (!pending || pending.run !== reported.routine || pending.deferUntil !== undefined || pending.trigger) return;
+  if (!pending || pending.run !== reported.routine || pending.deferUntil !== undefined) return;
   const now = await deps.getPendingFire();
   if (now?.run === reported.routine && (now.firedAt ?? null) !== (pending.firedAt ?? null)) return;
   await deps.setAppliedOutcome(pending.run, { run: pending.run, firedAt: pending.firedAt ?? null, outcome: reported.outcome });

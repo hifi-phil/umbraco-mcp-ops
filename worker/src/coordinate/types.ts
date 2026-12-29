@@ -208,7 +208,14 @@ export function capsFor(raw: string | undefined, owner: string, repo: string): C
  * and its outcome comment carry the same fact: whichever comes second finds
  * this and is a logged no-op. Kept until the next fire of that run.
  */
-export type AppliedOutcome = { run: string; firedAt: number | null; outcome: string };
+export type AppliedOutcome = {
+  run: string;
+  firedAt: number | null;
+  outcome: string;
+  // An agent run's outcome applied and the next held trigger was fired at once (agent-trigger.ts): that fire's firedAt.
+  // The outcome's other carrier is still to come, and is this run's, not the next one's.
+  releasedFire?: number;
+};
 
 /** How an agent's last run ended: an outcome it reported, its proposal
  * refused over a cap, or no outcome at all. */
@@ -281,7 +288,7 @@ export type Deps = {
   // The PR numbers an event-triggered agent was last fired for, newest last, on its home issue (DO storage): the last MAX_TRIGGERED.
   getTriggered(id: string): Promise<number[]>;
   setTriggered(id: string, prs: number[]): Promise<void>;
-  // The triggers held back by the fire budget, oldest first, on the agent's home issue (DO storage): the last MAX_TRIGGERED.
+  // The triggers held back (by the fire budget, a run already out, or a fire the rules rejected), oldest first, on the agent's home issue (DO storage): the last MAX_TRIGGERED.
   getHeld(id: string): Promise<HeldTrigger[]>;
   setHeld(id: string, held: HeldTrigger[]): Promise<void>;
   // Why the repo has no room for an agent fire now (fire-budget.ts), or null when it has. Throws if it can't be read.
@@ -551,7 +558,7 @@ export function actorOf(input: IssueRef & Acting): string | null {
 
 export type CoordinateResult =
   | { outcome: "deduped" }
-  | { outcome: "held"; reason: string } // an event-triggered agent fire waiting for the fire budget; fired by a later one
+  | { outcome: "held"; reason: string } // an agent fire waiting for the fire budget or for the run already out; fired by the next release (a run's end, or the Scheduler's pass)
   | { outcome: "no_event" }
   | { outcome: "ambiguous_state" }
   | { outcome: "dropped_no_rule"; from: State; event: Event }

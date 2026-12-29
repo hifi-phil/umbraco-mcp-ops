@@ -17,7 +17,7 @@ import { releaseApproved, retryReleasePublish, trustedAuthor } from "./release";
 import { mergeTriageTiered } from "./merge-triage";
 import { buildTriageAfterDiscussion, buildTriageRated, buildTriageRequest } from "./build-triage";
 import { agentReported } from "./agent";
-import { agentTriggered, handOffAgentTriggers } from "./agent-trigger";
+import { agentRunOut, agentTriggered, handOffAgentTriggers } from "./agent-trigger";
 import { agentDiscussRequest, agentDiscussRequested, agentNeedsPerson, agentPlanAgreed, discussionAgreed } from "./agent-discuss";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { alreadyApplied, logDeduped, rememberApplied, reportedOutcome } from "./outcome-dedupe";
@@ -459,6 +459,10 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   if (event === EVENTS.MERGE_TRIAGE_TIERED) return mergeTriageTiered(deps, input, currentLabels);
   if (event === EVENTS.AGENT_ISSUE_PROPOSED || event === EVENTS.AGENT_NOOP) return agentReported(deps, input, event, currentLabels);
   if (event === EVENTS.AGENT_TRIGGERED) return agentTriggered(deps, input, currentLabels);
+  // Runs on a home issue are one at a time (agent-trigger.ts): the daily fire waits for a triggered run, and the other way round.
+  if (event === EVENTS.AGENT_SCHEDULED && (await agentRunOut(deps))) {
+    return { outcome: "held", reason: "an agent run is already out on this home issue" };
+  }
   if (event === EVENTS.AGENT_DISCUSS_REQUESTED) return agentDiscussRequested(deps, input, currentLabels);
   if (event === EVENTS.DISCUSSION_AGREED) return discussionAgreed(deps, input, currentLabels);
   if (event === EVENTS.AGENT_PLAN_AGREED) return agentPlanAgreed(deps, input, currentLabels);

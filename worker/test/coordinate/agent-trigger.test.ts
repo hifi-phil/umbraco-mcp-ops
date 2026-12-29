@@ -6,7 +6,7 @@ import type { Agent } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { coordinateWebhook, releaseHeld, type Deps } from "../../src/coordinate";
-import { MAX_TRIGGERED } from "../../src/coordinate/agent-trigger";
+import { MAX_TRIGGERED, releaseAfterRun } from "../../src/coordinate/agent-trigger";
 import { alreadyApplied, rememberApplied } from "../../src/coordinate/outcome-dedupe";
 import { dispatchText } from "../../src/routines-client";
 import { fakeDeps, input } from "./helpers";
@@ -110,6 +110,7 @@ describe("the home issue's fire", () => {
     const d = homeDeps();
     await coordinateWebhook(d, trigger(50, "d-a"));
     expect(await coordinateWebhook(d, trigger(50, "d-b"))).toEqual({ outcome: "deduped" });
+    await d.clearPendingFire(); // the first run ended
     await coordinateWebhook(d, trigger(51, "d-d")); // another PR is its own fire
     expect(d.fireRoutine).toHaveBeenCalledTimes(2);
   });
@@ -123,7 +124,10 @@ describe("the home issue's fire", () => {
 
   it(`keeps the last ${MAX_TRIGGERED}: the oldest is forgotten, so it fires again`, async () => {
     const d = homeDeps();
-    for (let pr = 1; pr <= MAX_TRIGGERED + 1; pr++) await coordinateWebhook(d, trigger(pr));
+    for (let pr = 1; pr <= MAX_TRIGGERED + 1; pr++) {
+      await coordinateWebhook(d, trigger(pr));
+      await d.clearPendingFire(); // each run ends before the next merge
+    }
     expect(await d.getTriggered(ID)).toHaveLength(MAX_TRIGGERED);
     await coordinateWebhook(d, trigger(1, "again"));
     expect(d.fireRoutine).toHaveBeenCalledTimes(MAX_TRIGGERED + 2);
@@ -157,22 +161,20 @@ describe("the home issue's fire", () => {
     expect(await coordinateWebhook(d, trigger(50, "d-a"))).toMatchObject({ outcome: "applied" });
     expect(d.fireRoutine).not.toHaveBeenCalled();
     expect(await d.getTriggered(ID)).toEqual([]);
+    await d.clearPendingFire(); // shadow mode's own bookkeeping, not a run
     enforced = true;
     expect(await coordinateWebhook(d, trigger(50, "d-b"))).toMatchObject({ outcome: "applied" });
     expect(d.fireRoutine).toHaveBeenCalledTimes(1);
   });
 
-  it("two PRs' outcomes are each applied: a triggered fire's outcome isn't remembered against the shared pending fire", async () => {
+  it("a triggered run's outcome is remembered like any run's, so its second carrier is deduped", async () => {
     const d = homeDeps();
     await coordinateWebhook(d, trigger(50, "d-a"));
-    await coordinateWebhook(d, trigger(51, "d-b")); // replaces the first PR's pending fire
     const pending = await d.getPendingFire();
     const reported = { routine: ROUTINES.AGENT, outcome: "agent_noop" };
-    for (let i = 0; i < 2; i++) {
-      expect(await alreadyApplied(d, reported), `PR ${i}`).toBe(false);
-      await rememberApplied(d, reported, pending);
-      await d.clearPendingFire();
-    }
+    await d.clearPendingFire();
+    await rememberApplied(d, reported, pending);
+    expect(await alreadyApplied(d, reported)).toBe(true);
   });
 
   it.each([
@@ -252,25 +254,89 @@ describe("the fire budget", () => {
     expect(await d.getHeld(ID)).toEqual([]);
   });
 
-  it("fires held triggers one at a time, oldest first, checking the budget before each", async () => {
+  it("fires held triggers oldest first, one per run: the next waits for the run's end", async () => {
     const d = homeDeps();
     await coordinateWebhook(d, trigger(50));
     await coordinateWebhook(d, trigger(51));
     await coordinateWebhook(d, trigger(52));
-    const calls = (d.fireBudget as ReturnType<typeof vi.fn>).mock.calls.length;
-    (d.fireBudget as ReturnType<typeof vi.fn>).mockImplementation(async () => ((d.fireRoutine as ReturnType<typeof vi.fn>).mock.calls.length >= 2 ? "a rate-limited fire is still waiting" : null));
-    expect((await release(d)).map((h) => h.pr)).toEqual([50, 51]);
-    expect(fired(d)).toEqual([{ pr: 50 }, { pr: 51 }]);
-    expect(await d.getHeld(ID)).toEqual([{ pr: 52, title: "t" }]);
-    expect((d.fireBudget as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(calls + 2);
+    wait = null;
+    expect((await release(d)).map((h) => h.pr)).toEqual([50]);
+    expect((await release(d)).map((h) => h.pr), "run 50 is still out").toEqual([]);
+    await d.clearPendingFire();
+    expect((await release(d)).map((h) => h.pr)).toEqual([51]);
+    await d.clearPendingFire();
+    expect((await release(d)).map((h) => h.pr)).toEqual([52]);
+    expect(fired(d)).toEqual([{ pr: 50 }, { pr: 51 }, { pr: 52 }]);
+    expect(await d.getHeld(ID)).toEqual([]);
   });
 
-  it("a new trigger waits behind an older held one, even when the budget now allows", async () => {
+  it("a new trigger waits behind an older held one, even when the budget now allows: the older fires, the new one is held for its run", async () => {
     const d = homeDeps();
     await coordinateWebhook(d, trigger(50));
     wait = null;
-    expect(await coordinateWebhook(d, trigger(51))).toMatchObject({ outcome: "applied" });
+    expect(await coordinateWebhook(d, trigger(51))).toEqual({ outcome: "held", reason: "an agent run is already out on this home issue" });
+    expect(fired(d)).toEqual([{ pr: 50 }]);
+    expect(await d.getHeld(ID)).toEqual([{ pr: 51, title: "t" }]);
+  });
+
+  it("a trigger while a run is out is held and doesn't fire, and fires once the run's end releases it", async () => {
+    const d = homeDeps();
+    wait = null;
+    await coordinateWebhook(d, trigger(50));
+    expect(await coordinateWebhook(d, trigger(51))).toMatchObject({ outcome: "held" });
+    expect(fired(d)).toEqual([{ pr: 50 }]);
+    expect(skipped(d)).toHaveLength(1);
+    expect(skipped(d)[0]).toMatchObject({ droppedReason: "an agent run is already out on this home issue" });
+    await d.clearPendingFire();
+    await releaseAfterRun(d, input({ deliveryId: "", issueNumber: HOME, payload: { action: "orchestrator.agent_held_release", agent: ID } }), labels, ID);
     expect(fired(d)).toEqual([{ pr: 50 }, { pr: 51 }]);
+    expect(await d.getHeld(ID)).toEqual([]);
+  });
+
+  const pendingAgentFire = (over: object = {}) => ({ owner: OWNER, repo: REPO, issueNumber: HOME, run: ROUTINES.AGENT, agent: ID, ...over });
+
+  it.each([
+    ["a scheduled run", {}],
+    ["a fire waiting out a rate limit", { deferUntil: Date.now() + 60_000 }],
+  ])("%s that is out holds a trigger too", async (_name, over) => {
+    const d = homeDeps();
+    wait = null;
+    await d.setPendingFire(pendingAgentFire(over));
+    expect(await coordinateWebhook(d, trigger(50))).toMatchObject({ outcome: "held" });
+    expect(d.fireRoutine).not.toHaveBeenCalled();
+  });
+
+  it("an unwatched fire (a discussion's answer) isn't a run out: nothing expires it, so it mustn't block", async () => {
+    const d = homeDeps();
+    wait = null;
+    await d.setPendingFire(pendingAgentFire({ unwatched: true }));
+    expect(await coordinateWebhook(d, trigger(50))).toMatchObject({ outcome: "applied" });
+    expect(fired(d)).toEqual([{ pr: 50 }]);
+  });
+
+  it("a run long past its watchdog's due time isn't waited for, and says so", async () => {
+    const d = homeDeps();
+    wait = null;
+    const error = quiet();
+    await d.setPendingFire(pendingAgentFire({ dueAt: Date.now() - 60 * 60_000 }));
+    expect(await coordinateWebhook(d, trigger(50))).toMatchObject({ outcome: "applied" });
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("long past its watchdog"));
+    error.mockRestore();
+  });
+
+  it("releasing after a run that left nothing held fires nothing", async () => {
+    const d = homeDeps();
+    wait = null;
+    expect(await releaseAfterRun(d, input({ deliveryId: "", issueNumber: HOME, payload: { action: "x", agent: ID } }), labels, ID)).toBeNull();
+    expect(d.fireRoutine).not.toHaveBeenCalled();
+  });
+
+  it("a failing release is contained", async () => {
+    const d = homeDeps({ getHeld: vi.fn().mockRejectedValue(new Error("storage")) });
+    const error = quiet();
+    await expect(releaseAfterRun(d, input({ deliveryId: "", issueNumber: HOME, payload: { action: "x", agent: ID } }), labels, ID)).resolves.toBeNull();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("releasing"), "storage");
+    error.mockRestore();
   });
 
   it("a held trigger whose switch has gone by the next pass is dropped with a log line, not fired", async () => {
@@ -341,20 +407,21 @@ describe("the fire budget", () => {
     expect(await coordinateWebhook(d, trigger(51, "d-b"))).toMatchObject({ outcome: "held" });
     expect((await d.getHeld(ID)).map((h) => h.pr)).toEqual([50, 51]);
     labels = [LABELS.AI_AGENT];
-    expect((await release(d)).map((h) => h.pr)).toEqual([50, 51]);
+    expect((await release(d)).map((h) => h.pr)).toEqual([50]); // one run at a time: 51 waits for 50's end
+    expect((await d.getHeld(ID)).map((h) => h.pr)).toEqual([51]);
     error.mockRestore();
   });
 
-  it("a fire that throws on the second held item keeps it and the rest held", async () => {
+  it("a fire that throws keeps it and the rest held", async () => {
     const d = homeDeps();
     await coordinateWebhook(d, trigger(50));
     await coordinateWebhook(d, trigger(51));
     await coordinateWebhook(d, trigger(52));
     wait = null;
-    (d.fireRoutine as ReturnType<typeof vi.fn>).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("503"));
+    (d.fireRoutine as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("503"));
     await expect(release(d)).rejects.toThrow("503");
-    expect(await d.getTriggered(ID)).toEqual([50]);
-    expect((await d.getHeld(ID)).map((h) => h.pr)).toEqual([51, 52]);
+    expect(await d.getTriggered(ID)).toEqual([]);
+    expect((await d.getHeld(ID)).map((h) => h.pr)).toEqual([50, 51, 52]);
   });
 
   it("in shadow mode nothing is held or checked", async () => {

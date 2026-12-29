@@ -5,10 +5,11 @@ import { LABELS } from "@orchestrator/graph/constants/labels";
 import { reduce, rules } from "@orchestrator/graph/graph";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
-import { BLOCKED_WATCHDOG_MINUTES, depsFor, type CoordinateResult, type Deps, type PendingFire } from "./types";
+import { BLOCKED_WATCHDOG_MINUTES, depsFor, type CoordinateInput, type CoordinateResult, type Deps, type PendingFire } from "./types";
 import { coordinateWebhook } from "./webhook";
 import { outcomeRoutine } from "./outcome-dedupe";
 import { recordAgentExpired } from "./agent";
+import { releaseAfterRun } from "./agent-trigger";
 import { applyEvent, deriveState, fireUnwatched, fireWatched, type FireOutcome } from "./apply";
 
 export type WatchdogResult =
@@ -208,6 +209,11 @@ export async function expirePendingFire(
   // rule leave the row alone above, and nothing else would stop it reading
   // "running" (a late completion finds no pending fire).
   await deps.recordStatus(pending, { kind: "done" });
+  // An agent's run expired: the next trigger held behind it may fire now (after the row reads done, so it doesn't hide the new run).
+  if (pending.agent) {
+    const home: CoordinateInput = { deliveryId: "", owner: pending.owner, repo: pending.repo, issueNumber: pending.issueNumber, actor, payload: { action: "orchestrator.agent_held_release", agent: pending.agent } };
+    await releaseAfterRun(deps, home, currentLabels, pending.agent);
+  }
   return result;
 }
 

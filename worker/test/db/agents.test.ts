@@ -88,6 +88,7 @@ describe("the agents.json", () => {
     await w.scheduler.alarm();
     expect(w.fires).toEqual([FIRED]);
     w.agentsJson = '[{"id": "x",}';
+    w.item(5).store.delete("pendingFire"); // the first run ended (its outcome, or the watchdog)
     at("2026-12-29T09:00:00Z");
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     await w.scheduler.alarm();
@@ -118,6 +119,7 @@ describe("the agents.json", () => {
     await w.scheduler.alarm();
     expect(w.fires).toEqual([FIRED]);
     w.agentsStatus = 500;
+    w.item(5).store.delete("pendingFire"); // the first run ended
     at("2026-12-29T09:00:00Z");
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     await w.scheduler.alarm();
@@ -156,6 +158,7 @@ describe("the daily fire", () => {
       { event: "agent_scheduled", from_state: LABELS.AI_AGENT, run: ROUTINES.AGENT, actor: "scheduler", dropped_reason: null, mode: "enforce" },
     ]);
     expect(w.item(5).store.get("pendingFire"), "watched").toMatchObject({ run: ROUTINES.AGENT });
+    w.item(5).store.delete("pendingFire"); // the run ended (its outcome, or the watchdog)
     at("2026-12-28T22:50:00Z");
     await w.scheduler.alarm();
     at("2026-12-28T23:30:00Z"); // the 29th in Copenhagen, before the hour
@@ -225,6 +228,7 @@ describe("skips", () => {
     await w.turn(true);
     await w.scheduler.alarm();
     await w.scheduler.alarm();
+    w.item(100).store.delete("pendingFire"); // the run ended
     at("2026-12-29T05:05:00Z");
     await w.scheduler.alarm();
     expect(w.created).toEqual([{ number: 100, title: `Specialist agent: ${ID}`, body: expect.stringContaining(homeMarker(ID)), labels: [LABELS.AI_AGENT] }]);

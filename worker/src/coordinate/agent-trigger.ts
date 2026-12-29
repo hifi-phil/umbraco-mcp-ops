@@ -45,7 +45,7 @@ async function triggeredBy(deps: Deps, base: string): Promise<Agent[]> {
   return (await deps.agentsConfig()).filter((a) => a.trigger?.event === "pr_merged" && a.trigger.base === base);
 }
 
-/** The home issue got an agent_triggered: fires the agent for that PR, unless it already was (the last MAX_TRIGGERED are kept), or the agent's trigger or switch has gone. The fire waits (held, behind any older held one) when the fire budget has no room or the home issue can't take it now; the Scheduler's pass or the next trigger fires it. */
+/** The home issue got an agent_triggered: fires the agent for that PR, unless it already was (the last MAX_TRIGGERED are kept), or the agent's trigger or switch has gone. The fire waits (held, behind any older held one) when an agent run is already out on the home issue, the fire budget has no room, or the home issue can't take it now; the end of the run out or the Scheduler's pass fires it. */
 export async function agentTriggered(deps: Deps, input: CoordinateInput, labels: string[]): Promise<CoordinateResult> {
   const agent = input.payload.agent;
   const trigger = input.payload.agentTrigger;
@@ -62,7 +62,7 @@ export async function agentTriggered(deps: Deps, input: CoordinateInput, labels:
   return fireHeld(deps, input, labels, agent, [...held, next], next);
 }
 
-/** The Scheduler's pass (via the home issue's DO): fires what the budget now allows of the agent's held triggers. The ones it fired. */
+/** The Scheduler's pass (via the home issue's DO), and the end of a run: fires the next of the agent's held triggers if no run is out and the budget allows. The ones it fired. */
 export async function releaseHeld(deps: Deps, input: CoordinateInput, labels: string[], agent: string): Promise<HeldTrigger[]> {
   const held = await deps.getHeld(agent);
   if (held.length === 0 || !deps.enforced(EVENTS.AGENT_TRIGGERED)) return [];
@@ -78,8 +78,8 @@ async function stillTriggers(deps: Deps, agent: string): Promise<boolean> {
 }
 
 /**
- * Fires `queue` (the held triggers, oldest first, with a new one last) one at a time, re-checking the budget before each.
- * A trigger stays held, in order, when the budget has no room (or can't be read: unknown is not "none") and when the rules
+ * Fires at most one of `queue` (the held triggers, oldest first, with a new one last): once one is fired its run is out,
+ * and the rest stay held until its end. A trigger stays held, in order, while an agent run is out on the home issue, when the budget has no room (or can't be read: unknown is not "none") and when the rules
  * didn't apply the fire (the home issue carries another loop's label); the rest of the queue still gets its turn, so one
  * stuck trigger blocks none. One whose agent trigger or switch has gone is dropped, with a log line. Held ones are
  * bounded to MAX_TRIGGERED, oldest dropped with a log line. `fresh` is the trigger this call was made for: the result is
@@ -103,7 +103,8 @@ async function fireHeld(deps: Deps, input: CoordinateInput, labels: string[], ag
         continue;
       }
       if (wait === null) {
-        wait = await budgetWait(deps);
+        wait = await runOutWait(deps);
+        if (wait === null) wait = await budgetWait(deps);
         // Logged for every pass, the Scheduler's included: a budget read that keeps failing must leave a trace.
         if (wait?.startsWith(BUDGET_UNREADABLE)) console.error(`${where}: ${wait}; triggers stay held`);
       }
@@ -122,6 +123,7 @@ async function fireHeld(deps: Deps, input: CoordinateInput, labels: string[], ag
         // After the fire, so one that failed is tried again. If this write throws, the fire went out but the PR is in neither list (harmless: it fired).
         await deps.setTriggered(agent, fired.slice(-MAX_TRIGGERED));
         if (isFresh) result = applied;
+        wait = RUN_OUT; // its run is out now: the rest wait for its outcome
         continue;
       }
       // Nothing was fired and nothing will redeliver: keep it for the next pass.
@@ -155,6 +157,42 @@ async function fireHeld(deps: Deps, input: CoordinateInput, labels: string[], ag
 }
 
 const BUDGET_UNREADABLE = "fire budget unreadable";
+const RUN_OUT = "an agent run is already out on this home issue";
+
+/** How long past its watchdog's due time a pending fire still counts as a run that is out: a watchdog that never came is not a run. */
+const OVERDUE_MS = 10 * 60_000;
+
+/**
+ * Whether a watched agent run is out on this home issue. A home issue tracks one pending fire, so a second fire would
+ * replace the first run's and drop its outcome. Not a run: an unwatched fire (a discussion's answer, which nothing
+ * expires), and one long past its watchdog's due time (logged, so it doesn't block the agent for good).
+ */
+export async function agentRunOut(deps: Deps): Promise<boolean> {
+  const pending = await deps.getPendingFire();
+  if (pending?.run !== ROUTINES.AGENT || pending.unwatched) return false;
+  if (pending.dueAt !== undefined && Date.now() > pending.dueAt + OVERDUE_MS) {
+    console.error(`${pending.owner}/${pending.repo}#${pending.issueNumber}: ${pending.agent ?? "an agent"}'s run is long past its watchdog; not waiting for it`);
+    return false;
+  }
+  return true;
+}
+
+async function runOutWait(deps: Deps): Promise<string | null> {
+  return (await agentRunOut(deps)) ? RUN_OUT : null;
+}
+
+/** An agent run on this home issue has ended (its outcome applied, or the watchdog expired it): fires the next held trigger, if any. The `firedAt` of the fire it started, or null. Contained: the Scheduler's pass releases it otherwise (while the agent still has a trigger and a switch on). */
+export async function releaseAfterRun(deps: Deps, input: CoordinateInput, labels: string[], agent: string): Promise<number | null> {
+  try {
+    if ((await deps.getHeld(agent)).length === 0) return null;
+    await releaseHeld(deps, input, labels, agent);
+    const next = await deps.getPendingFire();
+    return next?.run === ROUTINES.AGENT ? (next.firedAt ?? null) : null;
+  } catch (e) {
+    console.error(`${input.owner}/${input.repo}: releasing ${agent}'s held triggers after its run failed; the Scheduler's pass retries`, e instanceof Error ? e.message : e);
+    return null;
+  }
+}
 
 /** Why the repo has no room for a fire now, or null. An unreadable budget is a wait too: the trigger is held, not lost. */
 async function budgetWait(deps: Deps): Promise<string | null> {
