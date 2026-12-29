@@ -56,7 +56,8 @@ export async function coordinateWebhook(
     // "deduped" there means "already fired". A drop (the labels moved
     // between its check and this read) fired nothing, so release the claim:
     // otherwise the next alarm reads "deduped" and records a run that never was.
-    if (input.deliveryId.startsWith("agent:") && result.outcome !== "applied" && result.outcome !== "deduped") {
+    // The same holds for the id of an agent_triggered forward (<delivery>:agent:<id>:<line>): a drop fired nothing, so its redelivery must be able to.
+    if ((input.deliveryId.startsWith("agent:") || input.deliveryId.includes(":agent:")) && result.outcome !== "applied" && result.outcome !== "deduped") {
       await deps.unmarkSeenDelivery(input.deliveryId);
     }
     return result;
@@ -85,11 +86,17 @@ async function processWebhook(deps: Deps, input: CoordinateInput): Promise<Coord
     }
   }
   // Merged (by anyone, labelled or not): the issues its description closes
-  // move to their next stage. Failing here fails the delivery, so it can be
-  // redelivered; each issue dedupes its hand-off.
+  // move to their next stage. Failing in handOffMerged fails the delivery, so
+  // it can be redelivered; each issue dedupes its hand-off. The agent hand-off
+  // is contained: it must not cost the work-log export or the close below.
   if (input.payload.action === "pull_request.closed") {
     await handOffMerged(deps, input);
-    await handOffAgentTriggers(deps, input);
+    try {
+      await handOffAgentTriggers(deps, input);
+    } catch (e) {
+      // Not redelivered by GitHub, and not worth losing the work-log export or the close handling below.
+      console.error(`handing off ${input.owner}/${input.repo}#${input.issueNumber}'s agent triggers failed:`, e instanceof Error ? e.message : e);
+    }
     await exportWorkLog(deps, input);
   }
   // Closed by anyone (a merge, a person, a release): off the dashboard,

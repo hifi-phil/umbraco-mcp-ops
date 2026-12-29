@@ -101,18 +101,6 @@ hasn't run that date, the Worker:
 2. checks the fire budget (below);
 3. hands `agent_scheduled` (carrying `agent: <id>`) to the home issue, which fires `route=agent agent=<id>`.
 
-### Fired by an event
-
-An agent with a `trigger` is also fired when a PR merges into the trigger's `base`. The merged PR's item
-(`coordinate/agent-trigger.ts`), for each such agent that is switched on for the repo and has `lines` there,
-hands its home issue one `agent_triggered` per line, carrying the PR number, its title and the line. The home
-issue fires `route=agent agent=<id> pr=<n> line=<vN>`. Skipped: merges into any other base (so ports, which merge
-into `v<N>/dev`, and release PRs, which merge into `main`), and the main→dev sync PR (head branch
-`chore/merge-main-to-dev`). One fire per (PR, line): the home issue keeps the last 200 in its DO storage, and a
-redelivery with the same delivery id is deduped as for any hand-off. A fire that fails is not recorded, so its
-redelivery fires again. Known limit: lines fired together overlap on one home issue, which tracks one pending
-fire, so only the last is watched by the watchdog.
-
 It counts as today's run only once the home issue accepts it, so a failure is tried again at the
 next alarm. On a quiet repo a run can start up to an hour late.
 
@@ -122,6 +110,21 @@ next alarm. On a quiet repo a run can start up to an hour late.
 - **The run ends with its outcome** (below). If it reports none, the watchdog ends it:
   a `watchdog_expired` row, with no comment, label change or retry. Tomorrow's fire is the retry.
 - **The sweep ignores home issues.** `ai-agent` is not one of its trigger labels.
+
+### Fired by an event
+
+An agent with a `trigger` is also fired when a PR merges into the trigger's `base`. The merged PR's item
+(`coordinate/agent-trigger.ts`), for each such agent that is switched on for the repo and has `lines` there,
+hands its home issue one `agent_triggered` per line, carrying the PR number, its title and the line. The home
+issue fires `route=agent agent=<id> repo=<owner/repo> number=<home> pr=<n> line=<vN>`. Skipped: merges into any other base (so ports, which merge
+into `v<N>/dev`, and release PRs, which merge into `main`), and the main→dev sync PR (head branch
+`chore/merge-main-to-dev`). One fire per (PR, line): the home issue keeps the last 200 in its DO storage, and a
+redelivery with the same delivery id is deduped as for any hand-off. A fire that fails is not recorded, so its
+redelivery fires again. Known limit: lines fired together overlap on one home issue, which tracks one pending
+fire, so only the last is watched by the watchdog; their outcomes are not deduped against each other, so each
+line's outcome applies. Also skipped, with only a `console.error` and no retry: an agent with no open home issue.
+An agent whose `agents.json` trigger, switch or line has gone by the time the home issue reads the fire is
+dropped without a log row (`no_event`). A hand-off that throws is logged and does not fail the merged PR's other work.
 
 ## The fire budget
 

@@ -7,6 +7,7 @@ import { LABELS } from "@orchestrator/graph/constants/labels";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { coordinateWebhook, type Deps } from "../../src/coordinate";
 import { MAX_TRIGGERED, SYNC_BRANCH } from "../../src/coordinate/agent-trigger";
+import { alreadyApplied, rememberApplied } from "../../src/coordinate/outcome-dedupe";
 import { dispatchText } from "../../src/routines-client";
 import { fakeDeps, input } from "./helpers";
 
@@ -129,6 +130,39 @@ describe("the home issue's fire", () => {
     expect(await coordinateWebhook(d, trigger(50, "v18", "d-b"))).toMatchObject({ outcome: "applied" });
   });
 
+  it("a fire the rules dropped is retried by a redelivery under the same delivery id", async () => {
+    let labels: string[] = [LABELS.AI_READY];
+    const d = homeDeps({ getLabels: vi.fn(async () => labels) });
+    const id = `d-merge:agent:${ID}:v18`;
+    expect(await coordinateWebhook(d, trigger(50, "v18", id))).toMatchObject({ outcome: "dropped_no_rule" });
+    labels = [LABELS.AI_AGENT];
+    expect(await coordinateWebhook(d, trigger(50, "v18", id))).toMatchObject({ outcome: "applied" });
+  });
+
+  it("in shadow mode nothing is fired and nothing remembered, so enforcing later still fires it", async () => {
+    let enforced = false;
+    const d = homeDeps({ enforced: () => enforced });
+    expect(await coordinateWebhook(d, trigger(50, "v18", "d-a"))).toMatchObject({ outcome: "applied" });
+    expect(d.fireRoutine).not.toHaveBeenCalled();
+    expect(await d.getTriggered(ID)).toEqual([]);
+    enforced = true;
+    expect(await coordinateWebhook(d, trigger(50, "v18", "d-b"))).toMatchObject({ outcome: "applied" });
+    expect(d.fireRoutine).toHaveBeenCalledTimes(1);
+  });
+
+  it("two lines' outcomes are each applied: a triggered fire's outcome isn't remembered against the shared pending fire", async () => {
+    const d = homeDeps();
+    await coordinateWebhook(d, trigger(50, "v18", "d-a"));
+    await coordinateWebhook(d, trigger(50, "v17", "d-b")); // replaces the first line's pending fire
+    const pending = await d.getPendingFire();
+    const reported = { routine: ROUTINES.AGENT, outcome: "agent_noop" };
+    for (let line = 0; line < 2; line++) {
+      expect(await alreadyApplied(d, reported), `line ${line}`).toBe(false);
+      await rememberApplied(d, reported, pending);
+      await d.clearPendingFire();
+    }
+  });
+
   it.each([
     ["the switch is off", { agentSwitchedOn: vi.fn(async () => false) }],
     ["the trigger has gone from agents.json", { agentConfig: vi.fn(async () => agent({ trigger: undefined })) }],
@@ -144,6 +178,17 @@ describe("the home issue's fire", () => {
     const d = homeDeps({ getLabels: vi.fn(async () => [LABELS.AI_READY]) });
     expect(await coordinateWebhook(d, trigger(50, "v18"))).toMatchObject({ outcome: "dropped_no_rule" });
     expect(d.fireRoutine).not.toHaveBeenCalled();
+  });
+});
+
+describe("a failing agent hand-off", () => {
+  it("doesn't cost the merged PR's close handling", async () => {
+    const d = mergedDeps({ agentsConfig: vi.fn().mockRejectedValue(new Error("agents.json unreadable")) });
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await expect(coordinateWebhook(d, merged())).resolves.toBeDefined();
+    expect(d.recordStatus).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ kind: "gone" }));
+    expect(error).toHaveBeenCalledWith(expect.stringContaining(`${OWNER}/${REPO}#50`), "agents.json unreadable");
+    error.mockRestore();
   });
 });
 

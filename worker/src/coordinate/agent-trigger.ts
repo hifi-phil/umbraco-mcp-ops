@@ -18,7 +18,7 @@ export const MAX_TRIGGERED = 200;
 
 const keyOf = (pr: number, line: string) => `${pr}:${line}`;
 
-/** A PR merged: the agents it triggers, each home issue handed one fire per line. Failing here fails the delivery, so it is redelivered; the home issue dedupes. */
+/** A PR merged: the agents it triggers, each home issue handed one fire per line. The home issue dedupes a repeat. A failure is the caller's to contain (it must not fail the merged PR's other work). */
 export async function handOffAgentTriggers(deps: Deps, input: CoordinateInput): Promise<void> {
   const pr = input.payload.pull_request;
   const base = pr?.base_ref;
@@ -61,7 +61,7 @@ export async function agentTriggered(deps: Deps, input: CoordinateInput, labels:
   const fired = await deps.getTriggered(agent);
   if (fired.includes(key)) return { outcome: "deduped" };
   const result = await applyEvent(deps, input, EVENTS.AGENT_TRIGGERED, labels, { agent, pr: trigger.pr, line: trigger.line });
-  // After the fire, so one that failed is tried again by its redelivery; a crash between the two repeats the fire, which the skill's own check for an existing port issue absorbs.
-  if (result.outcome === "applied") await deps.setTriggered(agent, [...fired, key].slice(-MAX_TRIGGERED));
+  // After the fire, so one that failed is tried again by its redelivery; a crash between the two repeats the fire. In shadow mode nothing was fired, so nothing is remembered: switching enforcement on must still fire it.
+  if (result.outcome === "applied" && deps.enforced(EVENTS.AGENT_TRIGGERED)) await deps.setTriggered(agent, [...fired, key].slice(-MAX_TRIGGERED));
   return result;
 }
