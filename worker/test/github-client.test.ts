@@ -589,5 +589,14 @@ describe("commentsSince", () => {
     expect(String((fetchMock.mock.calls as unknown as string[][])[0]![0])).toContain(
       "/issues/345/comments?since=2026-10-22T11%3A00%3A00.000Z&per_page=100",
     );
+    expect(fetchMock, "a short page is the last").toHaveBeenCalledTimes(1);
+  });
+
+  it("reads every page, so the newest comments are there", async () => {
+    const page = (n: number, body: string) => new Response(JSON.stringify(Array.from({ length: n }, () => ({ body, created_at: "2026-10-22T11:02:52Z" }))), { status: 200 });
+    const fetchMock = vi.fn(async (url: string) => (url.endsWith("&page=1") ? page(100, "old") : page(2, "new")));
+    vi.stubGlobal("fetch", fetchMock);
+    const comments = await commentsSince(env, "hifi-phil", "umbraco-mcp-ops", 345, "2026-10-22T11:00:00.000Z");
+    expect([comments.length, comments.at(-1)?.body, fetchMock.mock.calls.length]).toEqual([102, "new", 2]);
   });
 });

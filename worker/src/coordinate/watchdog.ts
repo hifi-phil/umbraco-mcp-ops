@@ -93,7 +93,7 @@ export async function coordinateWatchdogExpired(deps: Deps, now = Date.now()): P
     let fired: FireOutcome;
     try {
       fired = unwatched
-        ? await fireUnwatched(deps, ref, ref.run, true)
+        ? await fireUnwatched(deps, ref, ref.run, ref.agent ? { agent: ref.agent } : {}, true)
         : await fireWatched(deps, ref, ref.run, ref.retried ? { retried: true } : {}, true);
     } catch (e) {
       await reportDeferredFireFailed(deps, pending, e);

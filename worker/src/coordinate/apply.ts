@@ -71,15 +71,17 @@ async function deferredFor(deps: Deps, run: string): Promise<boolean> {
 }
 
 /** An unwatched fire (a discussion): no watchdog, but a rate-limited one is
- * still deferred, and disarmed again once it's out. */
-export async function fireUnwatched(deps: Deps, ref: IssueRef, run: string, redeferral = false): Promise<FireOutcome> {
+ * still deferred, and disarmed again once it's out. `agent`: whose, when `run`
+ * is the agents' routine. Unlike an agent's daily fire this one is deferred:
+ * nothing else would try it again. */
+export async function fireUnwatched(deps: Deps, ref: IssueRef, run: string, { agent }: Pick<PendingFire, "agent"> = {}, redeferral = false): Promise<FireOutcome> {
   await forgetAppliedOutcome(deps, run);
   const alreadyDeferred = await deferredFor(deps, run);
   await deps.clearPendingFire();
   try {
-    await deps.fireRoutine(ref.owner, ref.repo, ref.issueNumber, run);
+    await (agent ? deps.fireRoutine(ref.owner, ref.repo, ref.issueNumber, run, agent) : deps.fireRoutine(ref.owner, ref.repo, ref.issueNumber, run));
   } catch (e) {
-    if (e instanceof FireRateLimited) return deferFire(deps, ref, run, e, { unwatched: true }, redeferral || alreadyDeferred);
+    if (e instanceof FireRateLimited) return deferFire(deps, ref, run, e, { unwatched: true, ...(agent ? { agent } : {}) }, redeferral || alreadyDeferred);
     throw e;
   }
   return "sent";
@@ -209,7 +211,8 @@ export async function applyEvent(
     try {
       // An agent's fire names which agent (the event's payload; translate() checked it).
       const agent = rule.run === ROUTINES.AGENT ? (input as Partial<CoordinateInput>).payload?.agent : undefined;
-      fired = watched ? await fireWatched(deps, input, rule.run, agent ? { agent } : {}) : await fireUnwatched(deps, input, rule.run);
+      const whose = agent ? { agent } : {};
+      fired = watched ? await fireWatched(deps, input, rule.run, whose) : await fireUnwatched(deps, input, rule.run, whose);
     } catch (e) {
       await reportRefusedFire(deps, input, { deliveryId, actor, mode, current, event, rule }, e);
       throw e;

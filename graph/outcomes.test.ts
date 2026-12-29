@@ -140,6 +140,18 @@ describe("parseOutcomeShape — a specialist agent's outcomes", () => {
     expect(parseOutcomeShape({ outcome: "agent_noop", reason: "x" })).toEqual({ outcome: "agent_noop", agent: null, reason: "x" });
     expect(parseOutcomeShape({ outcome: "agent_noop", agent: "some-agent" })).toBeNull();
   });
+
+  it("agent_reply and agent_plan_agreed need a valid agent; agent_needs_person a decision too, cut to 300 characters", () => {
+    for (const outcome of ["agent_reply", "agent_plan_agreed"]) {
+      expect(parseOutcomeShape({ outcome, agent: "some-agent" })).toEqual({ outcome, agent: "some-agent" });
+      expect(parseOutcomeShape({ outcome, agent: "Not Kebab" })).toBeNull();
+      expect(parseOutcomeShape({ outcome })).toBeNull();
+    }
+    const needs = { outcome: "agent_needs_person", agent: "some-agent", decision: "d".repeat(400) };
+    expect(parseOutcomeShape(needs)).toEqual({ ...needs, decision: "d".repeat(300) });
+    expect(parseOutcomeShape({ ...needs, agent: undefined })).toBeNull();
+    expect(parseOutcomeShape({ ...needs, decision: " " })).toBeNull();
+  });
 });
 
 describe("parseOutcomeShape — general rejects", () => {
