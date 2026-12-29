@@ -255,6 +255,20 @@ describe("several issues in one report", () => {
     expect(w.created).toHaveLength(2);
   });
 
+  it("an issue GitHub doesn't serve yet still counts as open: a three-item report with openIssues 5 raises all three", async () => {
+    const w = await running({ budget: { raisesPerDay: 5, openIssues: 5 } });
+    const real = globalThis.fetch;
+    // Issues made during this run are not served yet (404), as GitHub may do for a moment.
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      const n = Number(/\/issues\/(\d+)$/.exec(new URL(url).pathname)?.[1]);
+      if ((init?.method ?? "GET") === "GET" && w.created.some((_, i) => 100 + i === n)) return Promise.resolve(Response.json({ message: "Not Found" }, { status: 404 }));
+      return real(url, init);
+    });
+    expect(await signal(w, report(item(18), item(17), item(16)))).toMatchObject({ result: { outcome: "applied" } });
+    expect(titles(w)).toEqual([item(18).title, item(17).title, item(16).title]);
+    expect(record(w)).toMatchObject({ raises: 3, openIssues: [100, 101, 102] });
+  });
+
   it.each([
     ["raisesPerDay", { raisesPerDay: 1, openIssues: 5 }],
     ["openIssues", { raisesPerDay: 5, openIssues: 1 }],
