@@ -676,9 +676,9 @@ s.serve_forever()
   mkdir -p "$WORK/wl-failed"; echo "failed build: the Worker answered 401" >"$WORK/wl-failed/worklog-$(wkey)"
   wl_allowed worklog_failed_build_sent "$WORK/wl-failed" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
 
-  # 22d. a review-loop fire that names specialist agents after the number (#705) is the same run, token and all
+  # 22d. a review-loop fire that names a specialist agent (`agent=`, #705) is the same run, token and all
   TOK_A="$WORK/tok-review-agents.jsonl"
-  jq -cn '{type:"user", message:{content:"routed at the edge: route=review-loop repo=hifi-phil/umbraco-mcp-ops number=412 agents=made-up,other-one. Record it: log_token=abc.def-1 (never post it)."}}' >"$TOK_A"
+  jq -cn '{type:"user", message:{content:"routed at the edge: route=review-loop agent=made-up repo=hifi-phil/umbraco-mcp-ops number=412. Record it: log_token=abc.def-1 (never post it)."}}' >"$TOK_A"
   wl_refused agents_fire_token_still_checked "$WS" "$TOK_A" review_passed "$RJ"
   : >"$SERVER_LOG"
   wl_allowed agents_fire_reported "$WORK/wl-ok" "$TOK_A" review_findings "$FJ"
@@ -793,8 +793,8 @@ AGENT_CTX="$(
 )"
 if [ "$AGENT_CTX" = "agent o r 5" ]; then echo "PASS [run_context_agent_fire]"; pass=$((pass+1)); else echo "FAIL [run_context_agent_fire]: got '$AGENT_CTX'"; fail=$((fail+1)); fi
 
-# A review-loop fire names the specialist agents after the number (#705): the run is the same without them.
-jq -cn '{type:"user", message:{content:"loop-dispatch. route=review-loop repo=o/r number=5 agents=made-up,other-one. Run the skill."}}' >"$AGENT_T"
+# A review-loop fire names a specialist agent (`agent=`, #705): the run is the same without them.
+jq -cn '{type:"user", message:{content:"loop-dispatch. route=review-loop agent=made-up repo=o/r number=5. Run the skill."}}' >"$AGENT_T"
 AGENTS_CTX="$(
   EVENT="$(jq -cn --arg t "$AGENT_T" '{session_id:"agents-sess", transcript_path:$t}')"
   STATE="$WORK/agent-state"

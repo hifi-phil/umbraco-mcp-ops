@@ -39,7 +39,7 @@ function discussion({ author = BOT, labels = [LABELS.AI_DISCUSSING], body = `The
     removeLabel: vi.fn(async (_o: string, _r: string, _n: number, l: string) => void live.splice(live.indexOf(l), 1)),
     getIssue: vi.fn(async () => ({ state, body, author })),
     agentSwitchedOn: vi.fn(async () => on),
-    agentConfig: vi.fn(async (id: string) => (hooks ? { id, schedule: null, hooks, paths: [], budget: {} } : null)),
+    agentConfig: vi.fn(async (id: string) => (hooks ? { id, schedule: null, hooks, budget: {} } : null)),
     commentsSince: vi.fn(async () => [...thread]),
     buildTriageControls: vi.fn(async () => ({ on: triage, autoBuild: false, autoDiscuss: false })),
     botLogin: async () => BOT,

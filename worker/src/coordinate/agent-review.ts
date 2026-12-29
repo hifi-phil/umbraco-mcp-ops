@@ -1,20 +1,29 @@
-// The specialist agents a PR's review is fired with (23-specialist-agents.md):
-// review-loop runs one fresh review per agent, after its own review passes.
-// What to look for is each agent's skill's; the Worker only matches.
+// The specialist agent a PR's review is fired with (23-specialist-agents.md):
+// the one that raised the issue the PR closes. review-loop runs one fresh
+// review for it, after its own review passes. What to look for is that
+// agent's skill's; the Worker only names it.
 
-import { reviewsPull } from "@orchestrator/graph/agents";
+import { raisedBy } from "@orchestrator/graph/agents";
+import { closingIssues } from "@orchestrator/graph/github/closing-refs";
 import type { Deps, IssueRef } from "./types";
 
-/** The switched-on agents that review this PR, in agents.json's order. With none
- * on for the review hook, GitHub isn't asked about the PR. A failed read throws,
- * as the review gate's others do: the sweep tries again, rather than the PR
- * passing without a review it should have had. */
-export async function agentsReviewing(deps: Deps, pr: IssueRef): Promise<string[]> {
-  const agents = (await deps.agentsSwitchedOn()).filter((a) => a.hooks.includes("review"));
-  if (agents.length === 0) return [];
-  const [files, { baseRef }] = await Promise.all([
-    deps.getChangedFiles(pr.owner, pr.repo, pr.issueNumber),
-    deps.getPullDetails(pr.owner, pr.repo, pr.issueNumber),
-  ]);
-  return agents.filter((a) => reviewsPull(a, files, baseRef)).map((a) => a.id);
+/** The agent that reviews this PR, or null when none does: its closing issue was
+ * opened by the App and carries an agent's marker, that agent is switched on for
+ * the repo, and its agents.json entry has the review hook. A PR whose issue a
+ * person opened, or that closes none, gets no specialist, whatever is on. A failed
+ * read throws, as the review gate's others do: the sweep tries again, rather than
+ * the PR passing without a review it should have had. */
+export async function agentReviewing(deps: Deps, pr: IssueRef): Promise<string | null> {
+  const bot = await deps.botLogin();
+  if (bot === null) return null;
+  const pull = await deps.getIssue(pr.owner, pr.repo, pr.issueNumber);
+  for (const n of closingIssues(pull?.body)) {
+    const issue = await deps.getIssue(pr.owner, pr.repo, n);
+    // The marker is text anyone can write: only an issue the App opened counts as an agent's.
+    const agent = issue?.author && issue.author === bot ? raisedBy(issue.body) : null;
+    if (!agent) continue;
+    if (!(await deps.agentSwitchedOn(agent))) continue;
+    if ((await deps.agentConfig(agent))?.hooks.includes("review")) return agent;
+  }
+  return null;
 }

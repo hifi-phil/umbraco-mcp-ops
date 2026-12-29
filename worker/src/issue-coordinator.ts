@@ -21,7 +21,7 @@
 // real elapsed-time alarm fire (vs. calling alarm() directly) — see
 // README.md.
 
-import { agentsOnFor, agentSwitchedOn, buildTriageControls, mergeTriageControls } from "./controls";
+import { agentSwitchedOn, buildTriageControls, mergeTriageControls } from "./controls";
 import { fetchAgentsConfig, type AgentsEnv } from "./agents-config";
 import {
   coordinateWebhook,
@@ -260,16 +260,11 @@ export class IssueCoordinator {
         githubClient.findRaisedIssue(this.env, owner, repo, { title, marker, author: await botLogin() }),
       agentConfig: async (id: string) => (await fetchAgentsConfig(this.env)).agents.find((a) => a.id === id) ?? null,
       agentSwitchedOn: async (id: string) => (ref ? agentSwitchedOn(this.env.DB, ref.owner, ref.repo, id) : false),
-      agentsSwitchedOn: async () => {
-        const on = ref ? await agentsOnFor(this.env.DB, ref.owner, ref.repo) : new Set<string>();
-        return on.size === 0 ? [] : (await fetchAgentsConfig(this.env)).agents.filter((a) => on.has(a.id));
-      },
-      getChangedFiles: (owner: string, repo: string, pr: number) => githubClient.getChangedFiles(this.env, owner, repo, pr),
       getAgentRecord: async (id: string) => (await this.ctx.storage.get<AgentRecord>(`${AGENT_RECORD_KEY}:${id}`)) ?? null,
       setAgentRecord: async (id: string, record: AgentRecord) => {
         await this.ctx.storage.put(`${AGENT_RECORD_KEY}:${id}`, record);
       },
-      fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string, agent?: string, agents?: string[]) => {
+      fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string, agent?: string) => {
         // The run's log_token (work-log.ts), good for twice its watchdog. merge-flow gets none (routineGetsLogToken).
         const secret = this.env.ROUTINE_SIGNAL_SECRET;
         const token = secret && routineGetsLogToken(routine)
@@ -277,7 +272,7 @@ export class IssueCoordinator {
           : undefined;
         // merge-flow merges only the head a person approved (#594).
         const sha = routine === ROUTINES.MERGE_FLOW ? ((await this.ctx.storage.get<string>(APPROVED_HEAD_KEY)) ?? undefined) : undefined;
-        await fireRoutine(this.env, owner, repo, issueNumber, routine, token, sha, agent, agents);
+        await fireRoutine(this.env, owner, repo, issueNumber, routine, token, sha, agent);
       },
       workLogFor: (owner: string, repo: string, items: number[]) => logEntries.forItems(this.env.DB, owner, repo, items),
       builtByLoop: (owner: string, repo: string, issues: number[]) => transitions.builtByLoop(this.env.DB, owner, repo, issues),

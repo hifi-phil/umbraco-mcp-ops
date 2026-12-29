@@ -8,9 +8,9 @@
 
 import { expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { agentControl, homeMarker, parseAgents, reviewsPull } from "@orchestrator/graph/agents";
+import { agentControl, homeMarker, parseAgents } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
-import { agentsLine, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, outcomeComment } from "../stub/src/loops";
+import { agentLine, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, outcomeComment } from "../stub/src/loops";
 import { runHook } from "./hook";
 import type { Outcome } from "@orchestrator/graph/outcomes";
 import {
@@ -151,9 +151,8 @@ const lateOutcome = (n: number, loop: string, outcome: Outcome) => comment(n, ou
 const shippedAgents = () => parseAgents(readFileSync(new URL("../../plugins/specialist-agents/agents.json", import.meta.url), "utf8")).agents;
 /** The first that answers in discussions, if one does yet. */
 const discussAgent = shippedAgents().find((a) => a.hooks.includes("discuss"))?.id;
-/** A test file the agents review scenario's PR adds, and the agents that review such a PR. */
-const REVIEWED_FILE = (name: string) => `notes/${name}.test.ts`;
-const reviewAgents = shippedAgents().filter((a) => reviewsPull(a, [REVIEWED_FILE("x")], "dev"));
+/** The agent firedAgent raises issues for, when it also has the review hook. */
+const reviewAgent = shippedAgents()[0]?.hooks.includes("review") ? shippedAgents()[0]!.id : undefined;
 
 /**
  * A home issue (whose hint scripts the stub's agent) for the first agent in
@@ -923,22 +922,26 @@ export const scenarios: Scenario[] = [
   },
   {
     // Alone: the scenarios above switch the same agent on and off. What an agent finds is review-loop's skill's,
-    // which the stub doesn't run: this proves the Worker names it in every review fire of a matching PR.
-    name: "agents: a PR that matches a switched-on agent -> its review fires name the agent, again after a rework",
-    timeoutMs: 2 * CI_WAIT + 2 * MIN,
+    // which the stub doesn't run: this proves the Worker names the agent that raised the PR's issue in every review fire.
+    name: "agents: a PR closing an issue an agent raised -> its review fires name that agent, again after a rework",
+    timeoutMs: 15 * MIN + 2 * CI_WAIT,
     alone: true,
-    ...(reviewAgents.length > 0 ? {} : { skip: `no agent in agents.json reviews a PR changing ${REVIEWED_FILE("x")}` }),
+    ...(reviewAgent ? {} : { skip: "the first agent in agents.json has no review hook" }),
     run: () =>
       scoped(async (t) => {
-        const ids = reviewAgents.map((a) => a.id);
-        for (const id of ids) await setControl(agentControl(id), true);
+        const id = reviewAgent!;
+        const home = await firedAgent(t, "agent_propose");
+        const said = (await snapshot(home)).comments.map((c) => c.match(/Raised #(\d+)/)?.[1]).filter(Boolean);
+        expect(said, `#${home} links one raised issue`).toHaveLength(1);
+        const raised = t.n(Number(said[0]));
+        await setControl(agentControl(id), true);
         try {
-          const pr = await trackedPr(t, { title: "review with agents", hint: "review_findings_once", files: { [REVIEWED_FILE(String(Date.now()))]: "// draft\n" } });
+          const pr = await trackedPr(t, { title: "review with agent", hint: "review_findings_once", closes: raised, files: { [`notes/${Date.now()}.txt`]: "draft\n" } });
           await addLabel(pr.number, LABELS.AI_REVIEWING);
           const s = await waitFor(pr.number, (x) => labelsAre(LABELS.READY_FOR_REVIEW)(x) && hasMarker(x, "review-loop", "review_passed"), 2 * CI_WAIT);
           expectLabels(s, pr.number, LABELS.READY_FOR_REVIEW);
-          expect(s.comments.filter((c) => c.startsWith(agentsLine(ids).trim())), "both reviews were fired with the agents").toHaveLength(2);
-          const effect = JSON.stringify({ agents: ids }).slice(1, -1);
+          expect(s.comments.filter((c) => c.startsWith(agentLine(id).trim())), "both reviews were fired with the agent").toHaveLength(2);
+          const effect = JSON.stringify({ agent: id }).slice(1, -1);
           await expectLogged(
             pr.number,
             { event: "review_ci_passed", run: "review-loop", effect },
@@ -947,7 +950,7 @@ export const scenarios: Scenario[] = [
             { event: "review_passed", effect: LABELS.READY_FOR_REVIEW },
           );
         } finally {
-          for (const id of ids) await setControl(agentControl(id), false);
+          await setControl(agentControl(id), false);
         }
       }),
   },

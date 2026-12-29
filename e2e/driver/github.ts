@@ -155,6 +155,8 @@ export async function openPr(opts: {
   branch?: string;
   /** Runs after the branch's commits, before the PR opens (e.g. the other side of a conflict). */
   beforePr?: () => Promise<void>;
+  /** An issue the PR's description closes (`Closes #N`). */
+  closes?: number;
 }): Promise<{ number: number; branch: string }> {
   const branch = opts.branch ?? `e2e/${opts.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now()}`;
   if (!opts.branch) {
@@ -166,7 +168,7 @@ export async function openPr(opts: {
     title: `e2e: ${opts.title}`,
     head: branch,
     base: opts.base ?? "dev",
-    body: `An e2e scenario's PR.\n\n<!-- e2e: ${opts.hint} -->`,
+    body: `An e2e scenario's PR.${opts.closes ? `\n\nCloses #${opts.closes}` : ""}\n\n<!-- e2e: ${opts.hint} -->`,
   });
   progress(`opened PR #${number} into ${opts.base ?? "dev"} (hint: ${opts.hint})`);
   return { number, branch };

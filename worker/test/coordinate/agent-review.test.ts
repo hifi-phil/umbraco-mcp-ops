@@ -1,6 +1,7 @@
-// The specialist agents a review-loop fire names (23-specialist-agents.md, #705).
+// The specialist agent a review-loop fire names (23-specialist-agents.md, #705):
+// the one that raised the issue the PR closes. Made-up agent ids throughout.
 import { describe, expect, it, vi } from "vitest";
-import type { Agent } from "@orchestrator/graph/agents";
+import { homeMarker, type Agent } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
@@ -8,76 +9,111 @@ import { coordinateReconcile, coordinateWatchdogExpired, coordinateWebhook, Fire
 import { fakeDeps, input } from "./helpers";
 
 const REF = ["hifi-phil", "umbraco-mcp-ops", 412] as const;
+const BOT = "the-app[bot]";
 const PLAIN_FIRE = [...REF, ROUTINES.REVIEW_LOOP];
-const fireWith = (...agents: string[]) => [...REF, ROUTINES.REVIEW_LOOP, undefined, agents];
+const fireWith = (agent: string) => [...REF, ROUTINES.REVIEW_LOOP, agent];
 
-const agent = (id: string, over: Partial<Agent> = {}): Agent => ({ id, schedule: null, hooks: ["review"], paths: ["**/*.md"], budget: {}, ...over });
+const agent = (id: string, over: Partial<Agent> = {}): Agent => ({ id, schedule: null, hooks: ["review"], budget: {}, ...over });
 const green = () => input({ payload: { action: "check_suite.completed", check_suite: { status: "completed", conclusion: "success" } } });
 
-function reviewing(agents: Agent[], files: string[], over: Partial<Deps> = {}) {
+type Issue = { state: string; body: string; author: string | null };
+const raised = (id: string, over: Partial<Issue> = {}): Issue => ({ state: "open", body: `The plan.\n\n${homeMarker(id)}`, author: BOT, ...over });
+const closing = (n: number): Issue => ({ state: "open", body: `Closes #${n}`, author: "someone" });
+
+/** A PR in review, with `issues` on GitHub by number (the PR itself is #412), the agents.json entries and the repo's switches. */
+function reviewing({ issues, agents = [agent("one")], on = ["one"], over = {} }: { issues: Record<number, Issue>; agents?: Agent[]; on?: string[]; over?: Partial<Deps> }) {
   const d = fakeDeps({
     getLabels: vi.fn(async () => [LABELS.AI_REVIEWING]),
-    agentsSwitchedOn: vi.fn(async () => agents),
-    getChangedFiles: vi.fn(async () => files),
+    botLogin: async () => BOT,
+    getIssue: vi.fn(async (_o: string, _r: string, n: number) => issues[n] ?? null),
+    agentSwitchedOn: vi.fn(async (id: string) => on.includes(id)),
+    agentConfig: vi.fn(async (id: string) => agents.find((a) => a.id === id) ?? null),
     ...over,
   });
   return { d, fires: () => vi.mocked(d.fireRoutine).mock.calls };
 }
 
-describe("the agents a review-loop fire names", () => {
-  it("none switched on: fires as before, and GitHub isn't asked what the PR changes", async () => {
-    const { d, fires } = reviewing([], ["README.md"]);
+describe("the agent a review-loop fire names", () => {
+  it("a PR closing an issue an agent raised: the fire names that agent, and the log says which", async () => {
+    const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") } });
     await coordinateWebhook(d, green());
-    expect(fires()).toEqual([PLAIN_FIRE]);
-    expect(d.getChangedFiles).not.toHaveBeenCalled();
-    expect(await d.getPendingFire()).not.toHaveProperty("agents");
-  });
-
-  it("switched on, but with no path that matches, no review hook, or another base: fires as before", async () => {
-    const { d, fires } = reviewing([agent("one"), agent("two", { hooks: ["raise"], paths: ["**"] }), agent("three", { paths: ["**"], base: "v*/dev" })], ["src/a.ts"]);
-    await coordinateWebhook(d, green());
-    expect(fires()).toEqual([PLAIN_FIRE]);
-    expect(vi.mocked(d.logTransition).mock.calls.at(-1)![0].toEffect).toBe(JSON.stringify({ kind: "noop" }));
-  });
-
-  it("two match: one fire naming both, in the file's order, and the log says which", async () => {
-    const { d, fires } = reviewing([agent("zed"), agent("skipped", { paths: ["x"] }), agent("alpha", { base: "de*" })], ["src/a.ts", "docs/b.md"]);
-    await coordinateWebhook(d, green());
-    expect(fires()).toEqual([fireWith("zed", "alpha")]);
+    expect(fires()).toEqual([fireWith("one")]);
+    expect(await d.getPendingFire()).toMatchObject({ run: ROUTINES.REVIEW_LOOP, reviewer: "one" });
     expect(d.logTransition).toHaveBeenCalledWith(
-      expect.objectContaining({ event: EVENTS.REVIEW_CI_PASSED, run: ROUTINES.REVIEW_LOOP, toEffect: JSON.stringify({ kind: "noop", agents: ["zed", "alpha"] }) }),
+      expect.objectContaining({ event: EVENTS.REVIEW_CI_PASSED, run: ROUTINES.REVIEW_LOOP, toEffect: JSON.stringify({ kind: "noop", agent: "one" }) }),
     );
   });
 
-  it("the label's own fire and the sweep's name them too", async () => {
-    const label = reviewing([agent("one")], ["a.md"]);
+  it("a PR closing a person's issue: no agent, even with the agent on", async () => {
+    const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one", { author: "a-person" }) } });
+    await coordinateWebhook(d, green());
+    expect(fires()).toEqual([PLAIN_FIRE]);
+    expect(await d.getPendingFire()).not.toHaveProperty("reviewer");
+    expect(vi.mocked(d.logTransition).mock.calls.at(-1)![0].toEffect).toBe(JSON.stringify({ kind: "noop" }));
+  });
+
+  it("an issue a person opened with the marker pasted in, or the App's bot not known: no agent", async () => {
+    const pasted = reviewing({ issues: { 412: closing(7), 7: { state: "open", body: `Text.\n${homeMarker("one")}`, author: "a-person" } } });
+    await coordinateWebhook(pasted.d, green());
+    expect(pasted.fires()).toEqual([PLAIN_FIRE]);
+
+    const noBot = reviewing({ issues: { 412: closing(7), 7: raised("one") }, over: { botLogin: async () => null } });
+    await coordinateWebhook(noBot.d, green());
+    expect(noBot.fires()).toEqual([PLAIN_FIRE]);
+  });
+
+  it("an agent issue whose agent is off, has no review hook, or isn't in agents.json: no agent", async () => {
+    for (const setup of [{ on: [] }, { agents: [agent("one", { hooks: ["raise"] })] }, { agents: [] }]) {
+      const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, ...setup });
+      await coordinateWebhook(d, green());
+      expect(fires()).toEqual([PLAIN_FIRE]);
+    }
+  });
+
+  it("a PR that closes no issue: no agent, and GitHub isn't asked about anything else", async () => {
+    const { d, fires } = reviewing({ issues: { 412: { state: "open", body: "No issue.", author: "someone" } } });
+    await coordinateWebhook(d, green());
+    expect(fires()).toEqual([PLAIN_FIRE]);
+    expect(d.getIssue).toHaveBeenCalledTimes(1);
+  });
+
+  it("several closing issues: the first an agent raised that reviews, one agent", async () => {
+    const issues = { 412: { state: "open", body: "Closes #7, closes #8, closes #9", author: "someone" }, 7: raised("one", { author: "a-person" }), 8: raised("two"), 9: raised("one") };
+    const { d, fires } = reviewing({ issues, agents: [agent("one"), agent("two")], on: ["one", "two"] });
+    await coordinateWebhook(d, green());
+    expect(fires()).toEqual([fireWith("two")]);
+  });
+
+  it("the label's own fire and the sweep's name it too", async () => {
+    const issues = { 412: closing(7), 7: raised("one") };
+    const label = reviewing({ issues });
     await coordinateWebhook(label.d, input({ payload: { action: "pull_request.labeled", label: { name: LABELS.AI_REVIEWING }, sender: { login: "a-person", type: "User" } } }));
     expect(label.fires()).toEqual([fireWith("one")]);
 
-    const swept = reviewing([agent("one")], ["a.md"]);
+    const swept = reviewing({ issues });
     await coordinateReconcile(swept.d, { owner: REF[0], repo: REF[1], issueNumber: REF[2] }, { enforced: true });
     expect(swept.fires()).toEqual([fireWith("one")]);
   });
 
-  it("a rate-limited fire names them when it is sent, and so does the watchdog's retry", async () => {
+  it("a rate-limited fire names it when it is sent, and so does the watchdog's retry", async () => {
     const fireRoutine = vi.fn<Deps["fireRoutine"]>().mockRejectedValueOnce(new FireRateLimited("429", 5000)).mockResolvedValue(undefined);
-    const { d, fires } = reviewing([agent("one")], ["a.md"], { fireRoutine, watchdogRetry: true });
+    const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, over: { fireRoutine, watchdogRetry: true } });
     await coordinateWebhook(d, green());
     expect(await coordinateWatchdogExpired(d)).toMatchObject({ outcome: "deferred_fire_sent" });
     expect(await coordinateWatchdogExpired(d)).toMatchObject({ outcome: "retried" });
     expect(fires()).toEqual([fireWith("one"), fireWith("one"), fireWith("one")]);
   });
 
-  it("the PR's files can't be read: nothing fires, and the delivery fails so it's tried again", async () => {
-    const { d, fires } = reviewing([agent("one")], [], { getChangedFiles: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) });
+  it("an issue can't be read: nothing fires, and the delivery fails so it's tried again", async () => {
+    const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, over: { getIssue: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) } });
     await expect(coordinateWebhook(d, green())).rejects.toThrow("GitHub 502");
     expect(fires()).toEqual([]);
     expect(await d.getPendingFire()).toBeNull();
     expect(d.unmarkSeenDelivery).toHaveBeenCalled();
   });
 
-  it("the PR's details can't be read: nothing fires, and the delivery fails so it's tried again", async () => {
-    const { d, fires } = reviewing([agent("one")], ["a.md"], { getPullDetails: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) });
+  it("agents.json can't be read: nothing fires, and the delivery fails so it's tried again", async () => {
+    const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, over: { agentConfig: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) } });
     await expect(coordinateWebhook(d, green())).rejects.toThrow("GitHub 502");
     expect(fires()).toEqual([]);
     expect(d.unmarkSeenDelivery).toHaveBeenCalled();

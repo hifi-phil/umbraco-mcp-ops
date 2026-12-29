@@ -54,10 +54,10 @@ export async function fireWatched(
   return "sent";
 }
 
-/** The fire itself, naming the agents it is for only when there are any. */
-function send(deps: Deps, { owner, repo, issueNumber }: IssueRef, run: string, { agent, agents }: Pick<PendingFire, "agent" | "agents">): Promise<void> {
-  if (agents) return deps.fireRoutine(owner, repo, issueNumber, run, agent, agents);
-  return agent ? deps.fireRoutine(owner, repo, issueNumber, run, agent) : deps.fireRoutine(owner, repo, issueNumber, run);
+/** The fire itself, naming the agent it is for (an agent's run, or a review's specialist) only when there is one. */
+function send(deps: Deps, { owner, repo, issueNumber }: IssueRef, run: string, { agent, reviewer }: Pick<PendingFire, "agent" | "reviewer">): Promise<void> {
+  const named = agent ?? reviewer;
+  return named ? deps.fireRoutine(owner, repo, issueNumber, run, named) : deps.fireRoutine(owner, repo, issueNumber, run);
 }
 
 /** A new run of `run` starts: the outcome its last run reported
@@ -142,7 +142,7 @@ export async function applyEvent(
   event: Event,
   currentLabels: string[],
   detail: Record<string, unknown> = {},
-  reviewers: Pick<PendingFire, "agents"> = {},
+  reviewers: Pick<PendingFire, "reviewer"> = {},
 ): Promise<CoordinateResult> {
   const { io: deps, mode } = depsFor(allDeps, event);
   // Present when a webhook caused this; the watchdog passes its pending fire.

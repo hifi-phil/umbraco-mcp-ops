@@ -30,8 +30,8 @@ with fresh eyes and reports a verdict; the Worker turns that into the next label
 
 ## Step 1 — re-check
 
-The fire names the PR (`route=review-loop … number=<n>`), and the specialist agents that review it
-too, if any (`agents=<id>[,<id>]`, Step 2b). Fetch it (github-ops → *Get a PR*)
+The fire names the PR (`route=review-loop … number=<n>`), and the specialist agent that reviews it
+too, if any (`route=review-loop agent=<id> …`, Step 2b). Fetch it (github-ops → *Get a PR*)
 and confirm it is **open** and still carries `ai-reviewing`; if not, quiet no-op. Note its
 **head SHA**: the verdict is for that commit.
 
@@ -171,12 +171,12 @@ what it flags and decide yourself: never raise, drop or settle anything on its w
 
 ## Step 2b — the specialist agents
 
-Only when the fire has `agents=<id>[,<id>]` with at least one id, **and** your review would pass
+Only when the fire has `agent=<id>` (the specialist that raised the issue this PR closes; at most one), **and** your review would pass
 now: nothing to count in `findings`, no block, every earlier finding settled, the Jev check done.
 Otherwise skip this step: with findings or a block of your own, report those and run no specialist.
 
-Each listed agent reviews the PR once, for its own speciality, as a fresh instance. In one turn,
-spawn one subagent per id with the Agent tool: `subagent_type` `general-purpose`, on `opus`. Never use
+That agent reviews the PR once, for its own speciality, as a fresh instance. Spawn one subagent
+for it with the Agent tool: `subagent_type` `general-purpose`, on `opus`. Never use
 `fork`, even when the repo's review mode is forks: a fork inherits this conversation, your findings
 included. Its prompt holds only:
 
@@ -191,17 +191,17 @@ included. Its prompt holds only:
   test or change, or with `No findings`. If you cannot read the diff, or the section above is missing or
   empty, reply `Cannot review: <why>` and nothing else, never `No findings`."
 
-Tell it nothing else: not your findings, notes or opinion, what other agents are running, or earlier rounds.
+Tell it nothing else: not your findings, notes or opinion, what other reviewers ran, or earlier rounds.
 
 **What comes back:**
 - **Findings:** every one counts in `findings`. Don't put them through the scope or severity check: the
   agent judges its own question. The one exception is a finding about the same problem as an earlier
   thread you marked answered (any kind): don't count it, and list it in Step 4's comment as a repeat of
   that thread.
-- **`No findings`:** that agent passed.
+- **`No findings`:** the agent passed.
 - **Nothing usable:** the skill isn't installed or has no `## Review`, the subagent can't be spawned or
   fails, its reply is neither of the above, or it says `Cannot review`. Run it once more if it was spawned; if that fails too, the
-  verdict is `review_blocked` with a reason naming the agent, whatever the other agents found. Never
+  verdict is `review_blocked` with a reason naming the agent. Never
   report a pass, and never do that agent's review yourself.
 
 ## Step 3 — post the review

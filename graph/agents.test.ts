@@ -1,15 +1,15 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { agentControl, agentOfControl, capsOf, copenhagen, globMatches, homeIssue, homeMarker, isAgentId, isDue, parseAgents, raisedBody, raisedBy, reviewsPull } from "./agents";
+import { agentControl, agentOfControl, capsOf, copenhagen, homeIssue, homeMarker, isAgentId, isDue, parseAgents, raisedBody, raisedBy } from "./agents";
 
 describe("parseAgents — agents.json, checked", () => {
   it("reads a valid entry, with defaults for what it leaves out", () => {
-    const { agents, errors } = parseAgents(JSON.stringify({ agents: [{ id: "made-up", schedule: 6, hooks: ["raise"], paths: ["**/x"], budget: { raisesPerDay: 1 }, repos: { "o/r": { k: 1 } } }, { id: "bare" }] }));
+    const { agents, errors } = parseAgents(JSON.stringify({ agents: [{ id: "made-up", schedule: 6, hooks: ["raise"], budget: { raisesPerDay: 1 }, repos: { "o/r": { k: 1 } } }, { id: "bare" }] }));
     expect(errors).toEqual([]);
     expect(agents).toEqual([
-      { id: "made-up", schedule: 6, hooks: ["raise"], paths: ["**/x"], budget: { raisesPerDay: 1 }, repos: { "o/r": { k: 1 } } },
-      { id: "bare", schedule: null, hooks: [], paths: [], budget: {} },
+      { id: "made-up", schedule: 6, hooks: ["raise"], budget: { raisesPerDay: 1 }, repos: { "o/r": { k: 1 } } },
+      { id: "bare", schedule: null, hooks: [], budget: {} },
     ]);
   });
 
@@ -44,45 +44,6 @@ describe("parseAgents — agents.json, checked", () => {
     const { agents, errors } = parseAgents(readFileSync(new URL("../plugins/specialist-agents/agents.json", import.meta.url), "utf8"));
     expect(errors).toEqual([]);
     expect(agents.length).toBeGreaterThan(0);
-  });
-});
-
-describe("which PRs an agent reviews", () => {
-  it.each([
-    ["**/__tests__/**", "__tests__/a.ts", true],
-    ["**/__tests__/**", "src/deep/__tests__/x/a.ts", true],
-    ["**/__tests__/**", "src/my__tests__/a.ts", false],
-    ["**/*.test.*", "a.test.ts", true],
-    ["**/*.test.*", "src/a.test.ts", true],
-    ["**/*.test.*", "src/atest.ts", false],
-    ["src/*.ts", "src/a.ts", true],
-    ["src/*.ts", "src/deep/a.ts", false],
-    ["v?/dev", "v9/dev", true],
-    ["v?/dev", "v17/dev", false],
-    ["v*/dev", "v17/dev", true],
-    ["v*/dev", "dev", false],
-    ["a+(b).ts", "a+(b).ts", true],
-  ])("globMatches(%s, %s) is %s", (glob, path, want) => {
-    expect(globMatches(glob, path)).toBe(want);
-  });
-
-  const agent = (over: object) => {
-    const parsed = parseAgents(JSON.stringify([{ id: "made-up", hooks: ["review"], paths: ["**/*.md", "docs/**"], ...over }]));
-    expect(parsed.errors).toEqual([]);
-    return parsed.agents[0]!;
-  };
-
-  it("one with the review hook, when any changed file matches any of its paths", () => {
-    expect(reviewsPull(agent({}), ["src/a.ts", "README.md"], "dev")).toBe(true);
-    expect(reviewsPull(agent({}), ["src/a.ts"], "dev")).toBe(false);
-    expect(reviewsPull(agent({ paths: [] }), ["README.md"], "dev"), "no paths: no PR").toBe(false);
-    expect(reviewsPull(agent({ hooks: ["raise"] }), ["README.md"], "dev")).toBe(false);
-  });
-
-  it("`base` limits it to PRs into a matching branch; it must be a glob", () => {
-    expect(reviewsPull(agent({ base: "v*/dev" }), ["README.md"], "v17/dev")).toBe(true);
-    expect(reviewsPull(agent({ base: "v*/dev" }), ["README.md"], "dev")).toBe(false);
-    for (const base of ["", 1, ["dev"]]) expect(parseAgents(JSON.stringify([{ id: "made-up", base }])).errors).toEqual(["agent made-up: base must be a glob"]);
   });
 });
 

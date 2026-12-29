@@ -1,6 +1,6 @@
 ---
 name: agent-test-improver
-description: Specialist agent that reads a repo's tests, helpers and snapshots once a day and raises one well-evidenced test improvement as an issue (an untested error branch, a test that passes without testing its claim, a snapshot that records an error as success, a missing schema test), or reports agent_noop with the reason. Fired by the agent-orchestration Worker with route=agent agent=test-improver against its home issue. Its Review section is also what review-loop has a fresh subagent apply to a PR that changes tests. Raises issues and reviews only: never code, labels, pushes or commits.
+description: Specialist agent that reads a repo's tests, helpers and snapshots once a day and raises one well-evidenced test improvement as an issue (an untested error branch, a test that passes without testing its claim, a snapshot that records an error as success, a missing schema test), or reports agent_noop with the reason. Fired by the agent-orchestration Worker with route=agent agent=test-improver against its home issue. Its Review section is also what review-loop has a fresh subagent apply to a PR built from an issue it raised. Raises issues and reviews only: never code, labels, pushes or commits.
 ---
 
 # agent-test-improver
@@ -12,7 +12,7 @@ Find the one test change on this repo that a reviewer would most want, and write
 ## Hooks handled
 
 - `raise`: the scheduled run, below.
-- `review`: `review-loop` gives the *Review* section to a fresh subagent on a PR that changes tests. A `route=agent` run never does it.
+- `review`: `review-loop` gives the *Review* section to a fresh subagent on a PR built from an issue this agent raised. A `route=agent` run never does it.
 
 ## Inputs
 

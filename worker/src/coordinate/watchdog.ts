@@ -292,8 +292,8 @@ export async function recoverOutcome(deps: Deps, pending: PendingFire): Promise<
   return null;
 }
 
-/** The agents a review fire named, for sending it again. */
-const reviewersOf = ({ agents }: Pick<PendingFire, "agents">): Pick<PendingFire, "agents"> => (agents ? { agents } : {});
+/** The specialist a review fire named, for sending it again. */
+const reviewersOf = ({ reviewer }: Pick<PendingFire, "reviewer">): Pick<PendingFire, "reviewer"> => (reviewer ? { reviewer } : {});
 
 /** Whether the issue's tracked label is still one that fires `run`: the
  * target of a rule that runs it (or, for a rule that stays put, its source). */
