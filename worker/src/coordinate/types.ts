@@ -280,7 +280,7 @@ export type Deps = {
   agentHome(id: string): Promise<number | null>;
   // The PR numbers an event-triggered agent was last fired for, newest last, on its home issue (DO storage): the last MAX_TRIGGERED.
   getTriggered(id: string): Promise<number[]>;
-  setTriggered(id: string, keys: number[]): Promise<void>;
+  setTriggered(id: string, prs: number[]): Promise<void>;
   // The triggers held back by the fire budget, oldest first, on the agent's home issue (DO storage): the last MAX_TRIGGERED.
   getHeld(id: string): Promise<HeldTrigger[]>;
   setHeld(id: string, held: HeldTrigger[]): Promise<void>;

@@ -95,7 +95,7 @@ describe("toWebhookPayload", () => {
     expect(payload.pull_request).toEqual({ merged: true, body: "Closes #12", merge_commit_sha: "abc123", head_sha: null, base_ref: null });
   });
 
-  it("carries a PR's base and head branch, number and title (the agents a merge into a branch triggers)", () => {
+  it("carries a PR's base branch, number and title (the agents a merge into a branch triggers)", () => {
     const payload = toWebhookPayload(
       { action: "closed", pull_request: { merged: true, number: 61, title: "Add a tool", base: { ref: "dev" }, head: { sha: "s", ref: "feat/x" } } },
       "pull_request",

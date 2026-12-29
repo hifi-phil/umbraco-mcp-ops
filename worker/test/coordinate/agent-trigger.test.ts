@@ -307,6 +307,17 @@ describe("the fire budget", () => {
     expect(await release(d)).toEqual([{ pr: 50, title: "t" }]);
   });
 
+  it("the Scheduler's pass logs an unreadable budget too, not only the first delivery", async () => {
+    const d = homeDeps();
+    await coordinateWebhook(d, trigger(50)); // held over budget
+    (d.fireBudget as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("503"));
+    const error = quiet();
+    expect(await release(d)).toEqual([]);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("fire budget unreadable: 503"));
+    expect(await d.getHeld(ID)).toEqual([{ pr: 50, title: "t" }]);
+    error.mockRestore();
+  });
+
   it("a held trigger the rules reject stays held and blocks none behind it", async () => {
     const d = homeDeps();
     const error = quiet();

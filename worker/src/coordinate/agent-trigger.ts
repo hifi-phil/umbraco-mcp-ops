@@ -102,7 +102,11 @@ async function fireHeld(deps: Deps, input: CoordinateInput, labels: string[], ag
         pending.shift();
         continue;
       }
-      if (wait === null) wait = await budgetWait(deps);
+      if (wait === null) {
+        wait = await budgetWait(deps);
+        // Logged for every pass, the Scheduler's included: a budget read that keeps failing must leave a trace.
+        if (wait?.startsWith(BUDGET_UNREADABLE)) console.error(`${where}: ${wait}; triggers stay held`);
+      }
       if (wait !== null) {
         pending.shift();
         kept.push(next);
@@ -115,7 +119,7 @@ async function fireHeld(deps: Deps, input: CoordinateInput, labels: string[], ag
       pending.shift();
       if (applied.outcome === "applied") {
         fired.push(next.pr);
-        // After the fire, so one that failed is tried again; a crash between the two repeats the fire.
+        // After the fire, so one that failed is tried again. If this write throws, the fire went out but the PR is in neither list (harmless: it fired).
         await deps.setTriggered(agent, fired.slice(-MAX_TRIGGERED));
         if (isFresh) result = applied;
         continue;
@@ -126,7 +130,7 @@ async function fireHeld(deps: Deps, input: CoordinateInput, labels: string[], ag
       if (isFresh) freshWhy = `not fired: ${applied.outcome}`;
     }
   } finally {
-    // Whatever stopped us (a throw included), nothing taken off the queue is lost.
+    // Whatever stopped us (a throw included), what was kept or not yet reached stays held. Not covered: a PR whose fire went out but whose `setTriggered` threw.
     const all = [...kept, ...pending];
     if (all.length > MAX_TRIGGERED) console.error(`${where} holds more than ${MAX_TRIGGERED} triggers; dropping the oldest`);
     await deps.setHeld(agent, all.slice(-MAX_TRIGGERED));
@@ -150,11 +154,13 @@ async function fireHeld(deps: Deps, input: CoordinateInput, labels: string[], ag
   return result;
 }
 
+const BUDGET_UNREADABLE = "fire budget unreadable";
+
 /** Why the repo has no room for a fire now, or null. An unreadable budget is a wait too: the trigger is held, not lost. */
 async function budgetWait(deps: Deps): Promise<string | null> {
   try {
     return await deps.fireBudget();
   } catch (e) {
-    return `fire budget unreadable: ${e instanceof Error ? e.message : String(e)}`;
+    return `${BUDGET_UNREADABLE}: ${e instanceof Error ? e.message : String(e)}`;
   }
 }

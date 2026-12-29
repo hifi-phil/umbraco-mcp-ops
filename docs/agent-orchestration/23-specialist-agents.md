@@ -44,7 +44,7 @@ Agents are data, in `plugins/specialist-agents/agents.json` in this repo:
 | `hooks` | `raise`, `discuss` and `review`. |
 | `budget` | `raisesPerDay` and `openIssues`: how many issues it may raise in a day, and have open at once, on each repo. Whole numbers; one left out is 1. |
 | `trigger` | Optional. An event that fires the agent besides its schedule: `{"event": "pr_merged", "base": "dev"}`, a PR merged into `base` (see *Fired by an event*). |
-| `repos` | Optional. Config for one repo, `"owner/repo": {…}`. It doesn't limit where an agent runs: the switch does. |
+| `repos` | Optional. Per-repo config, `"owner/repo": {…}`. No keys are read from it today. It doesn't limit where an agent runs: the switch does. |
 
 - **The Worker reads it at run time** from `main` of this repo (`AGENTS_CONFIG_REPO`, default
   `hifi-phil/umbraco-mcp-ops`) through the contents API, the ref the skills are released from, so an

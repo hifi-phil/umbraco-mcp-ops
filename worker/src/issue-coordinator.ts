@@ -327,8 +327,8 @@ export class IssueCoordinator {
         return homes.find((h) => h.open)?.number ?? null;
       },
       getTriggered: async (id: string) => (await this.ctx.storage.get<number[]>(`${TRIGGERED_KEY}:${id}`)) ?? [],
-      setTriggered: async (id: string, keys: number[]) => {
-        await this.ctx.storage.put(`${TRIGGERED_KEY}:${id}`, keys);
+      setTriggered: async (id: string, prs: number[]) => {
+        await this.ctx.storage.put(`${TRIGGERED_KEY}:${id}`, prs);
       },
       getHeld: async (id: string) => (await this.ctx.storage.get<HeldTrigger[]>(`${HELD_KEY}:${id}`)) ?? [],
       setHeld: async (id: string, held: HeldTrigger[]) => {
