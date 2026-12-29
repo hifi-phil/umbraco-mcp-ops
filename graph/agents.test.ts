@@ -157,3 +157,19 @@ describe("isDue — once a day, from the hour, in Copenhagen", () => {
     expect(isDue(null, at("2026-12-28T20:00:00Z"), undefined), "no schedule").toBe(false);
   });
 });
+
+describe("an event trigger", () => {
+  const agent = (extra: Record<string, unknown>) => parseAgents(JSON.stringify([{ id: "made-up", ...extra }]));
+
+  it("reads a pr_merged trigger", () => {
+    const { agents, errors } = agent({ trigger: { event: "pr_merged", base: "dev" } });
+    expect(errors).toEqual([]);
+    expect(agents[0]?.trigger).toEqual({ event: "pr_merged", base: "dev" });
+  });
+
+  it("skips an entry with another event, no base, or a trigger that isn't an object", () => {
+    for (const bad of [{ trigger: { event: "pr_opened", base: "dev" } }, { trigger: { event: "pr_merged" } }, { trigger: "dev" }]) {
+      expect(agent(bad).agents, JSON.stringify(bad)).toEqual([]);
+    }
+  });
+});

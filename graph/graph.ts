@@ -624,6 +624,8 @@ export const rules: Rule[] = [
   // --- the specialist agents (graph/agents.ts): a home issue never changes state ---
   // An agent's daily fire: the event's `agent` says whose, the one routine runs it.
   { from: LABELS.AI_AGENT, on: EVENTS.AGENT_SCHEDULED, to: noop, run: ROUTINES.AGENT, verifiedBy: "deterministic" }, // the repo's switch and the clock
+  // An event's fire (a PR merged into the trigger's base): the same run, for one PR. coordinate/agent-trigger.ts checks the trigger and the dedupe.
+  { from: LABELS.AI_AGENT, on: EVENTS.AGENT_TRIGGERED, to: noop, run: ROUTINES.AGENT, verifiedBy: "deterministic" }, // the agent's trigger, the repo's switch and the merge
   // The run reported: it's over (no `run`, so the pending fire clears). coordinate/agent.ts raises the issue first.
   { from: LABELS.AI_AGENT, on: EVENTS.AGENT_ISSUE_PROPOSED, to: noop, verifiedBy: "external-judgment" }, // the agent's proposal
   { from: LABELS.AI_AGENT, on: EVENTS.AGENT_NOOP, to: noop, verifiedBy: "external-judgment" },

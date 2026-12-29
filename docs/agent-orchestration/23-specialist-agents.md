@@ -43,7 +43,8 @@ Agents are data, in `plugins/specialist-agents/agents.json` in this repo:
 | `schedule` | The Copenhagen hour a daily run starts from. Left out: it never runs on a schedule. |
 | `hooks` | `raise`, `discuss` and `review`. |
 | `budget` | `raisesPerDay` and `openIssues`: how many issues it may raise in a day, and have open at once, on each repo. Whole numbers; one left out is 1. |
-| `repos` | Optional. Config for one repo, `"owner/repo": {…}`. It doesn't limit where an agent runs: the switch does. |
+| `trigger` | Optional. An event that fires the agent besides its schedule: `{"event": "pr_merged", "base": "dev"}`, a PR merged into `base` (see *Fired by an event*). |
+| `repos` | Optional. Per-repo config, `"owner/repo": {…}`. No keys are read from it today. It doesn't limit where an agent runs: the switch does. |
 
 - **The Worker reads it at run time** from `main` of this repo (`AGENTS_CONFIG_REPO`, default
   `hifi-phil/umbraco-mcp-ops`) through the contents API, the ref the skills are released from, so an
@@ -110,6 +111,41 @@ next alarm. On a quiet repo a run can start up to an hour late.
   a `watchdog_expired` row, with no comment, label change or retry. Tomorrow's fire is the retry.
 - **The sweep ignores home issues.** `ai-agent` is not one of its trigger labels.
 
+### Fired by an event
+
+An agent with a `trigger` is also fired when a PR merges into the trigger's `base`. The Worker fires the agent once
+per merged PR; what the agent does with it (a PR that needs no work, a port to carry, an issue to raise) is the agent's
+decision, and it raises issues the normal way. The merged PR's item (`coordinate/agent-trigger.ts`), for each such
+agent that is switched on for the repo, hands its home issue one `agent_triggered`, carrying the PR number and its
+title. The home issue fires `route=agent agent=<id> repo=<owner/repo> number=<home> pr=<n>`. Skipped: merges into any
+other base. One fire per PR: the home issue keeps the last 200 PR numbers in its DO storage, and a redelivery with the
+same delivery id is deduped as for any hand-off.
+
+**Runs are one at a time per agent on a home issue.** The home issue tracks one pending fire, and an outcome is
+accepted only as the answer to it, so a second fire while a run is out would replace the first run's and drop its
+outcome. While an agent run is out (a watched pending fire for `route=agent`, scheduled or triggered, with no outcome yet; not a
+discussion's unwatched answer, nor one more than 10 minutes past its watchdog's due time, which is logged), a
+trigger is held, and so is the daily fire (skipped, and tried at the next alarm). The next held trigger is released when
+the run's outcome arrives (`agent_issue_proposed`, `agent_noop`, `agent_cap_refused`), when the watchdog expires the run,
+and from the Scheduler's pass (while the agent still has a trigger and its switch on). At most one fires per release. The
+outcome that ended a run is remembered against it, so its other carrier (the comment after the signal, or the reverse)
+is deduped instead of being taken for the next run's answer; the first report of that name after a release is taken as
+that second carrier.
+
+The fire is also **held under the fire budget** (below): the trigger waits in the home issue's DO storage
+(`agentHeld:<id>`, the last 200, oldest first) and is fired when no run is out and the budget allows, at the latest from
+the Scheduler's next agent pass, which asks the home issue to release them whatever the agent's hour. Held triggers fire
+oldest first, one per run, with the budget re-checked before each, and a new trigger waits behind an older held one. A
+held PR is deduped like a fired one. A trigger also stays held, and is logged, when the budget can't be read or when the
+home issue is on another loop's label so the fire isn't applied; one stuck trigger doesn't block the ones behind it. One
+whose `agents.json` trigger or switch has gone by then is dropped, with a `console.error` naming the PR. Holding is
+logged once as `agent_skipped`, with the reason. In shadow mode nothing is sent, so nothing is held.
+
+Known limits: a run whose second outcome carrier never comes (a lost comment) leaves the next released run's own report
+to be taken for it, and that run then waits for its watchdog. A hand-off that fails (an agent with no open home issue, or a throw) is logged with a `console.error` naming the
+agent and PR, and is not retried; the other agents of that merge still get theirs, and the merged PR's other work is
+unaffected.
+
 ## The fire budget
 
 A repo has one routine, shared by every lane, and it takes about 30 runs an hour. Work a person is
@@ -117,6 +153,11 @@ waiting for comes first, so an agent doesn't fire while:
 
 - **2 or more builds are in flight** (`AUTO_BUILD_CAP`, the same limit build triage uses);
 - **any fire on the repo is waiting out a rate limit.**
+
+The check is one function (`coordinate/fire-budget.ts`), used by the daily fire and by a merge-triggered one. A run already out on the home issue is a wait of its own (*Fired by an event*).
+
+A daily fire that is over budget is skipped and tried at the next alarm; a merge-triggered one is **held**
+(*Fired by an event*), since dropping it would lose the port.
 
 If the agent's own fire is rate-limited (a 429), it isn't queued like the others. It tries again at
 the next alarm, the same day.

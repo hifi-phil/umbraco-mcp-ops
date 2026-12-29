@@ -55,8 +55,9 @@ export async function fireWatched(
 }
 
 /** The fire itself, naming the agent it is for (an agent's run, or a review's specialist) only when there is one. */
-function send(deps: Deps, { owner, repo, issueNumber }: IssueRef, run: string, { agent, reviewer }: Pick<PendingFire, "agent" | "reviewer">): Promise<void> {
+function send(deps: Deps, { owner, repo, issueNumber }: IssueRef, run: string, { agent, reviewer, trigger }: Pick<PendingFire, "agent" | "reviewer" | "trigger">): Promise<void> {
   const named = agent ?? reviewer;
+  if (trigger) return deps.fireRoutine(owner, repo, issueNumber, run, named, trigger);
   return named ? deps.fireRoutine(owner, repo, issueNumber, run, named) : deps.fireRoutine(owner, repo, issueNumber, run);
 }
 
@@ -219,7 +220,8 @@ export async function applyEvent(
     try {
       // An agent's fire names which agent (the event's payload; translate() checked it).
       const agent = rule.run === ROUTINES.AGENT ? (input as Partial<CoordinateInput>).payload?.agent : undefined;
-      const whose = { ...(agent ? { agent } : {}), ...reviewers };
+      const triggered = agent ? (input as Partial<CoordinateInput>).payload?.agentTrigger : undefined;
+      const whose = { ...(agent ? { agent } : {}), ...(triggered ? { trigger: { pr: triggered.pr } } : {}), ...reviewers };
       fired = watched ? await fireWatched(deps, input, rule.run, whose) : await fireUnwatched(deps, input, rule.run, whose);
     } catch (e) {
       await reportRefusedFire(deps, input, { deliveryId, actor, mode, current, event, rule }, e);

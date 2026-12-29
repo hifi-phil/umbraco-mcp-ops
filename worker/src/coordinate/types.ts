@@ -39,6 +39,9 @@ export const LABEL_JUST_ADDED_BY: Partial<Record<Event, Label>> = {
   [EVENTS.LABELLED_AI_REVIEWING]: LABELS.AI_REVIEWING,
 };
 
+/** A merged PR an event-triggered agent is waiting to be fired for. */
+export type HeldTrigger = { pr: number; title: string };
+
 export type TransitionRow = {
   // The GitHub delivery (X-GitHub-Delivery) that caused this row; null for
   // a row nothing delivered: the watchdog's own expiry, and the sweep's rows
@@ -90,6 +93,8 @@ export type PendingFire = {
   run: string;
   // Which specialist agent an agent fire is for (graph/agents.ts): the fire text names it.
   agent?: string;
+  // The merged PR an event-triggered agent fire is for (agent-trigger.ts): the fire text names it as `pr=`.
+  trigger?: { pr: number };
   // The specialist agent a review-loop fire asks for a review (agent-review.ts): the fire text names it as `agent=`.
   reviewer?: string;
   // The last "process" heartbeat for this attempt (03-components.md §3.4),
@@ -203,7 +208,14 @@ export function capsFor(raw: string | undefined, owner: string, repo: string): C
  * and its outcome comment carry the same fact: whichever comes second finds
  * this and is a logged no-op. Kept until the next fire of that run.
  */
-export type AppliedOutcome = { run: string; firedAt: number | null; outcome: string };
+export type AppliedOutcome = {
+  run: string;
+  firedAt: number | null;
+  outcome: string;
+  // An agent run's outcome applied and the next held trigger was fired at once (agent-trigger.ts): that fire's firedAt.
+  // The outcome's other carrier is still to come, and is this run's, not the next one's.
+  releasedFire?: number;
+};
 
 /** How an agent's last run ended: an outcome it reported, its proposal
  * refused over a cap, or no outcome at all. */
@@ -255,6 +267,8 @@ export type Deps = {
   createIssue(owner: string, repo: string, issue: { title: string; body: string }): Promise<number>;
   // The App's own recent open issue with this title and marker, or null.
   findRaisedIssue(owner: string, repo: string, title: string, marker: string): Promise<number | null>;
+  // Every agent in agents.json as it is now. Throws if it can't be read.
+  agentsConfig(): Promise<Agent[]>;
   // One specialist agent's agents.json entry as it is now, or null if it isn't there. Throws if it can't be read.
   agentConfig(id: string): Promise<Agent | null>;
   // Whether that agent is switched on for this item's repo.
@@ -269,11 +283,22 @@ export type Deps = {
   // that is itself waiting on a hand-off can be asked (as the dashboard's /agent-record is).
   reviewAgentOf(issueNumber: number): Promise<string | null>;
   setReviewAgentOf(issueNumber: number, agent: string): Promise<void>;
+  // The agent's open home issue in this item's repo, or null if it has none (GitHub: its label and marker).
+  agentHome(id: string): Promise<number | null>;
+  // The PR numbers an event-triggered agent was last fired for, newest last, on its home issue (DO storage): the last MAX_TRIGGERED.
+  getTriggered(id: string): Promise<number[]>;
+  setTriggered(id: string, prs: number[]): Promise<void>;
+  // The triggers held back (by the fire budget, a run already out, or a fire the rules rejected), oldest first, on the agent's home issue (DO storage): the last MAX_TRIGGERED.
+  getHeld(id: string): Promise<HeldTrigger[]>;
+  setHeld(id: string, held: HeldTrigger[]): Promise<void>;
+  // Why the repo has no room for an agent fire now (fire-budget.ts), or null when it has. Throws if it can't be read.
+  fireBudget(): Promise<string | null>;
   // The agent's record, on its home issue (DO storage).
   getAgentRecord(id: string): Promise<AgentRecord | null>;
   setAgentRecord(id: string, record: AgentRecord): Promise<void>;
   // Fires the repo's loop-dispatch routine with this route (routines-client.ts). `agent`: whose run it is, or the specialist that also reviews the PR.
-  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string): Promise<void>;
+  // `trigger`: the merged PR an event-triggered agent run is for.
+  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number }): Promise<void>;
   logTransition(row: TransitionRow): Promise<void>;
   hasSeenDelivery(deliveryId: string): Promise<boolean>;
   markSeenDelivery(deliveryId: string): Promise<void>;
@@ -533,6 +558,7 @@ export function actorOf(input: IssueRef & Acting): string | null {
 
 export type CoordinateResult =
   | { outcome: "deduped" }
+  | { outcome: "held"; reason: string } // an agent fire waiting for the fire budget or for the run already out; fired by the next release (a run's end, or the Scheduler's pass)
   | { outcome: "no_event" }
   | { outcome: "ambiguous_state" }
   | { outcome: "dropped_no_rule"; from: State; event: Event }

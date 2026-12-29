@@ -70,7 +70,7 @@ export function toWebhookPayload(body: Record<string, unknown>, eventType: strin
     | undefined;
   const review = body.review as { state?: "approved" | "changes_requested" | "commented" } | undefined;
   const pullRequest = body.pull_request as
-    | { merged?: boolean; state?: string; body?: string | null; merge_commit_sha?: string | null; labels?: { name?: string }[]; head?: { sha?: string } }
+    | { merged?: boolean; state?: string; body?: string | null; merge_commit_sha?: string | null; labels?: { name?: string }[]; head?: { sha?: string; ref?: string }; base?: { ref?: string }; number?: number; title?: string }
     | undefined;
   const snapshot = (issue ?? pullRequest)?.labels;
   const checkSuite = body.check_suite as
@@ -110,6 +110,10 @@ export function toWebhookPayload(body: Record<string, unknown>, eventType: strin
           body: pullRequest.body ?? null,
           merge_commit_sha: pullRequest.merge_commit_sha ?? null,
           head_sha: pullRequest.head?.sha ?? null,
+          // The base branch, the number and the title: a merge into a branch is handed to the agents triggered by it.
+          base_ref: pullRequest.base?.ref ?? null,
+          ...(typeof pullRequest.number === "number" ? { number: pullRequest.number } : {}),
+          ...(typeof pullRequest.title === "string" ? { title: pullRequest.title } : {}),
         }
       : undefined,
     check_suite: checkSuite

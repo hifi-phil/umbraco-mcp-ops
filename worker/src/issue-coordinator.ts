@@ -26,6 +26,8 @@ import { fetchAgentsConfig, type AgentsEnv } from "./agents-config";
 import {
   coordinateWebhook,
   coordinateReconcile,
+  fireBudgetWait,
+  releaseHeld,
   coordinateRoutineSignal,
   coordinateWatchdogExpired,
   resolveEnforced,
@@ -37,6 +39,7 @@ import {
   type CiFix,
   type CoordinateInput,
   type Deps,
+  type HeldTrigger,
   type IssueRef,
   type PendingFire,
   type ReviewLoop,
@@ -58,7 +61,8 @@ import type { RoutinesEnv } from "./routines-client";
 import { mintLogToken, routineGetsLogToken } from "./work-log";
 import * as logEntries from "./db/log-entries";
 import type { MergeGateFacts } from "@orchestrator/graph/github/merge-gate";
-import type { LABELS } from "@orchestrator/graph/constants/labels"; // for the {@link LABELS.…} references in its doc comments
+import { LABELS } from "@orchestrator/graph/constants/labels";
+import { homeMarker } from "@orchestrator/graph/agents";
 
 export type IssueCoordinatorEnv = GitHubEnv &
   AgentsEnv &
@@ -117,6 +121,8 @@ const RECONCILE_REPORTED_KEY = "reconcileReported";
 const COMPLETED_KEY = "completed";
 const APPLIED_OUTCOME_KEY = "appliedOutcome"; // per routine ("appliedOutcome:<run>"): the last outcome applied for its fire (outcome-dedupe.ts)
 const AGENT_RECORD_KEY = "agentRecord"; // per agent ("agentRecord:<id>"), on its home issue: its caps' counts and last outcome
+const TRIGGERED_KEY = "agentTriggered"; // per agent ("agentTriggered:<id>"), on its home issue: the PR numbers it was last fired for
+const HELD_KEY = "agentHeld"; // per agent ("agentHeld:<id>"), on its home issue: the triggers held back by the fire budget, oldest first
 const REVIEW_AGENT_KEY = "reviewAgent"; // the specialist agent that raised this issue, or whose issue this PR was built for
 const CLOSED_KEY = "closedOnGitHub"; // its status row stays gone until reopened
 const seenKeyFor = (deliveryId: string) => `seen:${deliveryId}`;
@@ -164,6 +170,27 @@ export class IssueCoordinator {
     if (new URL(request.url).pathname === "/deferred") {
       const pending = await this.ctx.storage.get<PendingFire>(PENDING_FIRE_KEY);
       return Response.json({ deferred: pending?.deferUntil !== undefined });
+    }
+
+    // The Scheduler's pass asking the home issue to fire what the budget now allows of its held triggers.
+    if (new URL(request.url).pathname === "/release-held") {
+      let input: CoordinateInput;
+      try {
+        input = await request.json();
+      } catch {
+        return new Response("invalid JSON body", { status: 400 });
+      }
+      const agent = input.payload.agent;
+      if (typeof agent !== "string" || agent === "") return new Response("agent required", { status: 400 });
+      return this.serial(() =>
+        respond(async () => {
+          const deps = this.deps(input);
+          // Nothing held (the usual pass): no GitHub call.
+          if ((await deps.getHeld(agent)).length === 0) return { released: [] };
+          const labels = await deps.getLabels(input.owner, input.repo, input.issueNumber);
+          return { released: await releaseHeld(deps, input, labels, agent) };
+        }),
+      );
     }
 
     // The dashboard (through the Scheduler) reading one agent's record: a read, so it doesn't queue.
@@ -282,6 +309,7 @@ export class IssueCoordinator {
       createIssue: (owner: string, repo: string, issue: { title: string; body: string }) => githubClient.createIssue(this.env, owner, repo, issue),
       findRaisedIssue: async (owner: string, repo: string, title: string, marker: string) =>
         githubClient.findRaisedIssue(this.env, owner, repo, { title, marker, author: await botLogin() }),
+      agentsConfig: async () => (await fetchAgentsConfig(this.env)).agents,
       agentConfig: async (id: string) => (await fetchAgentsConfig(this.env)).agents.find((a) => a.id === id) ?? null,
       agentSwitchedOn: async (id: string) => (ref ? agentSwitchedOn(this.env.DB, ref.owner, ref.repo, id) : false),
       anyAgentEverSet: async () => (ref ? anyAgentEverSet(this.env.DB, ref.owner, ref.repo) : false),
@@ -293,11 +321,44 @@ export class IssueCoordinator {
       setReviewAgentOf: async (n: number, agent: string) => {
         if (ref) await this.reviewAgentCall(ref, n, agent);
       },
+      agentHome: async (id: string) => {
+        if (!ref) return null;
+        const homes = await githubClient.issuesWithMarker(this.env, ref.owner, ref.repo, LABELS.AI_AGENT, homeMarker(id));
+        return homes.find((h) => h.open)?.number ?? null;
+      },
+      getTriggered: async (id: string) => (await this.ctx.storage.get<number[]>(`${TRIGGERED_KEY}:${id}`)) ?? [],
+      setTriggered: async (id: string, prs: number[]) => {
+        await this.ctx.storage.put(`${TRIGGERED_KEY}:${id}`, prs);
+      },
+      getHeld: async (id: string) => (await this.ctx.storage.get<HeldTrigger[]>(`${HELD_KEY}:${id}`)) ?? [],
+      setHeld: async (id: string, held: HeldTrigger[]) => {
+        if (held.length > 0) await this.ctx.storage.put(`${HELD_KEY}:${id}`, held);
+        else await this.ctx.storage.delete(`${HELD_KEY}:${id}`);
+      },
+      fireBudget: async () => {
+        if (!ref) throw new Error("no repo to read the fire budget of");
+        const ns = this.env.ISSUE_COORDINATOR;
+        if (!ns) throw new Error("no ISSUE_COORDINATOR binding to read the fire budget");
+        return fireBudgetWait(
+          {
+            openWithLabel: async (owner, repo, label) => (await githubClient.openWithLabel(this.env, owner, repo, label)).map((i) => i.number),
+            deferred: async (n) => {
+              if (n === ref.issueNumber) return (await this.ctx.storage.get<PendingFire>(PENDING_FIRE_KEY))?.deferUntil !== undefined;
+              const res = await ns.get(ns.idFromName(itemKey(ref.owner, ref.repo, n))).fetch("https://issue-coordinator/deferred", { method: "POST" });
+              // Unknown isn't "none": no fire this time.
+              if (!res.ok) throw new Error(`reading #${n}'s pending fire failed: ${res.status}`);
+              return ((await res.json()) as { deferred: boolean }).deferred;
+            },
+          },
+          ref.owner,
+          ref.repo,
+        );
+      },
       getAgentRecord: async (id: string) => (await this.ctx.storage.get<AgentRecord>(`${AGENT_RECORD_KEY}:${id}`)) ?? null,
       setAgentRecord: async (id: string, record: AgentRecord) => {
         await this.ctx.storage.put(`${AGENT_RECORD_KEY}:${id}`, record);
       },
-      fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string, agent?: string) => {
+      fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number }) => {
         // The run's log_token (work-log.ts), good for twice its watchdog. merge-flow gets none (routineGetsLogToken).
         const secret = this.env.ROUTINE_SIGNAL_SECRET;
         const token = secret && routineGetsLogToken(routine)
@@ -305,7 +366,7 @@ export class IssueCoordinator {
           : undefined;
         // merge-flow merges only the head a person approved (#594).
         const sha = routine === ROUTINES.MERGE_FLOW ? ((await this.ctx.storage.get<string>(APPROVED_HEAD_KEY)) ?? undefined) : undefined;
-        await fireRoutine(this.env, owner, repo, issueNumber, routine, token, sha, agent);
+        await fireRoutine(this.env, owner, repo, issueNumber, routine, token, sha, agent, trigger);
       },
       workLogFor: (owner: string, repo: string, items: number[]) => logEntries.forItems(this.env.DB, owner, repo, items),
       builtByLoop: (owner: string, repo: string, issues: number[]) => transitions.builtByLoop(this.env.DB, owner, repo, issues),
