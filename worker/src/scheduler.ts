@@ -114,21 +114,22 @@ export class Scheduler {
     }
     if (path === "/agent-records" && request.method === "POST") {
       // What the dashboard shows per agent: each one's home issue (as remembered here) and its record on that
-      // issue's DO. One coordinator read per agent asked about; no D1, no GitHub. An agent that can't be read
-      // is null, not an error.
+      // issue's DO. One coordinator read per agent that has a home issue; no D1, no GitHub. An agent that can't
+      // be read is marked `unavailable` (keeping its home issue when that was read), not an error.
       const { owner, repo, ids } = ((await request.json().catch(() => ({}))) ?? {}) as { owner?: string; repo?: string; ids?: string[] };
       if (!owner || !repo || !Array.isArray(ids)) return new Response("bad request", { status: 400 });
       const records = await Promise.all(
         ids.map(async (id) => {
+          let home: number | null = null;
           try {
-            const home = (await this.ctx.storage.get<number>(this.homeKey(owner, repo, id))) ?? null;
+            home = (await this.ctx.storage.get<number>(this.homeKey(owner, repo, id))) ?? null;
             if (home === null) return [id, { home: null, record: null }] as const;
             const res = await this.coordinator(owner, repo, home).fetch("https://issue-coordinator/agent-record", { method: "POST", body: JSON.stringify({ agent: id }) });
             if (!res.ok) throw new Error(`status ${res.status}`);
             return [id, { home, record: ((await res.json()) as { record: unknown }).record }] as const;
           } catch (e) {
             console.error(`agent record ${owner}/${repo} ${id}:`, errorText(e));
-            return [id, { home: null, record: null }] as const;
+            return [id, { home, record: null, unavailable: true }] as const;
           }
         }),
       );

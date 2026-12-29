@@ -163,17 +163,23 @@ async function agentList(env: DashboardEnv): Promise<{ id: string; budget?: Reco
   }
 }
 
-/** What the repo page shows for each agent switched on: the home issue and its record. One Scheduler call; empty if it can't be reached. */
+/** What the repo page shows for each agent switched on: the home issue and its record. One Scheduler call; if it can't be reached, every agent is `unavailable` (and the failure logged), not "never run". */
 async function agentStatuses(env: DashboardEnv, owner: string, repo: string, ids: string[]): Promise<Record<string, AgentStatus>> {
   if (!env.SCHEDULER || ids.length === 0) return {};
+  const unavailable = () => Object.fromEntries(ids.map((id) => [id, { home: null, record: null, unavailable: true } satisfies AgentStatus]));
   try {
     const res = await env.SCHEDULER.get(env.SCHEDULER.idFromName("scheduler")).fetch("https://scheduler/agent-records", {
       method: "POST",
       body: JSON.stringify({ owner, repo, ids }),
     });
-    return res.ok ? (((await res.json()) as { records?: Record<string, AgentStatus> }).records ?? {}) : {};
-  } catch {
-    return {};
+    if (!res.ok) {
+      console.error(`agent records ${owner}/${repo}: status ${res.status}`);
+      return unavailable();
+    }
+    return ((await res.json()) as { records?: Record<string, AgentStatus> }).records ?? {};
+  } catch (e) {
+    console.error(`agent records ${owner}/${repo}:`, e instanceof Error ? e.message : String(e));
+    return unavailable();
   }
 }
 

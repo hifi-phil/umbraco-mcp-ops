@@ -357,6 +357,32 @@ describe("a repo's settings and switches", () => {
       expect(html).not.toContain("Raises today: 5");
     });
 
+    it("a Scheduler error or a throw shows every agent as status unavailable, and logs it", async () => {
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      const failing = (fetchRecords: () => Promise<Response>) =>
+        ({
+          idFromName: (n: string) => n,
+          get: () => ({ fetch: async (url: string) => (url.endsWith("/agents") ? Response.json({ agents: [{ id: "made-up" }] }) : fetchRecords()) }),
+        }) as unknown as DurableObjectNamespace;
+      for (const SCHEDULER of [failing(async () => new Response("no", { status: 500 })), failing(async () => { throw new Error("down"); })]) {
+        const html = await (await get(await withOn(["made-up"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
+        expect(html).toContain("Status unavailable");
+        expect(html).not.toContain("none yet");
+        expect(html).not.toContain("Raises today");
+      }
+      expect(err).toHaveBeenCalledTimes(2);
+      err.mockRestore();
+    });
+
+    it("an agent whose record couldn't be read says status unavailable but keeps its home issue link", async () => {
+      const SCHEDULER = sched({ "made-up": { home: 40, record: null, unavailable: true } });
+      const html = await (await get(await withOn(["made-up"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
+      expect(html).toContain("Status unavailable");
+      expect(html).toContain("issues/40");
+      expect(html).not.toContain("no home issue");
+      expect(html).not.toContain("none yet");
+    });
+
     it("adds no transitions query and no D1 prepare calls that grow with the log", async () => {
       const count = async (n: number) => {
         const db = await withOn(["made-up"]);

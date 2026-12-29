@@ -2,6 +2,7 @@
 // form to switch it) and its repository-level activity.
 
 import { controlText, type Control } from "../../controls";
+import type { AgentRecord } from "../../coordinate";
 import type { LogRow } from "../../db/transitions";
 import { ago, effectText, when } from "../model";
 import { Layout } from "./layout";
@@ -11,13 +12,8 @@ export type RepoControl = { control: Control; enabled: boolean; row: { updated_b
 /** One agent's home issue and record, as the Scheduler reads them (coordinate/types AgentRecord). */
 export type AgentStatus = {
   home: number | null;
-  record: {
-    date: string;
-    raises: number;
-    openIssues: number[];
-    homeIssue: number | null;
-    lastOutcome: { outcome: string; reason?: string; at: string } | null;
-  } | null;
+  record: Omit<AgentRecord, "raise"> | null;
+  unavailable?: boolean; // the read failed: neither the home issue nor the record can be trusted
 };
 export type AgentRow = { id: string; status: AgentStatus | null; raisesPerDay: number };
 
@@ -30,7 +26,7 @@ export function RepoPage({
   saved,
   activity,
   agents = [],
-  today = "",
+  today,
 }: {
   repo: string;
   controls: RepoControl[];
@@ -40,7 +36,7 @@ export function RepoPage({
   saved: string | null;
   activity: LogRow[];
   agents?: AgentRow[];
-  today?: string; // the Copenhagen date, for "raises today"
+  today: string; // the Copenhagen date, for "raises today"
 }) {
   const here = `/status?repo=${encodeURIComponent(full)}`;
   return (
@@ -92,6 +88,7 @@ export function RepoPage({
           <h2>Specialist agents</h2>
           <div class="box">
             {agents.map(({ id, status, raisesPerDay }) => {
+              const unavailable = status?.unavailable === true;
               const record = status?.record ?? null;
               const home = record?.homeIssue ?? status?.home ?? null;
               const last = record?.lastOutcome ?? null;
@@ -102,7 +99,11 @@ export function RepoPage({
                 <div class="control">
                   <div class="control-text">
                     <div class="control-name">{id}</div>
-                    <div class="sub">Home issue: {home === null ? "no home issue" : link(home)}</div>
+                    <div class="sub">Home issue: {home === null ? (unavailable ? "status unavailable" : "no home issue") : link(home)}</div>
+                    {unavailable ? (
+                      <div class="sub">Status unavailable: the last read failed, try again shortly.</div>
+                    ) : (
+                      <>
                     <div class="sub">
                       Last outcome:{" "}
                       {last ? (
@@ -120,6 +121,8 @@ export function RepoPage({
                     <div class="sub">
                       Raises today: {raises} of {raisesPerDay}
                     </div>
+                      </>
+                    )}
                   </div>
                 </div>
               );
