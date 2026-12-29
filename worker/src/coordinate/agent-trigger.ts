@@ -120,7 +120,7 @@ async function fireHeld(deps: Deps, input: CoordinateInput, labels: string[], ag
       pending.shift();
       if (applied.outcome === "applied") {
         fired.push(next.pr);
-        // After the fire, so one that failed is tried again. If this write throws, the fire went out but the PR is in neither list (harmless: it fired).
+        // After the fire, so one that failed is tried again. If this write throws, the fire went out but the PR is in neither list, so a redelivery of that merge is not deduped and fires a second run.
         await deps.setTriggered(agent, fired.slice(-MAX_TRIGGERED));
         if (isFresh) result = applied;
         wait = RUN_OUT; // its run is out now: the rest wait for its outcome
@@ -181,7 +181,7 @@ async function runOutWait(deps: Deps): Promise<string | null> {
   return (await agentRunOut(deps)) ? RUN_OUT : null;
 }
 
-/** An agent run on this home issue has ended (its outcome applied, or the watchdog expired it): fires the next held trigger, if any. The `firedAt` of the fire it started, or null. Contained: the Scheduler's pass releases it otherwise (while the agent still has a trigger and a switch on). */
+/** An agent run on this home issue has ended (its outcome applied, or the watchdog expired it): fires the next held trigger, if any. Returns the `firedAt` of the run now pending, or null when none is: nothing was held, nothing fired, the fire carries no `firedAt`, or the release failed before any fire went out. A release that throws after its fire went out still returns that fire's `firedAt` (re-read from the pending fire), so the caller records it. Contained: the Scheduler's pass releases it otherwise (while the agent still has a trigger and a switch on). */
 export async function releaseAfterRun(deps: Deps, input: CoordinateInput, labels: string[], agent: string): Promise<number | null> {
   try {
     if ((await deps.getHeld(agent)).length === 0) return null;
@@ -190,7 +190,13 @@ export async function releaseAfterRun(deps: Deps, input: CoordinateInput, labels
     return next?.run === ROUTINES.AGENT ? (next.firedAt ?? null) : null;
   } catch (e) {
     console.error(`${input.owner}/${input.repo}: releasing ${agent}'s held triggers after its run failed; the Scheduler's pass retries`, e instanceof Error ? e.message : e);
-    return null;
+    // The throw may have come after the fire went out. The ended run's pending fire is already cleared, so an agent fire pending now is the new run's.
+    try {
+      const next = await deps.getPendingFire();
+      return next?.run === ROUTINES.AGENT ? (next.firedAt ?? null) : null;
+    } catch {
+      return null;
+    }
   }
 }
 

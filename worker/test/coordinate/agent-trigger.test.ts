@@ -339,6 +339,26 @@ describe("the fire budget", () => {
     error.mockRestore();
   });
 
+  it("a release that throws after its fire went out still returns the new run's firedAt", async () => {
+    const d = homeDeps();
+    wait = null;
+    await coordinateWebhook(d, trigger(50));
+    await coordinateWebhook(d, trigger(51));
+    await d.clearPendingFire();
+    // The fire stamps its pending fire with a firedAt (the test double doesn't); then the write after it throws.
+    const setHeld = vi.spyOn(d, "setHeld").mockImplementationOnce(async () => {
+      const pending = await d.getPendingFire();
+      if (pending) await d.setPendingFire({ ...pending, firedAt: 1234 });
+      throw new Error("storage");
+    });
+    const error = quiet();
+    const next = await releaseAfterRun(d, input({ deliveryId: "", issueNumber: HOME, payload: { action: "x", agent: ID } }), labels, ID);
+    expect(fired(d)).toEqual([{ pr: 50 }, { pr: 51 }]);
+    expect(next).toBe(1234);
+    setHeld.mockRestore();
+    error.mockRestore();
+  });
+
   it("a held trigger whose switch has gone by the next pass is dropped with a log line, not fired", async () => {
     let on = true;
     const d = homeDeps({ agentSwitchedOn: vi.fn(async () => on) });
