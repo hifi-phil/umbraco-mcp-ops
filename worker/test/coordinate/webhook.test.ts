@@ -545,3 +545,36 @@ describe("coordinateWebhook — a closed issue", () => {
     expect(await coordinateWebhook(deps, msg)).toMatchObject({ outcome: "applied" });
   });
 });
+
+describe("a loop label added to a closed or merged PR (#721)", () => {
+  const labelOn = (label: string, pull_request: Record<string, unknown>) =>
+    input({ payload: { action: "pull_request.labeled", label: { name: label }, sender: { login: "phil", type: "User" as const }, pull_request } as never });
+
+  it("the rework label on a merged PR: dropped and logged as merged, no fire, no label", async () => {
+    const deps = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AUTO_REWORKING]) });
+    await coordinateWebhook(deps, labelOn(LABELS.AUTO_REWORKING, { merged: true, state: "closed" }));
+    expect(deps.fireRoutine).not.toHaveBeenCalled();
+    expect(deps.addLabel).not.toHaveBeenCalled();
+    expect(deps.logTransition).toHaveBeenCalledWith(expect.objectContaining({ droppedReason: "pr merged", run: null }));
+  });
+
+  it("the review label on a PR closed without merging: dropped as closed", async () => {
+    const deps = fakeDeps();
+    await coordinateWebhook(deps, labelOn(LABELS.AI_REVIEWING, { merged: false, state: "closed" }));
+    expect(deps.fireRoutine).not.toHaveBeenCalled();
+    expect(deps.logTransition).toHaveBeenCalledWith(expect.objectContaining({ droppedReason: "pr closed" }));
+  });
+
+  it("the merge label on a merged PR: no fire, no error", async () => {
+    const deps = fakeDeps();
+    const result = await coordinateWebhook(deps, labelOn(LABELS.AUTO_MERGING, { merged: true, state: "closed" }));
+    expect(result).toMatchObject({ outcome: "closed_issue" });
+    expect(deps.fireRoutine).not.toHaveBeenCalled();
+  });
+
+  it("an open PR is unaffected", async () => {
+    const deps = fakeDeps({ getLabels: vi.fn(async () => [LABELS.AUTO_REWORKING]) });
+    await coordinateWebhook(deps, labelOn(LABELS.AUTO_REWORKING, { merged: false, state: "open" }));
+    expect(deps.fireRoutine).toHaveBeenCalled();
+  });
+});

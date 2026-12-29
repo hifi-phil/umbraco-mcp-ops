@@ -135,6 +135,28 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   // (e2e #826, 06-10-2026). Reopen it first to retry.
   if (input.payload.action === "issues.labeled" && input.payload.issue?.state === "closed") return { outcome: "closed_issue", event };
 
+  // A label added to a closed or merged PR starts nothing and sets no state
+  // label (#721): a rework on a merged PR has nothing to do, and its watchdog
+  // then left LABELS.AI_STUCK on it. Logged with the reason; LABELS.AUTO_MERGING kept
+  // on a merged PR as the record of the merge lands here too: no fire, no error.
+  const pr = input.payload.pull_request;
+  if (input.payload.action === "pull_request.labeled" && (pr?.merged || pr?.state === "closed")) {
+    await deps.logTransition({
+      deliveryId: input.deliveryId || null,
+      actor: actorOf(input),
+      owner: input.owner,
+      repo: input.repo,
+      issueNumber: input.issueNumber,
+      fromState: "none",
+      event,
+      toEffect: null,
+      run: null,
+      droppedReason: pr.merged ? "pr merged" : "pr closed",
+      mode: depsFor(deps, event).mode,
+    });
+    return { outcome: "closed_issue", event };
+  }
+
   // These outcomes take a label off or swap it, so only a trusted author's
   // report counts (as for release_published).
   if (

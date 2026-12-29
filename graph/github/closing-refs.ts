@@ -13,3 +13,16 @@ export function closingIssues(body: string | null | undefined): number[] {
   for (const m of body.matchAll(CLOSING)) found.add(Number(m[1]));
   return [...found];
 }
+
+/** The issues a PR's description names without closing them (`Refs #N`, a
+ * bare `#N`): same-repo references minus the closing ones. */
+export function referencedIssues(body: string | null | undefined): number[] {
+  if (!body) return [];
+  const closing = new Set(closingIssues(body));
+  const found = new Set<number>();
+  for (const m of body.matchAll(/(?<![\w/&#])#(\d+)\b/g)) {
+    const n = Number(m[1]);
+    if (!closing.has(n)) found.add(n);
+  }
+  return [...found];
+}

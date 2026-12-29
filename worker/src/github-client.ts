@@ -423,6 +423,17 @@ export async function commitInTag(env: GitHubEnv, owner: string, repo: string, s
   return status === "ahead" || status === "identical";
 }
 
+/** Every open PR of the repo with its description. */
+export async function openPullBodies(env: GitHubEnv, owner: string, repo: string): Promise<{ number: number; body: string | null }[]> {
+  const found: { number: number; body: string | null }[] = [];
+  for (let page = 1; ; page++) {
+    const res = await gh(env, "GET", `/repos/${owner}/${repo}/pulls?state=open&per_page=100&page=${page}`);
+    const pulls = (await res.json()) as Array<{ number: number; body: string | null }>;
+    found.push(...pulls.map((p) => ({ number: p.number, body: p.body ?? null })));
+    if (pulls.length < 100) return found;
+  }
+}
+
 type ListedIssue = { number: number; updated_at: string; title: string; state: "open" | "closed"; body: string | null; labels: { name: string }[]; pull_request?: unknown };
 
 /** Every issue and PR carrying `label`, open ones only or closed too. */

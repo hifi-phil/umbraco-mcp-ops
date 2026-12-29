@@ -294,6 +294,9 @@ export type Deps = {
   forward(ref: IssueRef, payload: WebhookPayload, deliveryId: string): Promise<void>;
   // The open issues or PRs carrying `label` in a repo.
   openWithLabel(owner: string, repo: string, label: string): Promise<number[]>;
+  // The open PRs of a repo with their descriptions, for finding whether
+  // another PR still closes or names an issue.
+  openPullBodies(owner: string, repo: string): Promise<{ number: number; body: string | null }[]>;
   // Whether `ref` (a tag) contains commit `sha`.
   commitInTag(owner: string, repo: string, sha: string, tag: string): Promise<boolean>;
   // The merged PR, and its merge commit, that moved this issue to
@@ -523,7 +526,7 @@ export type CoordinateResult =
   | { outcome: "dropped_no_rule"; from: State; event: Event }
   | { outcome: "ignored"; from: State; event: Event } // a CONTEXTUAL_EVENT outside its states; not logged
   | { outcome: "stale_label"; event: Event } // the label was already gone when its webhook ran; not logged
-  | { outcome: "closed_issue"; event: Event } // a label added to a closed issue: nothing starts; not logged
+  | { outcome: "closed_issue"; event: Event } // a label added to a closed issue: nothing starts; not logged. On a closed or merged PR: nothing starts; logged as dropped
   | { outcome: "manual_override"; change: string; by: string | null } // a person edited a tracked label; logged
   | { outcome: "applied"; from: State; event: Event; rule: Rule };
 

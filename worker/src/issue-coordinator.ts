@@ -327,6 +327,7 @@ export class IssueCoordinator {
       openWithLabel: async (owner, repo, label) =>
         (await githubClient.openWithLabel(this.env, owner, repo, label)).map((i) => i.number),
       commitInTag: (owner, repo, sha, tag) => githubClient.commitInTag(this.env, owner, repo, sha, tag),
+      openPullBodies: (owner, repo) => githubClient.openPullBodies(this.env, owner, repo),
       getPullDetails: (owner, repo, pr) => githubClient.getPullDetails(this.env, owner, repo, pr),
       mergeTriageControls: async () => (ref ? mergeTriageControls(this.env.DB, ref.owner, ref.repo) : { on: false, policy: new Set() }),
       buildTriageControls: async () =>

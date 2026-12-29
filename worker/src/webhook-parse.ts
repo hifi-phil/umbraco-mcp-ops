@@ -70,7 +70,7 @@ export function toWebhookPayload(body: Record<string, unknown>, eventType: strin
     | undefined;
   const review = body.review as { state?: "approved" | "changes_requested" | "commented" } | undefined;
   const pullRequest = body.pull_request as
-    | { merged?: boolean; body?: string | null; merge_commit_sha?: string | null; labels?: { name?: string }[]; head?: { sha?: string } }
+    | { merged?: boolean; state?: string; body?: string | null; merge_commit_sha?: string | null; labels?: { name?: string }[]; head?: { sha?: string } }
     | undefined;
   const snapshot = (issue ?? pullRequest)?.labels;
   const checkSuite = body.check_suite as
@@ -106,6 +106,7 @@ export function toWebhookPayload(body: Record<string, unknown>, eventType: strin
     pull_request: pullRequest
       ? {
           merged: pullRequest.merged,
+          ...(typeof pullRequest.state === "string" ? { state: pullRequest.state } : {}),
           body: pullRequest.body ?? null,
           merge_commit_sha: pullRequest.merge_commit_sha ?? null,
           head_sha: pullRequest.head?.sha ?? null,
