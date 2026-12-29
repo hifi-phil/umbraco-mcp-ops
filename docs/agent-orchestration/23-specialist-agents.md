@@ -195,7 +195,7 @@ A specialist reviews only a PR built from an issue it raised: a different instan
 its own speciality. At most one agent reviews a PR.
 
 **The Worker picks the agent** when it fires review-loop (`worker/src/coordinate/agent-review.ts`, called by the
-review gate): it reads the issues the PR's description closes. The first that the App opened and that carries
+review gate): first it checks the repo's switches (the Worker's own D1, no GitHub call) and, with no `agent:<id>` switch on, reads nothing and fires as before #705. Otherwise it reads the issues the PR's description closes. The first that the App opened and that carries
 `<!-- specialist-agent:<id> -->` (the same check as the discussion's: `raisedBy`, and the issue's author is the App's
 bot) names the agent, if `agent:<id>` is switched on for the repo and its `agents.json` entry has the `review` hook.
 The fire text then names it, as an agent's own fire does:

@@ -16,6 +16,8 @@ const MAX_CLOSING_ISSUES = 10;
  * read throws, as the review gate's others do: the sweep tries again, rather than
  * the PR passing without a review it should have had. */
 export async function agentReviewing(deps: Deps, pr: IssueRef): Promise<string | null> {
+  // No agent on for the repo: no lookup at all, so a failed GitHub read can't delay a plain review.
+  if (!(await deps.anyAgentSwitchedOn())) return null;
   const bot = await deps.botLogin();
   if (bot === null) return null;
   const pull = await deps.getIssue(pr.owner, pr.repo, pr.issueNumber);

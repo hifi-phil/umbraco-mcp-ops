@@ -27,6 +27,7 @@ function reviewing({ issues, agents = [agent("one")], on = ["one"], over = {} }:
     botLogin: async () => BOT,
     getIssue: vi.fn(async (_o: string, _r: string, n: number) => issues[n] ?? null),
     agentSwitchedOn: vi.fn(async (id: string) => on.includes(id)),
+    anyAgentSwitchedOn: vi.fn(async () => on.length > 0),
     agentConfig: vi.fn(async (id: string) => agents.find((a) => a.id === id) ?? null),
     ...over,
   });
@@ -42,6 +43,14 @@ describe("the agent a review-loop fire names", () => {
     expect(d.logTransition).toHaveBeenCalledWith(
       expect.objectContaining({ event: EVENTS.REVIEW_CI_PASSED, run: ROUTINES.REVIEW_LOOP, toEffect: JSON.stringify({ kind: "noop", agent: "one" }) }),
     );
+  });
+
+  it("no agent switched on for the repo: no PR or issue is read, and the fire is the plain one", async () => {
+    const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, on: [], over: { getIssue: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) } });
+    await coordinateWebhook(d, green());
+    expect(d.getIssue).not.toHaveBeenCalled();
+    expect(fires()).toEqual([PLAIN_FIRE]);
+    expect(await d.getPendingFire()).not.toHaveProperty("reviewer");
   });
 
   it("a PR closing a person's issue: no agent, even with the agent on", async () => {

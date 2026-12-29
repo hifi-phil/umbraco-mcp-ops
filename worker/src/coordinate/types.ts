@@ -259,6 +259,8 @@ export type Deps = {
   agentConfig(id: string): Promise<Agent | null>;
   // Whether that agent is switched on for this item's repo.
   agentSwitchedOn(id: string): Promise<boolean>;
+  /** Whether any agent is switched on for the repo (the Worker's own D1, no GitHub call). */
+  anyAgentSwitchedOn(): Promise<boolean>;
   // The agent's record, on its home issue (DO storage).
   getAgentRecord(id: string): Promise<AgentRecord | null>;
   setAgentRecord(id: string, record: AgentRecord): Promise<void>;

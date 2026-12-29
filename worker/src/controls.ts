@@ -94,6 +94,11 @@ export async function agentSwitchedOn(db: D1Database, owner: string, repo: strin
   return (await reposWithControlOn(db, agentControl(id))).has(`${owner}/${repo}`.toLowerCase());
 }
 
+/** Whether any agent is switched on for a repo: one read of the Worker's own D1, no GitHub call. */
+export async function anyAgentSwitchedOn(db: D1Database, owner: string, repo: string): Promise<boolean> {
+  return (await controlsDb.forRepo(db, owner, repo)).some((r) => r.enabled === 1 && agentOfControl(r.control) !== null);
+}
+
 /** One repo's controls, each with its row if it was ever set (no row: its default):
  * the fixed ones, then one switch per agent in `agents` (the agents.json the
  * caller read; none is fine). */

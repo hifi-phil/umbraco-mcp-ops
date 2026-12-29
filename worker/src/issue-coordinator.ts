@@ -21,7 +21,7 @@
 // real elapsed-time alarm fire (vs. calling alarm() directly) — see
 // README.md.
 
-import { agentSwitchedOn, buildTriageControls, mergeTriageControls } from "./controls";
+import { agentSwitchedOn, anyAgentSwitchedOn, buildTriageControls, mergeTriageControls } from "./controls";
 import { fetchAgentsConfig, type AgentsEnv } from "./agents-config";
 import {
   coordinateWebhook,
@@ -260,6 +260,7 @@ export class IssueCoordinator {
         githubClient.findRaisedIssue(this.env, owner, repo, { title, marker, author: await botLogin() }),
       agentConfig: async (id: string) => (await fetchAgentsConfig(this.env)).agents.find((a) => a.id === id) ?? null,
       agentSwitchedOn: async (id: string) => (ref ? agentSwitchedOn(this.env.DB, ref.owner, ref.repo, id) : false),
+      anyAgentSwitchedOn: async () => (ref ? anyAgentSwitchedOn(this.env.DB, ref.owner, ref.repo) : false),
       getAgentRecord: async (id: string) => (await this.ctx.storage.get<AgentRecord>(`${AGENT_RECORD_KEY}:${id}`)) ?? null,
       setAgentRecord: async (id: string, record: AgentRecord) => {
         await this.ctx.storage.put(`${AGENT_RECORD_KEY}:${id}`, record);
