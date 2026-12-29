@@ -98,7 +98,8 @@ async function fireHeld(deps: Deps, input: CoordinateInput, labels: string[], ag
     await deps.setHeld(agent, rest.slice(-MAX_TRIGGERED));
   };
   while (rest.length > 0) {
-    const next = rest[0]!;
+    const next = rest[0];
+    if (!next) break;
     const key = keyOf(next.pr, next.line);
     if (!stillTriggers(config, input, next.line, on)) {
       rest.shift(); // its trigger, switch or line has gone
@@ -107,7 +108,7 @@ async function fireHeld(deps: Deps, input: CoordinateInput, labels: string[], ag
     const wait = await deps.fireBudget();
     if (wait !== null) {
       await save();
-      if (freshKey !== null && rest.some((h) => keyOf(h.pr, h.line) === freshKey)) {
+      if (fresh && freshKey !== null && rest.some((h) => keyOf(h.pr, h.line) === freshKey)) {
         await deps.logTransition({
           deliveryId: input.deliveryId || null,
           owner: input.owner,
@@ -115,7 +116,7 @@ async function fireHeld(deps: Deps, input: CoordinateInput, labels: string[], ag
           issueNumber: 0,
           fromState: "-",
           event: "agent_skipped",
-          toEffect: JSON.stringify({ agent, skipped: wait, pr: fresh!.pr, line: fresh!.line, held: true }),
+          toEffect: JSON.stringify({ agent, skipped: wait, pr: fresh.pr, line: fresh.line, held: true }),
           run: ROUTINES.AGENT,
           droppedReason: wait,
           mode: "enforce",
