@@ -159,4 +159,43 @@ describe("the agent a review-loop fire names", () => {
     expect(fires()).toEqual([]);
     expect(d.unmarkSeenDelivery).toHaveBeenCalled();
   });
+
+  describe("the skip log, when an agent is on but none is picked", () => {
+    const skipped = async (setup: Parameters<typeof reviewing>[0]) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const { d, fires } = reviewing(setup);
+        await coordinateWebhook(d, green());
+        expect(fires()).toEqual([PLAIN_FIRE]);
+        return warn.mock.calls.map((c) => String(c[0]));
+      } finally {
+        warn.mockRestore();
+      }
+    };
+
+    it.each([
+      ["no App login", { issues: { 412: closing(7), 7: raised("one") }, over: { botLogin: async () => null } }, "the App's login is unknown"],
+      ["no closing issue", { issues: { 412: { state: "open", body: "No issue.", author: "someone" } } }, "closes no issue"],
+      ["no App-opened marked issue", { issues: { 412: closing(7), 7: raised("one", { author: "a-person" }) } }, "no closing issue the App opened"],
+      ["agent off", { issues: { 412: closing(7), 7: raised("one") }, on: ["two"] }, "#7: agent one is off"],
+      ["no review hook", { issues: { 412: closing(7), 7: raised("one") }, agents: [agent("one", { hooks: ["raise"] })] }, "#7: agent one has no review hook"],
+    ] as const)("%s: logs the reason", async (_name, setup, reason) => {
+      const logs = await skipped(setup as Parameters<typeof reviewing>[0]);
+      expect(logs).toHaveLength(1);
+      expect(logs[0]).toContain("specialist review skipped for hifi-phil/umbraco-mcp-ops#412");
+      expect(logs[0]).toContain(reason);
+    });
+
+    it("no agent on for the repo: nothing is logged", async () => {
+      expect(await skipped({ issues: { 412: closing(7), 7: raised("one") }, on: [] })).toEqual([]);
+    });
+
+    it("an agent is picked: nothing is logged", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { d } = reviewing({ issues: { 412: closing(7), 7: raised("one") } });
+      await coordinateWebhook(d, green());
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+  });
 });

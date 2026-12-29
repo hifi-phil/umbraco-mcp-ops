@@ -18,18 +18,30 @@ const MAX_CLOSING_ISSUES = 10;
 export async function agentReviewing(deps: Deps, pr: IssueRef): Promise<string | null> {
   // No agent on for the repo: no lookup at all, so a failed GitHub read can't delay a plain review.
   if (!(await deps.anyAgentSwitchedOn())) return null;
+  const ref = `${pr.owner}/${pr.repo}#${pr.issueNumber}`;
+  const skip = (reason: string): null => {
+    console.warn(`specialist review skipped for ${ref}: ${reason}`);
+    return null;
+  };
   const bot = await deps.botLogin();
-  if (bot === null) return null;
+  if (bot === null) return skip("the App's login is unknown");
   const pull = await deps.getIssue(pr.owner, pr.repo, pr.issueNumber);
-  if (!pull) throw new Error(`${pr.owner}/${pr.repo}#${pr.issueNumber}: PR not readable`);
+  if (!pull) throw new Error(`${ref}: PR not readable`);
   // Capped: the body is a PR author's, and each ref costs a GitHub read.
-  for (const n of closingIssues(pull.body).slice(0, MAX_CLOSING_ISSUES)) {
+  const refs = closingIssues(pull.body).slice(0, MAX_CLOSING_ISSUES);
+  if (refs.length === 0) return skip("the PR closes no issue");
+  const passedOver: string[] = [];
+  for (const n of refs) {
     const issue = await deps.getIssue(pr.owner, pr.repo, n);
     // The marker is text anyone can write: only an issue the App opened counts as an agent's.
     const agent = issue?.author && issue.author === bot ? raisedBy(issue.body) : null;
     if (!agent) continue;
-    if (!(await deps.agentSwitchedOn(agent))) continue;
+    if (!(await deps.agentSwitchedOn(agent))) {
+      passedOver.push(`#${n}: agent ${agent} is off`);
+      continue;
+    }
     if ((await deps.agentConfig(agent))?.hooks.includes("review")) return agent;
+    passedOver.push(`#${n}: agent ${agent} has no review hook`);
   }
-  return null;
+  return skip(passedOver.length ? `closing issues passed over (${passedOver.join("; ")})` : "no closing issue the App opened with an agent marker");
 }
