@@ -1,46 +1,41 @@
 // A specialist agent fired by an event on the repo (23-specialist-agents.md),
 // not its schedule: today, a PR merged into the branch its `trigger` names
 // (agents.json: {"event": "pr_merged", "base": "dev"}). The merged PR's item
-// hands each such agent's home issue one `agent_triggered` per version line the
-// repo lists for it (`repos["owner/repo"].lines`); the home issue fires the
-// agent for that PR and line, once. Which agents exist and what they do on it
-// is data and the skill's: nothing here names one.
+// hands each such agent's home issue one `agent_triggered`; the home issue fires
+// the agent for that PR, once. Which agents exist and what they do on a PR
+// (including which ones need no work) is data and the skill's: nothing here names one.
 
-import { linesOf, type Agent } from "@orchestrator/graph/agents";
+import type { Agent } from "@orchestrator/graph/agents";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { applyEvent } from "./apply";
 import type { CoordinateInput, CoordinateResult, Deps, HeldTrigger } from "./types";
 
-/** The head branch of the main -> dev sync PR (.github/workflows/sync-main-to-dev.yml): a merge, not work. */
-export const SYNC_BRANCH = "chore/merge-main-to-dev";
-/** How many fired (PR, line) keys a home issue remembers. */
+/** How many fired PR numbers, and how many held triggers, a home issue remembers. */
 export const MAX_TRIGGERED = 200;
 
-const keyOf = (pr: number, line: string) => `${pr}:${line}`;
-
-/** A PR merged: the agents it triggers, each home issue handed one fire per line. The home issue dedupes a repeat. A failure is the caller's to contain (it must not fail the merged PR's other work). */
+/** A PR merged: each agent it triggers has its home issue handed one fire. The home issue dedupes a repeat. One agent's failure is logged and doesn't stop the next; the caller contains the rest (it must not fail the merged PR's other work). */
 export async function handOffAgentTriggers(deps: Deps, input: CoordinateInput): Promise<void> {
   const pr = input.payload.pull_request;
   const base = pr?.base_ref;
-  if (!pr?.merged || !base || pr.head_ref === SYNC_BRANCH) return;
+  if (!pr?.merged || !base) return;
   const number = pr.number ?? input.issueNumber; // the item is the PR
   if (!(await deps.anyAgentEverSet())) return;
   for (const agent of await triggeredBy(deps, base)) {
-    if (!(await deps.agentSwitchedOn(agent.id))) continue;
-    const lines = linesOf(agent, input.owner, input.repo);
-    if (lines.length === 0) continue;
-    const home = await deps.agentHome(agent.id);
-    if (home === null) {
-      console.error(`${input.owner}/${input.repo}: ${agent.id} is triggered by PR #${number} but has no open home issue; not fired`);
-      continue;
-    }
-    for (const line of lines) {
+    try {
+      if (!(await deps.agentSwitchedOn(agent.id))) continue;
+      const home = await deps.agentHome(agent.id);
+      if (home === null) {
+        console.error(`${input.owner}/${input.repo}: ${agent.id} is triggered by PR #${number} but has no open home issue; not fired`);
+        continue;
+      }
       await deps.forward(
         { owner: input.owner, repo: input.repo, issueNumber: home },
-        { action: "orchestrator.agent_triggered", agent: agent.id, agentTrigger: { pr: number, title: pr.title ?? "", line } },
-        `${input.deliveryId || "worker"}:agent:${agent.id}:${line}`,
+        { action: "orchestrator.agent_triggered", agent: agent.id, agentTrigger: { pr: number, title: pr.title ?? "" } },
+        `${input.deliveryId || "worker"}:agent:${agent.id}`,
       );
+    } catch (e) {
+      console.error(`${input.owner}/${input.repo}: handing PR #${number} to ${agent.id} failed; not retried`, e);
     }
   }
 }
@@ -50,19 +45,20 @@ async function triggeredBy(deps: Deps, base: string): Promise<Agent[]> {
   return (await deps.agentsConfig()).filter((a) => a.trigger?.event === "pr_merged" && a.trigger.base === base);
 }
 
-/** The home issue got an agent_triggered: fires the agent for that PR and line, unless it already was (the last MAX_TRIGGERED are kept), or the agent's trigger or switch has gone. Under the fire budget it is held instead, behind any older held one, and fired once the budget allows. */
+/** The home issue got an agent_triggered: fires the agent for that PR, unless it already was (the last MAX_TRIGGERED are kept), or the agent's trigger or switch has gone. The fire waits (held, behind any older held one) when the fire budget has no room or the home issue can't take it now; the Scheduler's pass or the next trigger fires it. */
 export async function agentTriggered(deps: Deps, input: CoordinateInput, labels: string[]): Promise<CoordinateResult> {
   const agent = input.payload.agent;
   const trigger = input.payload.agentTrigger;
   if (!agent || !trigger) return { outcome: "no_event" };
-  const config = await deps.agentConfig(agent);
-  if (!stillTriggers(config, input, trigger.line, await deps.agentSwitchedOn(agent))) return { outcome: "no_event" };
-  const key = keyOf(trigger.pr, trigger.line);
+  if (!(await stillTriggers(deps, agent))) {
+    console.error(`${input.owner}/${input.repo}: PR #${trigger.pr} no longer triggers ${agent} (trigger or switch gone); not fired`);
+    return { outcome: "no_event" };
+  }
   const [fired, held] = await Promise.all([deps.getTriggered(agent), deps.getHeld(agent)]);
-  if (fired.includes(key) || held.some((h) => keyOf(h.pr, h.line) === key)) return { outcome: "deduped" };
-  const next = { pr: trigger.pr, title: trigger.title ?? "", line: trigger.line };
+  if (fired.includes(trigger.pr) || held.some((h) => h.pr === trigger.pr)) return { outcome: "deduped" };
+  const next: HeldTrigger = { pr: trigger.pr, title: trigger.title ?? "" };
   // Shadow mode sends nothing, so there is no budget to spend and nothing to hold.
-  if (!deps.enforced(EVENTS.AGENT_TRIGGERED)) return applyEvent(deps, input, EVENTS.AGENT_TRIGGERED, labels, { agent, pr: next.pr, line: next.line });
+  if (!deps.enforced(EVENTS.AGENT_TRIGGERED)) return applyEvent(deps, input, EVENTS.AGENT_TRIGGERED, labels, { agent, pr: next.pr });
   return fireHeld(deps, input, labels, agent, [...held, next], next);
 }
 
@@ -72,77 +68,93 @@ export async function releaseHeld(deps: Deps, input: CoordinateInput, labels: st
   if (held.length === 0 || !deps.enforced(EVENTS.AGENT_TRIGGERED)) return [];
   await fireHeld(deps, input, labels, agent, held, null);
   const fired = new Set(await deps.getTriggered(agent));
-  return held.filter((h) => fired.has(keyOf(h.pr, h.line)));
+  return held.filter((h) => fired.has(h.pr));
 }
 
-/** Whether the agent's trigger, switch and this line are still there. */
-function stillTriggers(config: Agent | null, input: CoordinateInput, line: string, on: boolean): config is Agent {
-  return config?.trigger?.event === "pr_merged" && on && linesOf(config, input.owner, input.repo).includes(line);
+/** Whether the agent's trigger and switch are still there. */
+async function stillTriggers(deps: Deps, agent: string): Promise<boolean> {
+  const config = await deps.agentConfig(agent);
+  return config?.trigger?.event === "pr_merged" && (await deps.agentSwitchedOn(agent));
 }
 
 /**
  * Fires `queue` (the held triggers, oldest first, with a new one last) one at a time, re-checking the budget before each.
- * Stops at the first that must wait (it and the rest stay held, bounded to MAX_TRIGGERED), or that the rules didn't
- * apply (nothing was fired). One whose agent trigger, switch or line has gone is dropped. `fresh` is
- * the trigger this call was made for: the result is its own, and its holding is logged once, here.
+ * A trigger stays held, in order, when the budget has no room (or can't be read: unknown is not "none") and when the rules
+ * didn't apply the fire (the home issue carries another loop's label); the rest of the queue still gets its turn, so one
+ * stuck trigger blocks none. One whose agent trigger or switch has gone is dropped, with a log line. Held ones are
+ * bounded to MAX_TRIGGERED, oldest dropped with a log line. `fresh` is the trigger this call was made for: the result is
+ * its own, and its holding is logged once, here.
  */
 async function fireHeld(deps: Deps, input: CoordinateInput, labels: string[], agent: string, queue: HeldTrigger[], fresh: HeldTrigger | null): Promise<CoordinateResult> {
   const fired = await deps.getTriggered(agent);
-  const config = await deps.agentConfig(agent);
-  const on = await deps.agentSwitchedOn(agent);
+  const where = `${input.owner}/${input.repo}: ${agent}`;
+  const pending = [...queue];
+  const kept: HeldTrigger[] = [];
   let result: CoordinateResult = { outcome: "no_event" };
-  const freshKey = fresh && keyOf(fresh.pr, fresh.line);
-  const rest = [...queue];
-  const save = async () => {
-    if (rest.length > MAX_TRIGGERED) console.error(`${input.owner}/${input.repo}: ${agent} holds more than ${MAX_TRIGGERED} triggers; dropping the oldest`);
-    await deps.setHeld(agent, rest.slice(-MAX_TRIGGERED));
-  };
-  while (rest.length > 0) {
-    const next = rest[0];
-    if (!next) break;
-    const key = keyOf(next.pr, next.line);
-    if (!stillTriggers(config, input, next.line, on)) {
-      rest.shift(); // its trigger, switch or line has gone
-      continue;
-    }
-    const wait = await deps.fireBudget();
-    if (wait !== null) {
-      await save();
-      if (fresh && freshKey !== null && rest.some((h) => keyOf(h.pr, h.line) === freshKey)) {
-        await deps.logTransition({
-          deliveryId: input.deliveryId || null,
-          owner: input.owner,
-          repo: input.repo,
-          issueNumber: 0,
-          fromState: "-",
-          event: "agent_skipped",
-          toEffect: JSON.stringify({ agent, skipped: wait, pr: fresh.pr, line: fresh.line, held: true }),
-          run: ROUTINES.AGENT,
-          droppedReason: wait,
-          mode: "enforce",
-          actor: "worker",
-        });
-        return { outcome: "held", reason: wait };
+  let wait: string | null = null; // why nothing more can be fired this pass
+  let freshWhy: string | null = null; // why the fresh trigger is held
+  try {
+    while (pending.length > 0) {
+      const next = pending[0] as HeldTrigger; // taken off only once dealt with, so a throw loses nothing
+      const isFresh = next === fresh;
+      if (!(await stillTriggers(deps, agent))) {
+        console.error(`${where}: PR #${next.pr} no longer triggers it (trigger or switch gone); dropped`);
+        pending.shift();
+        continue;
       }
-      return result;
+      if (wait === null) wait = await budgetWait(deps);
+      if (wait !== null) {
+        pending.shift();
+        kept.push(next);
+        if (isFresh) freshWhy = wait;
+        continue;
+      }
+      // The fire reads the PR from the payload (apply.ts): each held one gets its own.
+      const own: CoordinateInput = { ...input, payload: { ...input.payload, agent, agentTrigger: next } };
+      const applied = await applyEvent(deps, own, EVENTS.AGENT_TRIGGERED, labels, { agent, pr: next.pr });
+      pending.shift();
+      if (applied.outcome === "applied") {
+        fired.push(next.pr);
+        // After the fire, so one that failed is tried again; a crash between the two repeats the fire.
+        await deps.setTriggered(agent, fired.slice(-MAX_TRIGGERED));
+        if (isFresh) result = applied;
+        continue;
+      }
+      // Nothing was fired and nothing will redeliver: keep it for the next pass.
+      console.error(`${where}: PR #${next.pr} not fired (${applied.outcome}); held`);
+      kept.push(next);
+      if (isFresh) freshWhy = `not fired: ${applied.outcome}`;
     }
-    // The fire reads the PR and line from the payload (apply.ts): each held one gets its own.
-    const own: CoordinateInput = { ...input, payload: { ...input.payload, agent, agentTrigger: next } };
-    const applied = await applyEvent(deps, own, EVENTS.AGENT_TRIGGERED, labels, { agent, pr: next.pr, line: next.line });
-    if (key === freshKey) result = applied;
-    if (applied.outcome !== "applied") {
-      // Nothing was fired. One already held stays held for the next pass; the new one isn't kept, as before
-      // the budget: the rules dropped it, so its redelivery (the claim is released) must be able to fire it.
-      if (freshKey !== null) rest.splice(0, rest.length, ...rest.filter((h) => keyOf(h.pr, h.line) !== freshKey));
-      await save();
-      return key === freshKey ? applied : result.outcome === "no_event" ? applied : result;
-    }
-    rest.shift();
-    fired.push(key);
-    // After the fire, so one that failed is tried again; a crash between the two repeats the fire.
-    await deps.setTriggered(agent, fired.slice(-MAX_TRIGGERED));
-    await save();
+  } finally {
+    // Whatever stopped us (a throw included), nothing taken off the queue is lost.
+    const all = [...kept, ...pending];
+    if (all.length > MAX_TRIGGERED) console.error(`${where} holds more than ${MAX_TRIGGERED} triggers; dropping the oldest`);
+    await deps.setHeld(agent, all.slice(-MAX_TRIGGERED));
   }
-  await save();
+  if (fresh && freshWhy !== null) {
+    await deps.logTransition({
+      deliveryId: input.deliveryId || null,
+      owner: input.owner,
+      repo: input.repo,
+      issueNumber: 0,
+      fromState: "-",
+      event: "agent_skipped",
+      toEffect: JSON.stringify({ agent, skipped: freshWhy, pr: fresh.pr, held: true }),
+      run: ROUTINES.AGENT,
+      droppedReason: freshWhy,
+      mode: "enforce",
+      actor: "worker",
+    });
+    return { outcome: "held", reason: freshWhy };
+  }
   return result;
+}
+
+/** Why the repo has no room for a fire now, or null. An unreadable budget is a wait too: the trigger is held, not lost. */
+async function budgetWait(deps: Deps): Promise<string | null> {
+  try {
+    return await deps.fireBudget();
+  } catch (e) {
+    return `fire budget unreadable: ${e instanceof Error ? e.message : String(e)}`;
+  }
 }

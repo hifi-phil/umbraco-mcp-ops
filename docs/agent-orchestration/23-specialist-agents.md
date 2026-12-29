@@ -44,7 +44,7 @@ Agents are data, in `plugins/specialist-agents/agents.json` in this repo:
 | `hooks` | `raise`, `discuss` and `review`. |
 | `budget` | `raisesPerDay` and `openIssues`: how many issues it may raise in a day, and have open at once, on each repo. Whole numbers; one left out is 1. |
 | `trigger` | Optional. An event that fires the agent besides its schedule: `{"event": "pr_merged", "base": "dev"}`, a PR merged into `base` (see *Fired by an event*). |
-| `repos` | Optional. Config for one repo, `"owner/repo": {…}`; `lines` (`["v18", "v17"]`) are the version lines an event-triggered agent works on that repo. It doesn't limit where an agent runs: the switch does. |
+| `repos` | Optional. Config for one repo, `"owner/repo": {…}`. It doesn't limit where an agent runs: the switch does. |
 
 - **The Worker reads it at run time** from `main` of this repo (`AGENTS_CONFIG_REPO`, default
   `hifi-phil/umbraco-mcp-ops`) through the contents API, the ref the skills are released from, so an
@@ -113,24 +113,28 @@ next alarm. On a quiet repo a run can start up to an hour late.
 
 ### Fired by an event
 
-An agent with a `trigger` is also fired when a PR merges into the trigger's `base`. The merged PR's item
-(`coordinate/agent-trigger.ts`), for each such agent that is switched on for the repo and has `lines` there,
-hands its home issue one `agent_triggered` per line, carrying the PR number, its title and the line. The home
-issue fires `route=agent agent=<id> repo=<owner/repo> number=<home> pr=<n> line=<vN>`. Skipped: merges into any other base (so ports, which merge
-into `v<N>/dev`, and release PRs, which merge into `main`), and the main→dev sync PR (head branch
-`chore/merge-main-to-dev`). One fire per (PR, line): the home issue keeps the last 200 in its DO storage, and a
-redelivery with the same delivery id is deduped as for any hand-off. A fire that fails is not recorded, so its
-redelivery fires again. The fire is **held under the fire budget** (below): the trigger waits in the home issue's
-DO storage (`agentHeld:<id>`, the last 200, oldest first) and is fired when the budget allows, at the latest from
-the Scheduler's next agent pass, which asks the home issue to release them whatever the agent's hour. Held
-triggers fire one at a time, oldest first, with the budget re-checked before each, and a new trigger waits behind
-an older held one. A held key is deduped like a fired one, and one whose `agents.json` trigger, switch or line
-has gone by then is dropped. Holding is logged once as `agent_skipped`, with the reason. In shadow mode nothing
-is sent, so nothing is held. Known limit: lines fired together overlap on one home issue, which tracks one pending
-fire, so only the last is watched by the watchdog; their outcomes are not deduped against each other, so each
-line's outcome applies. Also skipped, with only a `console.error` and no retry: an agent with no open home issue.
-An agent whose `agents.json` trigger, switch or line has gone by the time the home issue reads the fire is
-dropped without a log row (`no_event`). A hand-off that throws is logged and does not fail the merged PR's other work.
+An agent with a `trigger` is also fired when a PR merges into the trigger's `base`. The Worker fires the agent once
+per merged PR; what the agent does with it (a PR that needs no work, a port to carry, an issue to raise) is the agent's
+decision, and it raises issues the normal way. The merged PR's item (`coordinate/agent-trigger.ts`), for each such
+agent that is switched on for the repo, hands its home issue one `agent_triggered`, carrying the PR number and its
+title. The home issue fires `route=agent agent=<id> repo=<owner/repo> number=<home> pr=<n>`. Skipped: merges into any
+other base. One fire per PR: the home issue keeps the last 200 PR numbers in its DO storage, and a redelivery with the
+same delivery id is deduped as for any hand-off.
+
+The fire is **held under the fire budget** (below): the trigger waits in the home issue's DO storage
+(`agentHeld:<id>`, the last 200, oldest first) and is fired when the budget allows, at the latest from the Scheduler's
+next agent pass, which asks the home issue to release them whatever the agent's hour. Held triggers fire one at a time,
+oldest first, with the budget re-checked before each, and a new trigger waits behind an older held one. A held PR is
+deduped like a fired one. A trigger also stays held, and is logged, when the budget can't be read or when the home issue
+is on another loop's label so the fire isn't applied; one stuck trigger doesn't block the ones behind it. One whose
+`agents.json` trigger or switch has gone by then is dropped, with a `console.error` naming the PR. Holding is logged
+once as `agent_skipped`, with the reason. In shadow mode nothing is sent, so nothing is held.
+
+Known limits: PRs fired together overlap on one home issue, which tracks one pending fire, so only the last is watched
+by the watchdog; their outcomes are not deduped against each other, so each PR's outcome applies (a triggered run's
+outcome reported by both carriers can apply twice). A hand-off that fails (an agent with no open home issue, or a
+throw) is logged with a `console.error` naming the agent and PR, and is not retried; the other agents of that merge
+still get theirs, and the merged PR's other work is unaffected.
 
 ## The fire budget
 

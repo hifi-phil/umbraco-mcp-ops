@@ -310,7 +310,7 @@ export class Scheduler {
           if (agent.trigger) {
             const [o, r] = full.split("/") as [string, string];
             try {
-              for (const h of await this.releaseHeld(o, r, agent)) summary.fired.push(`${full} ${agent.id} PR #${h.pr} ${h.line}`);
+              for (const h of await this.releaseHeld(o, r, agent)) summary.fired.push(`${full} ${agent.id} PR #${h.pr}`);
             } catch (e) {
               // Not the daily fire's loss: it is recorded, and the next pass releases them.
               summary.errors.push(`${full} ${agent.id}: held triggers: ${errorText(e)}`);

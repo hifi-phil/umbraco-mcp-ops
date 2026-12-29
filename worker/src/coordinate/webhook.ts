@@ -56,7 +56,7 @@ export async function coordinateWebhook(
     // "deduped" there means "already fired". A drop (the labels moved
     // between its check and this read) fired nothing, so release the claim:
     // otherwise the next alarm reads "deduped" and records a run that never was.
-    // The same holds for the id of an agent_triggered forward (<delivery>:agent:<id>:<line>): a drop fired nothing, so its redelivery must be able to.
+    // The same holds for the id of an agent_triggered forward (<delivery>:agent:<id>): a drop fired nothing, so its redelivery must be able to.
     if ((input.deliveryId.startsWith("agent:") || input.deliveryId.includes(":agent:")) && result.outcome !== "applied" && result.outcome !== "deduped") {
       await deps.unmarkSeenDelivery(input.deliveryId);
     }

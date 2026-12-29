@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { linesOf, agentControl, agentOfControl, capsOf, copenhagen, homeIssue, homeMarker, isAgentId, isDue, parseAgents, raisedBody, raisedBy } from "./agents";
+import { agentControl, agentOfControl, capsOf, copenhagen, homeIssue, homeMarker, isAgentId, isDue, parseAgents, raisedBody, raisedBy } from "./agents";
 
 describe("parseAgents — agents.json, checked", () => {
   it("reads a valid entry, with defaults for what it leaves out", () => {
@@ -158,25 +158,18 @@ describe("isDue — once a day, from the hour, in Copenhagen", () => {
   });
 });
 
-describe("an event trigger and a repo's lines", () => {
+describe("an event trigger", () => {
   const agent = (extra: Record<string, unknown>) => parseAgents(JSON.stringify([{ id: "made-up", ...extra }]));
 
-  it("reads a pr_merged trigger and a repo's lines", () => {
-    const { agents, errors } = agent({ trigger: { event: "pr_merged", base: "dev" }, repos: { "O/R": { lines: ["v18", "v17"] } } });
+  it("reads a pr_merged trigger", () => {
+    const { agents, errors } = agent({ trigger: { event: "pr_merged", base: "dev" } });
     expect(errors).toEqual([]);
     expect(agents[0]?.trigger).toEqual({ event: "pr_merged", base: "dev" });
-    expect(linesOf(agents[0]!, "o", "r")).toEqual(["v18", "v17"]); // owner and repo in any case
-    expect(linesOf(agents[0]!, "o", "other")).toEqual([]);
   });
 
-  it("skips an entry with another event, no base, or lines that aren't version lines", () => {
-    for (const bad of [{ trigger: { event: "pr_opened", base: "dev" } }, { trigger: { event: "pr_merged" } }, { trigger: "dev" }, { repos: { "o/r": { lines: ["v18/dev"] } } }, { repos: { "o/r": { lines: "v18" } } }]) {
+  it("skips an entry with another event, no base, or a trigger that isn't an object", () => {
+    for (const bad of [{ trigger: { event: "pr_opened", base: "dev" } }, { trigger: { event: "pr_merged" } }, { trigger: "dev" }]) {
       expect(agent(bad).agents, JSON.stringify(bad)).toEqual([]);
     }
-  });
-
-  it("an agent with no lines for a repo has none", () => {
-    expect(linesOf({}, "o", "r")).toEqual([]);
-    expect(linesOf({ repos: { "o/r": {} } }, "o", "r")).toEqual([]);
   });
 });

@@ -121,7 +121,7 @@ const RECONCILE_REPORTED_KEY = "reconcileReported";
 const COMPLETED_KEY = "completed";
 const APPLIED_OUTCOME_KEY = "appliedOutcome"; // per routine ("appliedOutcome:<run>"): the last outcome applied for its fire (outcome-dedupe.ts)
 const AGENT_RECORD_KEY = "agentRecord"; // per agent ("agentRecord:<id>"), on its home issue: its caps' counts and last outcome
-const TRIGGERED_KEY = "agentTriggered"; // per agent ("agentTriggered:<id>"), on its home issue: the (PR, line) keys it was last fired for
+const TRIGGERED_KEY = "agentTriggered"; // per agent ("agentTriggered:<id>"), on its home issue: the PR numbers it was last fired for
 const HELD_KEY = "agentHeld"; // per agent ("agentHeld:<id>"), on its home issue: the triggers held back by the fire budget, oldest first
 const REVIEW_AGENT_KEY = "reviewAgent"; // the specialist agent that raised this issue, or whose issue this PR was built for
 const CLOSED_KEY = "closedOnGitHub"; // its status row stays gone until reopened
@@ -326,8 +326,8 @@ export class IssueCoordinator {
         const homes = await githubClient.issuesWithMarker(this.env, ref.owner, ref.repo, LABELS.AI_AGENT, homeMarker(id));
         return homes.find((h) => h.open)?.number ?? null;
       },
-      getTriggered: async (id: string) => (await this.ctx.storage.get<string[]>(`${TRIGGERED_KEY}:${id}`)) ?? [],
-      setTriggered: async (id: string, keys: string[]) => {
+      getTriggered: async (id: string) => (await this.ctx.storage.get<number[]>(`${TRIGGERED_KEY}:${id}`)) ?? [],
+      setTriggered: async (id: string, keys: number[]) => {
         await this.ctx.storage.put(`${TRIGGERED_KEY}:${id}`, keys);
       },
       getHeld: async (id: string) => (await this.ctx.storage.get<HeldTrigger[]>(`${HELD_KEY}:${id}`)) ?? [],
@@ -358,7 +358,7 @@ export class IssueCoordinator {
       setAgentRecord: async (id: string, record: AgentRecord) => {
         await this.ctx.storage.put(`${AGENT_RECORD_KEY}:${id}`, record);
       },
-      fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number; line: string }) => {
+      fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number }) => {
         // The run's log_token (work-log.ts), good for twice its watchdog. merge-flow gets none (routineGetsLogToken).
         const secret = this.env.ROUTINE_SIGNAL_SECRET;
         const token = secret && routineGetsLogToken(routine)

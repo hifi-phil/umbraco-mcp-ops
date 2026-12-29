@@ -112,7 +112,6 @@ export function toWebhookPayload(body: Record<string, unknown>, eventType: strin
           head_sha: pullRequest.head?.sha ?? null,
           // The base and head branch, the number and the title: a merge into a branch is handed to the agents triggered by it.
           base_ref: pullRequest.base?.ref ?? null,
-          head_ref: pullRequest.head?.ref ?? null,
           ...(typeof pullRequest.number === "number" ? { number: pullRequest.number } : {}),
           ...(typeof pullRequest.title === "string" ? { title: pullRequest.title } : {}),
         }

@@ -221,7 +221,7 @@ export async function applyEvent(
       // An agent's fire names which agent (the event's payload; translate() checked it).
       const agent = rule.run === ROUTINES.AGENT ? (input as Partial<CoordinateInput>).payload?.agent : undefined;
       const triggered = agent ? (input as Partial<CoordinateInput>).payload?.agentTrigger : undefined;
-      const whose = { ...(agent ? { agent } : {}), ...(triggered ? { trigger: { pr: triggered.pr, line: triggered.line } } : {}), ...reviewers };
+      const whose = { ...(agent ? { agent } : {}), ...(triggered ? { trigger: { pr: triggered.pr } } : {}), ...reviewers };
       fired = watched ? await fireWatched(deps, input, rule.run, whose) : await fireUnwatched(deps, input, rule.run, whose);
     } catch (e) {
       await reportRefusedFire(deps, input, { deliveryId, actor, mode, current, event, rule }, e);

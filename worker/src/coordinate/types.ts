@@ -39,8 +39,8 @@ export const LABEL_JUST_ADDED_BY: Partial<Record<Event, Label>> = {
   [EVENTS.LABELLED_AI_REVIEWING]: LABELS.AI_REVIEWING,
 };
 
-/** A merged PR and version line an event-triggered agent is waiting to be fired for. */
-export type HeldTrigger = { pr: number; title: string; line: string };
+/** A merged PR an event-triggered agent is waiting to be fired for. */
+export type HeldTrigger = { pr: number; title: string };
 
 export type TransitionRow = {
   // The GitHub delivery (X-GitHub-Delivery) that caused this row; null for
@@ -93,8 +93,8 @@ export type PendingFire = {
   run: string;
   // Which specialist agent an agent fire is for (graph/agents.ts): the fire text names it.
   agent?: string;
-  // The merged PR and version line an event-triggered agent fire is for (agent-trigger.ts): the fire text names them as `pr=` and `line=`.
-  trigger?: { pr: number; line: string };
+  // The merged PR an event-triggered agent fire is for (agent-trigger.ts): the fire text names it as `pr=`.
+  trigger?: { pr: number };
   // The specialist agent a review-loop fire asks for a review (agent-review.ts): the fire text names it as `agent=`.
   reviewer?: string;
   // The last "process" heartbeat for this attempt (03-components.md §3.4),
@@ -278,9 +278,9 @@ export type Deps = {
   setReviewAgentOf(issueNumber: number, agent: string): Promise<void>;
   // The agent's open home issue in this item's repo, or null if it has none (GitHub: its label and marker).
   agentHome(id: string): Promise<number | null>;
-  // The (PR, line) keys an event-triggered agent was last fired for, newest last, on its home issue (DO storage): the last MAX_TRIGGERED.
-  getTriggered(id: string): Promise<string[]>;
-  setTriggered(id: string, keys: string[]): Promise<void>;
+  // The PR numbers an event-triggered agent was last fired for, newest last, on its home issue (DO storage): the last MAX_TRIGGERED.
+  getTriggered(id: string): Promise<number[]>;
+  setTriggered(id: string, keys: number[]): Promise<void>;
   // The triggers held back by the fire budget, oldest first, on the agent's home issue (DO storage): the last MAX_TRIGGERED.
   getHeld(id: string): Promise<HeldTrigger[]>;
   setHeld(id: string, held: HeldTrigger[]): Promise<void>;
@@ -290,8 +290,8 @@ export type Deps = {
   getAgentRecord(id: string): Promise<AgentRecord | null>;
   setAgentRecord(id: string, record: AgentRecord): Promise<void>;
   // Fires the repo's loop-dispatch routine with this route (routines-client.ts). `agent`: whose run it is, or the specialist that also reviews the PR.
-  // `trigger`: the merged PR and line an event-triggered agent run is for.
-  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number; line: string }): Promise<void>;
+  // `trigger`: the merged PR an event-triggered agent run is for.
+  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number }): Promise<void>;
   logTransition(row: TransitionRow): Promise<void>;
   hasSeenDelivery(deliveryId: string): Promise<boolean>;
   markSeenDelivery(deliveryId: string): Promise<void>;

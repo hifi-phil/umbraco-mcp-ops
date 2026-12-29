@@ -43,8 +43,8 @@ export async function alreadyApplied(deps: Deps, reported: ReportedOutcome): Pro
  * before it applied). An outcome with no fire of its routine running (a
  * late one, after the watchdog) has no fire to key on, so isn't remembered.
  * Nor is it when applying it started a newer fire of the same routine.
- * Nor is a fire an event triggered (a PR and line): several of those share one
- * home issue and its one pending fire, so a later line's outcome would read as
+ * Nor is a fire an event triggered (a merged PR): several of those share one
+ * home issue and its one pending fire, so a later PR's outcome would read as
  * the first's second carrier and be thrown away. */
 export async function rememberApplied(deps: Deps, reported: ReportedOutcome, pending: PendingFire | null): Promise<void> {
   if (!pending || pending.run !== reported.routine || pending.deferUntil !== undefined || pending.trigger) return;

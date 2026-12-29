@@ -23,17 +23,6 @@ export type Agent = {
 /** An event that fires an agent: a PR merged into `base`. */
 export type AgentTrigger = { event: "pr_merged"; base: string };
 
-/** The version lines an agent works on a repo (`repos["owner/repo"].lines`): none if unset or not a list of names. */
-export function linesOf(agent: Pick<Agent, "repos">, owner: string, repo: string): string[] {
-  const want = `${owner}/${repo}`.toLowerCase();
-  const entry = Object.entries(agent.repos ?? {}).find(([key]) => key.toLowerCase() === want)?.[1];
-  const lines = entry?.lines;
-  return isStrings(lines) ? lines.filter((l) => LINE.test(l)) : [];
-}
-
-/** A version line's name, as `v18`: it names the branch `v18/dev` and goes into a fire's text. */
-export const LINE = /^v\d+$/;
-
 export const AGENT_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 export const isAgentId = (v: unknown): v is string => typeof v === "string" && AGENT_ID.test(v);
 
@@ -61,9 +50,6 @@ export function parseAgent(raw: unknown): { agent: Agent } | { error: string } {
   if (repos !== undefined && !(isObject(repos) && Object.values(repos).every(isObject))) return { error: "repos must map owner/repo to an object" };
   if (trigger !== undefined && !(isObject(trigger) && trigger.event === "pr_merged" && typeof trigger.base === "string" && trigger.base !== "")) {
     return { error: 'trigger must be {"event": "pr_merged", "base": "<branch>"}' };
-  }
-  if (isObject(repos) && (Object.values(repos) as Record<string, unknown>[]).some((r) => r.lines !== undefined && !(isStrings(r.lines) && r.lines.every((l) => LINE.test(l))))) {
-    return { error: 'a repo\'s lines must be a list of version lines, like "v18"' };
   }
   return {
     agent: {
