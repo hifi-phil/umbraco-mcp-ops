@@ -16,19 +16,11 @@ const AGENTS = JSON.stringify([
 
 afterEach(() => vi.unstubAllGlobals());
 
-// The marker counts only in an issue the App opened, so the coordinator needs the App's login.
-async function appEnv() {
-  const { privateKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign"]);
-  const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", privateKey));
-  const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----\n`;
-  return { GITHUB_APP_ID: "1", GITHUB_APP_PRIVATE_KEY: pem };
-}
-
 /** A green PR in review closing issue #100, which `issue` describes (none: the PR closes nothing). */
 async function review(issue: Partial<Item> | null, { on = [] as string[], prAgent = null as string | null, issueAgent = null as string | null } = {}) {
   const items: Item[] = [{ number: PR, labels: [LABELS.AI_REVIEWING], body: issue ? `Closes #${RAISED}` : "No issue." }];
   if (issue) items.push({ number: RAISED, labels: [], ...issue });
-  const w = world(items, await appEnv());
+  const w = world(items);
   Object.assign(w, { agentsJson: AGENTS, green: true });
   for (const id of on) await w.control(agentControl(id), true);
   // The name the DOs keep (the issue's from its raise, the PR's from the build's report).
@@ -44,18 +36,21 @@ async function review(issue: Partial<Item> | null, { on = [] as string[], prAgen
   return w;
 }
 
-const byAgent = (id: string, user = "the-app[bot]"): Partial<Item> => ({ body: `The plan.\n\n${homeMarker(id)}`, user: { login: user } });
+const raisedBy = (id: string, user = "the-app[bot]"): Partial<Item> => ({ body: `The plan.\n\n${homeMarker(id)}`, user: { login: user } });
 
 describe("a review-loop fire", () => {
-  it("a PR closing an issue the App raised for a switched-on agent with the review hook names that agent", async () => {
-    expect((await review(byAgent("zed"), { on: ["zed", "alpha"] })).fires).toEqual([`${FIRED.replace("repo=", "agent=zed repo=")}`]);
+  it("a PR closing an issue whose DO names a switched-on agent with the review hook names that agent", async () => {
+    expect((await review(raisedBy("zed"), { on: ["zed", "alpha"], issueAgent: "zed" })).fires).toEqual([`${FIRED.replace("repo=", "agent=zed repo=")}`]);
   });
 
-  it("no agent otherwise: a person's issue, no issue, the agent off, or without the review hook", async () => {
-    expect((await review(byAgent("zed", "a-person"), { on: ["zed"] })).fires).toEqual([FIRED]);
+  it("no agent otherwise: no issue, the agent off, or without the review hook", async () => {
     expect((await review(null, { on: ["zed"] })).fires).toEqual([FIRED]);
-    expect((await review(byAgent("zed"), { on: [] })).fires).toEqual([FIRED]);
-    expect((await review(byAgent("alpha"), { on: ["alpha"] })).fires).toEqual([FIRED]);
+    expect((await review(raisedBy("zed"), { on: [], issueAgent: "zed" })).fires).toEqual([FIRED]);
+    expect((await review(raisedBy("alpha"), { on: ["alpha"], issueAgent: "alpha" })).fires).toEqual([FIRED]);
+  });
+
+  it("an App-opened closing issue with the marker but no name in its DO gets no specialist", async () => {
+    expect((await review(raisedBy("zed"), { on: ["zed"] })).fires).toEqual([FIRED]);
   });
 
   it("the name in the PR's DO names the agent with the marker and the closing reference both gone", async () => {

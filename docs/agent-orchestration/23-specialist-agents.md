@@ -210,16 +210,16 @@ review gate): first it checks the repo's switches (the Worker's own D1, no GitHu
 
 1. the PR's own DO;
 2. the DO of each of the first ten issues the PR's description closes (a review that fires before the build's
-   report, or a report that never comes);
-3. the marker `<!-- specialist-agent:<id> -->` on a closing issue the App opened (`raisedBy`, and the issue's author is
-   the App's bot): for issues raised before the DO kept the name.
+   report, or a report that never comes).
+
+Nowhere else: the marker in an issue's body is not read here.
 
 The agent it finds names the review if `agent:<id>` is switched on for the repo and its `agents.json` entry has the
 `review` hook. The fire text then names it, as an agent's own fire does:
 `route=review-loop agent=<id> repo=<o/r> number=<n>`. The log row of the fire names it too. Editing the marker out of
 the issue, or the closing reference out of the PR, changes nothing once the name is in a DO.
 
-- A PR with no name in either DO that closes no issue, or only a person's, or whose agent is off or has no `review`
+- A PR with no name in either DO, or that closes no issue, or whose agent is off or has no `review`
   hook: the fire is as it always was. When an agent is on for the repo and none is picked, one `console.warn` line
   says why.
 - A PR or issue or `agents.json` can't be read: the review isn't fired, and the sweep tries again, rather

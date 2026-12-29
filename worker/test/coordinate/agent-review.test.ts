@@ -20,12 +20,15 @@ type Issue = { state: string; body: string; author: string | null };
 const raised = (id: string, over: Partial<Issue> = {}): Issue => ({ state: "open", body: `The plan.\n\n${homeMarker(id)}`, author: BOT, ...over });
 const closing = (n: number): Issue => ({ state: "open", body: `Closes #${n}`, author: "someone" });
 
-/** A PR in review, with `issues` on GitHub by number (the PR itself is #412), the agents.json entries and the repo's switches. */
-function reviewing({ issues, agents = [agent("one")], on = ["one"], over = {} }: { issues: Record<number, Issue>; agents?: Agent[]; on?: string[]; over?: Partial<Deps> }) {
+/** A PR in review, with `issues` on GitHub by number (the PR itself is #412), the agents.json entries and the repo's switches.
+ *  The agent's name is only ever in a DO: `own` is the PR's, `names` each issue's. An issue's body (its marker) names nothing. */
+function reviewing({ issues, own = null, names = {}, agents = [agent("one")], on = ["one"], over = {} }: { issues: Record<number, Issue>; own?: string | null; names?: Record<number, string>; agents?: Agent[]; on?: string[]; over?: Partial<Deps> }) {
   const d = fakeDeps({
     getLabels: vi.fn(async () => [LABELS.AI_REVIEWING]),
     botLogin: async () => BOT,
     getIssue: vi.fn(async (_o: string, _r: string, n: number) => issues[n] ?? null),
+    getReviewAgent: vi.fn(async () => own),
+    reviewAgentOf: vi.fn(async (n: number) => names[n] ?? null),
     agentSwitchedOn: vi.fn(async (id: string) => on.includes(id)),
     anyAgentSwitchedOn: vi.fn(async () => on.length > 0),
     agentConfig: vi.fn(async (id: string) => agents.find((a) => a.id === id) ?? null),
@@ -35,8 +38,8 @@ function reviewing({ issues, agents = [agent("one")], on = ["one"], over = {} }:
 }
 
 describe("the agent a review-loop fire names", () => {
-  it("a PR closing an issue an agent raised: the fire names that agent, and the log says which", async () => {
-    const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") } });
+  it("a PR closing an issue whose DO names an agent: the fire names that agent, and the log says which", async () => {
+    const { d, fires } = reviewing({ issues: { 412: closing(7) }, names: { 7: "one" } });
     await coordinateWebhook(d, green());
     expect(fires()).toEqual([fireWith("one")]);
     expect(await d.getPendingFire()).toMatchObject({ run: ROUTINES.REVIEW_LOOP, reviewer: "one" });
@@ -46,34 +49,32 @@ describe("the agent a review-loop fire names", () => {
   });
 
   it("no agent switched on for the repo: no PR or issue is read, and the fire is the plain one", async () => {
-    const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, on: [], over: { getIssue: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) } });
+    const { d, fires } = reviewing({ issues: { 412: closing(7) }, names: { 7: "one" }, on: [], over: { getIssue: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) } });
     await coordinateWebhook(d, green());
     expect(d.getIssue).not.toHaveBeenCalled();
     expect(fires()).toEqual([PLAIN_FIRE]);
     expect(await d.getPendingFire()).not.toHaveProperty("reviewer");
   });
 
-  it("a PR closing a person's issue: no agent, even with the agent on", async () => {
-    const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one", { author: "a-person" }) } });
+  it("a PR closing a person's issue (no name in its DO): no agent, even with the agent on", async () => {
+    const { d, fires } = reviewing({ issues: { 412: closing(7), 7: { state: "open", body: "A person's.", author: "a-person" } } });
     await coordinateWebhook(d, green());
     expect(fires()).toEqual([PLAIN_FIRE]);
     expect(await d.getPendingFire()).not.toHaveProperty("reviewer");
     expect(vi.mocked(d.logTransition).mock.calls.at(-1)![0].toEffect).toBe(JSON.stringify({ kind: "noop" }));
   });
 
-  it("an issue a person opened with the marker pasted in, or the App's bot not known: no agent", async () => {
-    const pasted = reviewing({ issues: { 412: closing(7), 7: { state: "open", body: `Text.\n${homeMarker("one")}`, author: "a-person" } } });
-    await coordinateWebhook(pasted.d, green());
-    expect(pasted.fires()).toEqual([PLAIN_FIRE]);
-
-    const noBot = reviewing({ issues: { 412: closing(7), 7: raised("one") }, over: { botLogin: async () => null } });
-    await coordinateWebhook(noBot.d, green());
-    expect(noBot.fires()).toEqual([PLAIN_FIRE]);
+  it("an App-opened closing issue with the marker but no name in its DO: no agent", async () => {
+    const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") } });
+    await coordinateWebhook(d, green());
+    expect(fires()).toEqual([PLAIN_FIRE]);
+    expect(await d.getPendingFire()).not.toHaveProperty("reviewer");
+    expect(d.reviewAgentOf).toHaveBeenCalledWith(7);
   });
 
-  it("an agent issue whose agent is off, has no review hook, or isn't in agents.json: no agent", async () => {
+  it("an agent whose name is saved but is off, has no review hook, or isn't in agents.json: no agent", async () => {
     for (const setup of [{ on: [] }, { agents: [agent("one", { hooks: ["raise"] })] }, { agents: [] }]) {
-      const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, ...setup });
+      const { d, fires } = reviewing({ issues: { 412: closing(7) }, names: { 7: "one" }, ...setup });
       await coordinateWebhook(d, green());
       expect(fires()).toEqual([PLAIN_FIRE]);
     }
@@ -86,50 +87,39 @@ describe("the agent a review-loop fire names", () => {
     expect(d.getIssue).toHaveBeenCalledTimes(1);
   });
 
-  it("several closing issues: the first an agent raised that reviews, one agent", async () => {
-    const issues = { 412: { state: "open", body: "Closes #7, closes #8, closes #9", author: "someone" }, 7: raised("one", { author: "a-person" }), 8: raised("two"), 9: raised("one") };
-    const { d, fires } = reviewing({ issues, agents: [agent("one"), agent("two")], on: ["one", "two"] });
+  it("several closing issues: the first with a name that reviews, one agent", async () => {
+    const issues = { 412: { state: "open", body: "Closes #7, closes #8, closes #9", author: "someone" } };
+    const { d, fires } = reviewing({ issues, names: { 8: "two", 9: "one" }, agents: [agent("one"), agent("two")], on: ["one", "two"] });
     await coordinateWebhook(d, green());
     expect(fires()).toEqual([fireWith("two")]);
   });
 
   it("the label's own fire and the sweep's name it too", async () => {
-    const issues = { 412: closing(7), 7: raised("one") };
-    const label = reviewing({ issues });
+    const setup = { issues: { 412: closing(7) }, names: { 7: "one" } };
+    const label = reviewing(setup);
     await coordinateWebhook(label.d, input({ payload: { action: "pull_request.labeled", label: { name: LABELS.AI_REVIEWING }, sender: { login: "a-person", type: "User" } } }));
     expect(label.fires()).toEqual([fireWith("one")]);
 
-    const swept = reviewing({ issues });
+    const swept = reviewing(setup);
     await coordinateReconcile(swept.d, { owner: REF[0], repo: REF[1], issueNumber: REF[2] }, { enforced: true });
     expect(swept.fires()).toEqual([fireWith("one")]);
   });
 
   it("a rate-limited fire names it when it is sent, and so does the watchdog's retry", async () => {
     const fireRoutine = vi.fn<Deps["fireRoutine"]>().mockRejectedValueOnce(new FireRateLimited("429", 5000)).mockResolvedValue(undefined);
-    const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, over: { fireRoutine, watchdogRetry: true } });
+    const { d, fires } = reviewing({ issues: { 412: closing(7) }, names: { 7: "one" }, over: { fireRoutine, watchdogRetry: true } });
     await coordinateWebhook(d, green());
     expect(await coordinateWatchdogExpired(d)).toMatchObject({ outcome: "deferred_fire_sent" });
     expect(await coordinateWatchdogExpired(d)).toMatchObject({ outcome: "retried" });
     expect(fires()).toEqual([fireWith("one"), fireWith("one"), fireWith("one")]);
   });
 
-  it("an issue can't be read: nothing fires, and the delivery fails so it's tried again", async () => {
-    const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, over: { getIssue: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) } });
+  it("the PR can't be read: nothing fires, and the delivery fails so it's tried again", async () => {
+    const { d, fires } = reviewing({ issues: { 412: closing(7) }, names: { 7: "one" }, over: { getIssue: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) } });
     await expect(coordinateWebhook(d, green())).rejects.toThrow("GitHub 502");
     expect(fires()).toEqual([]);
     expect(await d.getPendingFire()).toBeNull();
     expect(d.unmarkSeenDelivery).toHaveBeenCalled();
-  });
-
-  it("a closing issue can't be read, or the PR itself isn't: nothing fires, and the delivery is tried again", async () => {
-    const getIssue = vi.fn(async (_o: string, _r: string, n: number) => {
-      if (n === 412) return closing(7);
-      throw new Error("GitHub 502");
-    });
-    const failing = reviewing({ issues: {}, over: { getIssue } });
-    await expect(coordinateWebhook(failing.d, green())).rejects.toThrow("GitHub 502");
-    expect(failing.fires()).toEqual([]);
-    expect(failing.d.unmarkSeenDelivery).toHaveBeenCalled();
 
     const gone = reviewing({ issues: {} });
     await expect(coordinateWebhook(gone.d, green())).rejects.toThrow("PR not readable");
@@ -137,62 +127,48 @@ describe("the agent a review-loop fire names", () => {
     expect(gone.d.unmarkSeenDelivery).toHaveBeenCalled();
   });
 
+  it("a closing issue's DO can't be read: nothing fires, and the delivery is tried again", async () => {
+    const { d, fires } = reviewing({ issues: { 412: closing(7) }, over: { reviewAgentOf: vi.fn(async () => Promise.reject(new Error("DO 502"))) } });
+    await expect(coordinateWebhook(d, green())).rejects.toThrow("DO 502");
+    expect(fires()).toEqual([]);
+    expect(d.unmarkSeenDelivery).toHaveBeenCalled();
+  });
+
   it("only the first ten closing refs are read", async () => {
     const body = Array.from({ length: 30 }, (_, i) => `Closes #${100 + i}`).join(", ");
     const { d, fires } = reviewing({ issues: { 412: { state: "open", body, author: "someone" } } });
     await coordinateWebhook(d, green());
     expect(fires()).toEqual([PLAIN_FIRE]);
-    expect(d.getIssue).toHaveBeenCalledTimes(11);
+    expect(d.reviewAgentOf).toHaveBeenCalledTimes(10);
   });
 
-  it("passes over an agent issue whose agent is off or has no review hook, to a later one that reviews", async () => {
-    const issues = { 412: { state: "open", body: "Closes #7, closes #8, closes #9", author: "someone" }, 7: raised("off"), 8: raised("raise-only"), 9: raised("one") };
+  it("passes over a named agent that is off or has no review hook, to a later one that reviews", async () => {
+    const issues = { 412: { state: "open", body: "Closes #7, closes #8, closes #9", author: "someone" } };
     const agents = [agent("off"), agent("raise-only", { hooks: ["raise"] }), agent("one")];
-    const { d, fires } = reviewing({ issues, agents, on: ["raise-only", "one"] });
+    const { d, fires } = reviewing({ issues, names: { 7: "off", 8: "raise-only", 9: "one" }, agents, on: ["raise-only", "one"] });
     await coordinateWebhook(d, green());
     expect(fires()).toEqual([fireWith("one")]);
   });
 
   it("agents.json can't be read: nothing fires, and the delivery fails so it's tried again", async () => {
-    const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, over: { agentConfig: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) } });
+    const { d, fires } = reviewing({ issues: { 412: closing(7) }, names: { 7: "one" }, over: { agentConfig: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) } });
     await expect(coordinateWebhook(d, green())).rejects.toThrow("GitHub 502");
     expect(fires()).toEqual([]);
     expect(d.unmarkSeenDelivery).toHaveBeenCalled();
   });
 
   describe("the name kept in Durable Object storage", () => {
-    // The name is the PR's own, or each closing issue's, so editing the marker or the closing reference out changes nothing.
-    const stored = (own: string | null, ofIssue: Record<number, string> = {}) => ({
-      getReviewAgent: vi.fn(async () => own),
-      reviewAgentOf: vi.fn(async (n: number) => ofIssue[n] ?? null),
-    });
-
-    it("the PR's own DO names the agent: no PR or issue is read, even with the marker and closing reference gone", async () => {
-      const { d, fires } = reviewing({ issues: { 412: { state: "open", body: "No reference.", author: "someone" } }, over: stored("one") });
+    // The name is the PR's own, or each closing issue's: editing the marker or the closing reference out changes nothing.
+    it("the PR's own DO names the agent: no PR or issue is read, even with the closing reference gone", async () => {
+      const { d, fires } = reviewing({ issues: { 412: { state: "open", body: "No reference.", author: "someone" } }, own: "one" });
       await coordinateWebhook(d, green());
       expect(fires()).toEqual([fireWith("one")]);
       expect(d.getIssue).not.toHaveBeenCalled();
       expect(d.reviewAgentOf).not.toHaveBeenCalled();
     });
 
-    it("the PR's DO is empty: the closing issue's DO names it, with no marker and an issue a person edited", async () => {
-      const { d, fires } = reviewing({
-        issues: { 412: closing(7), 7: { state: "open", body: "Marker edited out.", author: "a-person" } },
-        over: stored(null, { 7: "one" }),
-      });
-      await coordinateWebhook(d, green());
-      expect(fires()).toEqual([fireWith("one")]);
-    });
-
-    it("neither DO has a name: the marker on an App-opened issue still does (issues raised before)", async () => {
-      const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, over: stored(null) });
-      await coordinateWebhook(d, green());
-      expect(fires()).toEqual([fireWith("one")]);
-      expect(d.reviewAgentOf).toHaveBeenCalledWith(7);
-    });
-
-    it("a DO's name is trusted without the App-login check (the Worker wrote it); the marker isn't", async () => {
-      const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one", { author: "a-person" }) }, over: { ...stored(null, { 7: "one" }), botLogin: async () => null } });
+    it("the PR's DO is empty: the closing issue's DO names it, whatever the issue's body or author says", async () => {
+      const { d, fires } = reviewing({ issues: { 412: closing(7), 7: { state: "open", body: "Marker edited out.", author: "a-person" } }, names: { 7: "one" } });
       await coordinateWebhook(d, green());
       expect(fires()).toEqual([fireWith("one")]);
     });
@@ -200,7 +176,7 @@ describe("the agent a review-loop fire names", () => {
     it("a name whose agent is off or has no review hook gets no review, and is not replaced by a later source", async () => {
       for (const setup of [{ on: ["two"] }, { agents: [agent("one", { hooks: ["raise"] })] }]) {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-        const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, agents: [agent("one"), agent("two")], ...setup, over: stored("one") });
+        const { d, fires } = reviewing({ issues: { 412: closing(7) }, names: { 7: "two" }, agents: [agent("one"), agent("two")], ...setup, own: "one" });
         await coordinateWebhook(d, green());
         expect(fires()).toEqual([PLAIN_FIRE]);
         expect(d.getIssue).not.toHaveBeenCalled();
@@ -210,7 +186,7 @@ describe("the agent a review-loop fire names", () => {
     });
 
     it("no agent on for the repo: the DOs aren't read either", async () => {
-      const { d, fires } = reviewing({ issues: {}, on: [], over: stored("one") });
+      const { d, fires } = reviewing({ issues: {}, on: [], own: "one" });
       await coordinateWebhook(d, green());
       expect(fires()).toEqual([PLAIN_FIRE]);
       expect(d.getReviewAgent).not.toHaveBeenCalled();
@@ -231,11 +207,10 @@ describe("the agent a review-loop fire names", () => {
     };
 
     it.each([
-      ["no App login", { issues: { 412: closing(7), 7: raised("one") }, over: { botLogin: async () => null } }, "the App's login is unknown"],
       ["no closing issue", { issues: { 412: { state: "open", body: "No issue.", author: "someone" } } }, "closes no issue"],
-      ["no App-opened marked issue", { issues: { 412: closing(7), 7: raised("one", { author: "a-person" }) } }, "or the App opened with an agent marker"],
-      ["agent off", { issues: { 412: closing(7), 7: raised("one") }, on: ["two"] }, "#7: agent one is off"],
-      ["no review hook", { issues: { 412: closing(7), 7: raised("one") }, agents: [agent("one", { hooks: ["raise"] })] }, "#7: agent one has no review hook"],
+      ["no name in any DO", { issues: { 412: closing(7), 7: raised("one") } }, "no closing issue has an agent's name saved"],
+      ["agent off", { issues: { 412: closing(7) }, names: { 7: "one" }, on: ["two"] }, "#7: agent one is off"],
+      ["no review hook", { issues: { 412: closing(7) }, names: { 7: "one" }, agents: [agent("one", { hooks: ["raise"] })] }, "#7: agent one has no review hook"],
     ] as const)("%s: logs the reason", async (_name, setup, reason) => {
       const logs = await skipped(setup as Parameters<typeof reviewing>[0]);
       expect(logs).toHaveLength(1);
@@ -244,12 +219,12 @@ describe("the agent a review-loop fire names", () => {
     });
 
     it("no agent on for the repo: nothing is logged", async () => {
-      expect(await skipped({ issues: { 412: closing(7), 7: raised("one") }, on: [] })).toEqual([]);
+      expect(await skipped({ issues: { 412: closing(7) }, names: { 7: "one" }, on: [] })).toEqual([]);
     });
 
     it("an agent is picked: nothing is logged", async () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      const { d } = reviewing({ issues: { 412: closing(7), 7: raised("one") } });
+      const { d } = reviewing({ issues: { 412: closing(7) }, names: { 7: "one" } });
       await coordinateWebhook(d, green());
       expect(warn).not.toHaveBeenCalled();
       warn.mockRestore();
