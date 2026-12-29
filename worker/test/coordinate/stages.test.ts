@@ -182,3 +182,38 @@ describe("a merged PR from an orchestrated build with no work log says so", () =
     expect(d.commentOnIssue).not.toHaveBeenCalled();
   });
 });
+
+describe("a PR merging that names an issue without closing it (#721)", () => {
+  const labelled = (m: Record<number, string[]>) => vi.fn(async (_o: string, _r: string, n: number) => m[n] ?? []);
+
+  it(`${LABELS.PR_OPEN} comes off, with a comment, and no pr_merged is handed on`, async () => {
+    const d = fakeDeps({ getLabels: labelled({ 704: [LABELS.PR_OPEN] }) });
+    await coordinateWebhook(d, merged("Refs #704"));
+    expect(d.removeLabel).toHaveBeenCalledWith(OWNER, REPO, 704, LABELS.PR_OPEN);
+    expect(d.commentOnIssue).toHaveBeenCalledWith(OWNER, REPO, 704, "PR #50 merged as part of this issue; the rest is still to do.");
+    expect(d.forward).not.toHaveBeenCalled();
+  });
+
+  it("another open PR still closes or names it: left as it is", async () => {
+    const d = fakeDeps({
+      getLabels: labelled({ 704: [LABELS.PR_OPEN] }),
+      openPullBodies: vi.fn(async () => [{ number: 60, body: "Closes #704" }]),
+    });
+    await coordinateWebhook(d, merged("Refs #704"));
+    expect(d.removeLabel).not.toHaveBeenCalled();
+    expect(d.commentOnIssue).not.toHaveBeenCalled();
+  });
+
+  it(`an issue not in ${LABELS.PR_OPEN} is left alone`, async () => {
+    const d = fakeDeps({ getLabels: labelled({ 704: [LABELS.AI_DISCUSSING] }) });
+    await coordinateWebhook(d, merged("Refs #704"));
+    expect(d.removeLabel).not.toHaveBeenCalled();
+  });
+
+  it("Closes #N behaves as before: pr_merged handed on, no partial hand-off", async () => {
+    const d = fakeDeps({ getLabels: labelled({ 704: [LABELS.PR_OPEN] }) });
+    await coordinateWebhook(d, merged("Closes #704"));
+    expect(d.forward).toHaveBeenCalledTimes(1);
+    expect(d.removeLabel).not.toHaveBeenCalled();
+  });
+});

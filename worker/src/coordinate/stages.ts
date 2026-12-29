@@ -6,7 +6,7 @@
 
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { EVENTS } from "@orchestrator/graph/constants/events";
-import { closingIssues } from "@orchestrator/graph/github/closing-refs";
+import { closingIssues, referencedIssues } from "@orchestrator/graph/github/closing-refs";
 import { depsFor, type CoordinateInput, type CoordinateResult, type Deps } from "./types";
 import { exportComment, missingLogComment } from "../work-log";
 import { applyEvent, deriveState } from "./apply";
@@ -24,6 +24,35 @@ export async function handOffMerged(deps: Deps, input: CoordinateInput): Promise
       { owner: input.owner, repo: input.repo, issueNumber },
       { action: "orchestrator.pr_merged", shipped: { pr: input.issueNumber, sha: pr.merge_commit_sha } },
       handOffId(input.deliveryId, issueNumber),
+    );
+  }
+  await handOffPartial(deps, input);
+}
+
+/** A PR merged that names an issue without closing it (`Refs #N`): if that
+ * issue is LABELS.PR_OPEN and no other open PR closes or names it, it has no PR
+ * left, so LABELS.PR_OPEN comes off and it says the rest is still to do. It does
+ * not move to LABELS.READY_FOR_RELEASE. Issues in any other state are left alone. */
+async function handOffPartial(deps: Deps, input: CoordinateInput): Promise<void> {
+  const pr = input.payload.pull_request;
+  const named = referencedIssues(pr?.body).filter((n) => n !== input.issueNumber);
+  if (named.length === 0) return;
+  const { io } = depsFor(deps, EVENTS.MERGED);
+  let others: { number: number; body: string | null }[] | null = null;
+  for (const issueNumber of named) {
+    const labels = await deps.getLabels(input.owner, input.repo, issueNumber);
+    if (!labels.includes(LABELS.PR_OPEN)) continue;
+    others ??= await deps.openPullBodies(input.owner, input.repo);
+    const stillTracked = others.some(
+      (o) => o.number !== input.issueNumber && [...closingIssues(o.body), ...referencedIssues(o.body)].includes(issueNumber),
+    );
+    if (stillTracked) continue;
+    await io.removeLabel(input.owner, input.repo, issueNumber, LABELS.PR_OPEN);
+    await io.commentOnIssue(
+      input.owner,
+      input.repo,
+      issueNumber,
+      `PR #${input.issueNumber} merged as part of this issue; the rest is still to do.`,
     );
   }
 }

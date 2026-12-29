@@ -76,6 +76,7 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
     }),
     forward: vi.fn(async () => {}),
     openWithLabel: vi.fn(async () => []),
+    openPullBodies: vi.fn(async () => []),
     commitInTag: vi.fn(async () => true),
     getPullDetails: vi.fn(async () => ({ headRef: "claude/build", headSha: "abc1234def", baseRef: "dev", defaultBranch: "main", merged: false, open: true })),
     mergeTriageControls: vi.fn(async () => ({ on: false, policy: new Set() as MergePolicy })),
