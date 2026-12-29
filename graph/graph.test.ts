@@ -3,7 +3,7 @@ import { EVENTS } from "./constants/events";
 import { LABELS } from "./constants/labels";
 import { ROUTINES } from "./constants/routines";
 import { close, label, noop, unlabel } from "./github/to-github";
-import { CONTEXTUAL_EVENTS, isWatched, reduce, rules } from "./graph";
+import { CONTEXTUAL_EVENTS, FIRING_LABELS, isWatched, reduce, rules } from "./graph";
 
 describe("reduce — issue lifecycle", () => {
   it(`none + labelled_ai_ready -> ${LABELS.AI_READY}, fires issue-build-loop`, () => {
@@ -337,8 +337,59 @@ describe(`reduce — the watchdog and ${LABELS.AI_STUCK}`, () => {
     }
   });
 
-  it("no (state, event) pair has two rules — reduce()'s first-match can't hide one", () => {
+  it("no (state, event) has two rules — reduce()'s first-match can't hide one", () => {
     const keys = rules.map((r) => `${r.from}|${r.on}`);
     expect(new Set(keys).size).toBe(keys.length);
   });
+});
+
+describe("reduce — the specialist agents", () => {
+  it(`${LABELS.AI_AGENT} + agent_scheduled -> stays put and fires the one agent routine, whichever agent`, () => {
+    const rule = reduce(LABELS.AI_AGENT, EVENTS.AGENT_SCHEDULED);
+    expect(rule?.to).toEqual(noop);
+    expect(rule?.run).toBe(ROUTINES.AGENT);
+    expect(reduce("none", EVENTS.AGENT_SCHEDULED)).toBeNull();
+  });
+
+  it("its run's outcomes end it from the home issue, and mean nothing anywhere else", () => {
+    for (const event of [EVENTS.AGENT_ISSUE_PROPOSED, EVENTS.AGENT_NOOP]) {
+      const rule = reduce(LABELS.AI_AGENT, event);
+      expect(rule?.to, event).toEqual(noop);
+      expect(rule?.run, event).toBeUndefined();
+      expect(rules.filter((r) => r.on === event), event).toHaveLength(1);
+    }
+  });
+
+  it("in the discussion on an issue it raised: fired, capped, agreed or handed to a person, only from there", () => {
+    const on = (event: Parameters<typeof reduce>[1]) => {
+      expect(rules.filter((r) => r.on === event), event).toHaveLength(1);
+      const rule = reduce(LABELS.AI_DISCUSSING, event);
+      return [rule?.to, rule?.run];
+    };
+    expect(on(EVENTS.AGENT_DISCUSS_REQUESTED)).toEqual([noop, ROUTINES.AGENT]);
+    expect(on(EVENTS.AGENT_DISCUSS_CAPPED)).toEqual([label(LABELS.AI_BLOCKED), undefined]);
+    expect(on(EVENTS.AGENT_PLAN_AGREED)).toEqual([unlabel, undefined]);
+    expect(on(EVENTS.AGENT_NEEDS_PERSON)).toEqual([label(LABELS.AI_BLOCKED), undefined]);
+  });
+
+  it(`${LABELS.AI_AGENT} + watchdog_expired -> noop: watched, never ${LABELS.AI_STUCK}`, () => {
+    expect(isWatched(LABELS.AI_AGENT)).toBe(true);
+    expect(reduce(LABELS.AI_AGENT, EVENTS.WATCHDOG_EXPIRED)?.to).toEqual(noop);
+  });
+});
+
+it("FIRING_LABELS: every label a fired routine leaves its item with, and no other", () => {
+  expect(new Set(FIRING_LABELS)).toEqual(
+    new Set([
+      LABELS.AI_READY,
+      LABELS.AUTO_RELEASING,
+      LABELS.AI_DISCUSSING,
+      LABELS.AUTO_REWORKING,
+      LABELS.AUTO_MERGING,
+      LABELS.AI_REVIEWING,
+      LABELS.AI_MERGE_TRIAGING,
+      LABELS.AI_BUILD_TRIAGING,
+      LABELS.AI_AGENT,
+    ]),
+  );
 });

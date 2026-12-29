@@ -96,6 +96,9 @@ specific issue/PR, and **follow that skill's instructions verbatim**:
 - `route=build-triage` on an `ai-build-triaging` issue (only ever from the orchestrator, when a
   trusted author opened it on a repo with build triage switched on) → **`/build-triage`** for that
   issue.
+- `route=agent agent=<id>` on an `ai-agent` issue (only ever from the orchestrator, daily on a repo with
+  that agent switched on) → the skill **`agent-<id>`** for that number, by convention. If no such skill
+  is installed: quiet no-op.
 - `auto-releasing` issue → **`/auto-release-loop`**, version taken from the issue title.
 - `route=release-publish` on an `auto-releasing` issue (only ever from the orchestrator,
   after it merged the release PR) → **`/release-publish`**, or the publish skill the

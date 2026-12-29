@@ -24,12 +24,14 @@
 // carry — that's the same category as the CI-aggregation stub below, not
 // an outcome artifact.
 
+import { isAgentId } from "../agents";
 import { EVENTS, type Event } from "../constants/events";
 import { LABELS } from "../constants/labels";
 import { parseOutcomeShape } from "../outcomes";
 
 export const BOT_LOGIN = "umbraco-mcp-ops[bot]"; // the default; the Worker passes its GitHub App's real login to translate()
 export const COMMENT_SIGNATURE = "<!-- issue-discuss-loop -->"; // real marker, from issue-discuss-loop's SKILL.md
+const CAPPED_SIGNATURE = "<!-- issue-discuss-loop:capped -->"; // its round-cap comment's
 
 // Matches any loop's outcome marker (plugins/agent-outcomes's format),
 // regardless of which routine wrote it — the outcome name inside the JSON
@@ -77,11 +79,20 @@ export type WebhookPayload = {
   // A build's PR, handed its review (build_succeeded's `pr`): the Worker adds
   // LABELS.AI_REVIEWING there and runs the CI gate, as a person's label would.
   reviewRequest?: { requestedBy: number };
+  // The specialist agent (graph/agents.ts) this fire is for: its daily run, or
+  // an answer in the discussion on an issue it raised.
+  agent?: string;
   check_suite?: { conclusion: "success" | "failure" | null; status: "completed" | "in_progress" };
 };
 
 function isOwnBot(sender: WebhookPayload["sender"], botLogin: string): boolean {
   return sender?.login === botLogin;
+}
+
+/** A round issue-discuss-loop posted. Not its round-cap comment (which carries
+ * another marker), nor a loop's outcome that quotes the signature. */
+export function isDiscussRound(body: string): boolean {
+  return body.includes(COMMENT_SIGNATURE) && !body.includes(CAPPED_SIGNATURE) && !OUTCOME_MARKER_PATTERN.test(body);
 }
 
 function hasOwnSignatureMarker(body: string | undefined): boolean {
@@ -194,6 +205,16 @@ export function translate(payload: WebhookPayload, { botLogin = BOT_LOGIN }: { b
             return EVENTS.MERGE_BLOCKED;
           case "discussion_capped":
             return EVENTS.DISCUSSION_CAPPED;
+          case "agent_issue_proposed":
+            return EVENTS.AGENT_ISSUE_PROPOSED;
+          case "agent_noop":
+            return EVENTS.AGENT_NOOP;
+          case "agent_plan_agreed":
+            return EVENTS.AGENT_PLAN_AGREED;
+          case "agent_needs_person":
+            return EVENTS.AGENT_NEEDS_PERSON;
+          // No case for agent_reply, on purpose: an agent's answer is an
+          // ordinary reply, so it falls through to isDiscussionReply below.
         }
       }
 
@@ -263,6 +284,10 @@ export function translate(payload: WebhookPayload, { botLogin = BOT_LOGIN }: { b
       return payload.reviewRequest ? EVENTS.LABELLED_AI_REVIEWING : null;
     case "orchestrator.released":
       return payload.release ? EVENTS.RELEASED : null;
+    case "orchestrator.agent_scheduled":
+      return isAgentId(payload.agent) ? EVENTS.AGENT_SCHEDULED : null;
+    case "orchestrator.agent_discuss_requested":
+      return isAgentId(payload.agent) ? EVENTS.AGENT_DISCUSS_REQUESTED : null;
 
     default:
       return null;

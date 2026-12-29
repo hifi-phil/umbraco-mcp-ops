@@ -9,6 +9,8 @@
 //   stages.ts          the issue's stages after its PR: hand-offs between items
 //   release.ts         the release split: merge on approval, Slack on the Release
 //   routine-signal.ts  a routine's heartbeat, completion, outcome, block or end
+//   agent.ts           a specialist agent's outcome: the issue it proposes, its caps
+//   agent-discuss.ts   that agent in the discussion on an issue it raised
 //   outcome-dedupe.ts  one outcome, two carriers (signal and comment): applied once
 //   watchdog.ts        the watchdog's expiry
 //   reconcile.ts       the sweep's left-behind check
@@ -17,6 +19,7 @@
 
 export * from "./types";
 export { deriveState } from "./apply";
+export { buildsInFlight } from "./build-triage";
 export { coordinateWebhook, unapprovedHeadReason } from "./webhook";
 export { MERGEABLE_RETRIES, MERGEABLE_RETRY_MS } from "./merge-gate";
 export * from "./routine-signal";

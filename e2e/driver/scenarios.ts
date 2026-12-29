@@ -7,6 +7,8 @@
 // phrases). Every scenario uses its own issues/PRs, so they run concurrently.
 
 import { expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { agentControl, homeMarker, parseAgents } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, outcomeComment } from "../stub/src/loops";
 import { runHook } from "./hook";
@@ -26,6 +28,8 @@ import {
   putFile,
   removeLabel,
   driverLogin,
+  forceAgents,
+  setControl,
   sweep,
   REPO,
   review,
@@ -42,7 +46,9 @@ import {
   type Snapshot,
 } from "./github";
 
-export type Scenario = { name: string; timeoutMs: number; run: () => Promise<void> };
+// alone: run by itself, after the others: it flips a switch that would change what they do.
+// skip: why it can't run yet; it's reported as skipped.
+export type Scenario = { name: string; timeoutMs: number; alone?: boolean; skip?: string; run: () => Promise<void> };
 
 const MIN = 60_000;
 /** The sandbox's watchdog (tofu's e2e_watchdog_minutes). */
@@ -59,8 +65,9 @@ const CAP = Number(process.env.E2E_REWORK_CAP ?? 1);
 
 /** For the audit (run.e2e.test.ts): an issue whose label delivery to redeliver, and the two PRs sharing a head. */
 // sweepIssues: every attempt's issue (a retried scenario leaves its first
-// attempt's scripted refusal behind); sweepIssue: the latest.
-export const runLog: { redeliverIssue?: number; sharedHead?: number[]; manualOverrideIssue?: number; sweepIssue?: number; sweepIssues?: number[] } = {};
+// attempt's scripted refusal behind); sweepIssue: the latest. agentHomes: the
+// home issues opened with their label on, which the Worker logs as a person's edit.
+export const runLog: { redeliverIssue?: number; sharedHead?: number[]; manualOverrideIssue?: number; sweepIssue?: number; sweepIssues?: number[]; agentHomes?: number[] } = {};
 
 /** Every issue and PR this run's scenarios created (each registers its own,
  * see scoped()), so the audit judges only the run's items, not whatever
@@ -139,6 +146,41 @@ async function expectLogged(n: number, ...want: (string | { event: string; effec
 
 /** A late loop's outcome, posted as the loop would (the marker isn't identity-guarded). */
 const lateOutcome = (n: number, loop: string, outcome: Outcome) => comment(n, outcomeComment(loop, outcome));
+
+/** The agents this release ships (plugins/specialist-agents/agents.json), which the Worker reads from main. */
+const shippedAgents = () => parseAgents(readFileSync(new URL("../../plugins/specialist-agents/agents.json", import.meta.url), "utf8")).agents;
+/** The first that answers in discussions, if one does yet. */
+const discussAgent = shippedAgents().find((a) => a.hooks.includes("discuss"))?.id;
+
+/**
+ * A home issue (whose hint scripts the stub's agent) for the first agent in
+ * plugins/specialist-agents/agents.json, fired once: its number. The Worker
+ * reads that file from main, the one this release ships.
+ */
+async function firedAgent(t: Track, hint: string): Promise<number> {
+  const id = shippedAgents()[0]?.id;
+  if (!id) throw new Error("plugins/specialist-agents/agents.json lists no agent");
+  const home = t.n(await openIssue(`Specialist agent: ${id}`, homeMarker(id), hint, [LABELS.AI_AGENT]));
+  (runLog.agentHomes ??= []).push(home);
+  await setControl(agentControl(id), true);
+  try {
+    // The other scenarios' builds and the sandbox's shared routine come
+    // first, so ask until there's room. The deployed alarm may get there
+    // before this does: either way the home issue's log says so.
+    const fired = async () => (await transitions(home)).some((r) => r.event === "agent_scheduled" && r.dropped_reason === null);
+    const deadline = Date.now() + 10 * MIN;
+    while (!(await fired()) && Date.now() < deadline) {
+      await forceAgents();
+      if (!(await fired())) await sleep(10_000);
+    }
+    await expectLogged(home, { event: "agent_scheduled", run: "agent" });
+    // The switch is one of the caps a proposal is checked against, so it stays on until the agent has reported.
+    if (hint === "agent_propose") await expectLogged(home, "agent_scheduled", "agent_issue_proposed");
+  } finally {
+    await setControl(agentControl(id), false);
+  }
+  return home;
+}
 
 export const scenarios: Scenario[] = [
   // --- The lane --------------------------------------------------------------
@@ -781,6 +823,99 @@ export const scenarios: Scenario[] = [
         await merge(pr.number);
         const s = await waitFor(pr.number, (x) => x.state === "closed", MIN);
         expect(s.merged).toBe(true);
+      }),
+  },
+  // --- The specialist agents (23-specialist-agents.md) ------------------------
+  {
+    name: "agents: switched on -> fired on its home issue, and the watchdog just ends the run",
+    timeoutMs: 10 * MIN + STUCK_WAIT,
+    run: () =>
+      scoped(async (t) => {
+        const home = await firedAgent(t, "silent");
+        const deadline = Date.now() + STUCK_WAIT;
+        while (!(await transitions(home)).some((r) => r.event === "watchdog_expired") && Date.now() < deadline) await sleep(10_000);
+        const rows = await expectLogged(home, "agent_scheduled", "watchdog_expired");
+        expect(rows.filter((r) => r.event === "agent_scheduled"), "one fire").toHaveLength(1);
+        const s = await snapshot(home);
+        expectLabels(s, home, LABELS.AI_AGENT);
+        expect(s.state).toBe("open");
+      }),
+  },
+  {
+    // Alone: with build triage on, every issue another scenario opens would be triaged too.
+    name: `agents: a proposal -> the Worker raises the issue -> ${LABELS.AI_BUILD_TRIAGING}`,
+    timeoutMs: 15 * MIN,
+    alone: true,
+    run: () =>
+      scoped(async (t) => {
+        await setControl("build_triage", true);
+        try {
+          const home = await firedAgent(t, "agent_propose");
+          const said = (await snapshot(home)).comments.map((c) => c.match(/Raised #(\d+), and sent it to build triage/)?.[1]).filter(Boolean);
+          expect(said, `#${home} links one raised issue`).toHaveLength(1);
+          const raised = t.n(Number(said[0]));
+          // The stub's build-triage holds everything for a person.
+          await waitFor(raised, labelsAre(LABELS.AI_BLOCKED), 3 * MIN);
+          expect(await labelHistory(raised)).toContain(`+${LABELS.AI_BUILD_TRIAGING}`);
+          await expectLogged(raised, { event: "build_triage_requested", run: "build-triage" }, "build_triage_rated");
+          const { title, body } = await gh<{ title: string; body: string }>("GET", `/repos/${REPO}/issues/${raised}`);
+          expect(title).toBe(`e2e: proposed from #${home}`);
+          expect(body).toContain("<!-- specialist-agent:");
+          expectLabels(await snapshot(home), home, LABELS.AI_AGENT);
+        } finally {
+          await setControl("build_triage", false);
+        }
+      }),
+  },
+  {
+    // Alone: build triage is on for the end of it, as above. The driver posts the
+    // agent's reports: they count only from a user, and the stub is the App's bot.
+    name: `agents: a discussion on an agent's issue -> the agent answers -> agreed -> ${LABELS.AI_BUILD_TRIAGING}`,
+    timeoutMs: 12 * MIN,
+    alone: true,
+    ...(discussAgent ? {} : { skip: "no agent in agents.json has the discuss hook yet (#704, part b)" }),
+    run: () =>
+      scoped(async (t) => {
+        const id = discussAgent!;
+        const rounds = (s: Snapshot) => s.comments.filter((c) => c.startsWith("<!-- issue-discuss-loop -->")).length;
+        const asked = async (n: number, times: number) => {
+          const count = async () => (await transitions(n)).filter((r) => r.event === "agent_discuss_requested" && r.run === "agent" && r.dropped_reason === null).length;
+          const deadline = Date.now() + MIN;
+          while ((await count()) < times && Date.now() < deadline) await sleep(5000);
+          expect(await count(), `#${n} agent fires`).toBe(times);
+        };
+        await setControl(agentControl(id), true);
+        try {
+          const issue = t.n(await openIssue("An agent's plan", homeMarker(id), "discuss"));
+          await addLabel(issue, LABELS.AI_DISCUSSING);
+          expect(rounds(await waitFor(issue, (s) => rounds(s) === 1, MIN)), "round 1").toBe(1);
+          await asked(issue, 1);
+
+          await comment(issue, outcomeComment("agent", { outcome: "agent_reply", agent: id }));
+          expect(rounds(await waitFor(issue, (s) => rounds(s) === 2, MIN)), "round 2, on the agent's answer").toBe(2);
+          await asked(issue, 2);
+
+          // Only now: with it on earlier, opening the issue would have triaged it.
+          await setControl("build_triage", true);
+          await comment(issue, outcomeComment("agent", { outcome: "agent_plan_agreed", agent: id }));
+          // The stub's build-triage holds everything for a person.
+          const s = await waitFor(issue, labelsAre(LABELS.AI_BLOCKED), 3 * MIN);
+          expectLabels(s, issue, LABELS.AI_BLOCKED);
+          expect(rounds(s), "no round for the agreement").toBe(2);
+          expect(await labelHistory(issue)).toEqual(expect.arrayContaining([`-${LABELS.AI_DISCUSSING}`, `+${LABELS.AI_BUILD_TRIAGING}`]));
+          await expectLogged(
+            issue,
+            { event: "agent_discuss_requested", run: "agent" },
+            { event: "discussion_reply", run: "issue-discuss-loop" },
+            { event: "agent_discuss_requested", run: "agent" },
+            "agent_plan_agreed",
+            { event: "build_triage_requested", run: "build-triage" },
+            "build_triage_rated",
+          );
+        } finally {
+          await setControl("build_triage", false);
+          await setControl(agentControl(id), false);
+        }
       }),
   },
   // --- The review (15-agent-splits.md) ---------------------------------------

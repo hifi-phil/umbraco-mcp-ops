@@ -11,6 +11,7 @@
 
 import type { MergePolicy } from "@orchestrator/graph/merge-triage";
 import type { BuildTriageControls } from "@orchestrator/graph/build-triage";
+import type { Agent } from "@orchestrator/graph/agents";
 import { LABELS, type Label } from "@orchestrator/graph/constants/labels";
 import type { LogEntry } from "../db/log-entries";
 import { type Rule, type State } from "@orchestrator/graph/graph";
@@ -52,7 +53,7 @@ export type TransitionRow = {
   run: string | null;
   droppedReason: string | null; // null only when a rule actually fired
   mode: Mode; // whether this event's writes were real (see Deps.enforced)
-  // Who caused it: the webhook's sender, "watchdog" / "sweep" for the
+  // Who caused it: the webhook's sender, "watchdog" / "sweep" / "scheduler" for the
   // Worker's own, or "routine-signal" for a routine's explicit report; null
   // when unknown.
   actor?: string | null;
@@ -87,6 +88,8 @@ export type PendingFire = {
   repo: string;
   issueNumber: number;
   run: string;
+  // Which specialist agent an agent fire is for (graph/agents.ts): the fire text names it.
+  agent?: string;
   // The last "process" heartbeat for this attempt (03-components.md §3.4),
   // so a watchdog expiry can say where the run got to, not just "timed out".
   lastStep?: string;
@@ -200,6 +203,37 @@ export function capsFor(raw: string | undefined, owner: string, repo: string): C
  */
 export type AppliedOutcome = { run: string; firedAt: number | null; outcome: string };
 
+/** How an agent's last run ended: an outcome it reported, its proposal
+ * refused over a cap, or no outcome at all. */
+export type AgentLastOutcome = {
+  outcome: "agent_issue_proposed" | "agent_noop" | "agent_cap_refused" | "watchdog_expired";
+  reason?: string;
+  at: string; // ISO timestamp
+};
+
+/** The issue an agent's proposal became, step by step, so a retry after a crash
+ * goes on from there instead of raising a second one. */
+export type AgentRaise = {
+  proposalId: string; // the delivery that started it
+  firedAt: number | null; // the fire it answered: one issue per fire
+  title: string;
+  // triaged: triage asked for, the home-issue line kept in `note`; recorded: that line posted
+  state: "creating" | "created" | "triaged" | "recorded";
+  issueNumber?: number; // from "created" on
+  note?: string; // the home-issue line, from "triaged" on
+};
+
+/** What the Worker keeps per specialist agent, on its home issue's DO: its
+ * caps' counts and what the dashboard shows. */
+export type AgentRecord = {
+  date: string; // the Copenhagen date `raises` counts
+  raises: number;
+  openIssues: number[]; // the issues it raised, open when last checked (at a proposal)
+  homeIssue: number | null;
+  lastOutcome: AgentLastOutcome | null;
+  raise?: AgentRaise;
+};
+
 export type Deps = {
   getLabels(owner: string, repo: string, issueNumber: number): Promise<string[]>;
   // When `label` was last added to the issue (its newest `labeled` event), as an
@@ -213,8 +247,21 @@ export type Deps = {
   // filters on last update, so callers filter on `createdAt` themselves),
   // oldest first: the watchdog's look for an outcome whose webhook was lost.
   commentsSince(owner: string, repo: string, issueNumber: number, sinceIso: string): Promise<IssueComment[]>;
+  // An issue as GitHub has it now, or null if it's gone. `author` is who opened it (null if unknown).
+  getIssue(owner: string, repo: string, issueNumber: number): Promise<{ state: string; body: string; author?: string | null } | null>;
+  // Creates an issue with no labels, as the App; its number.
+  createIssue(owner: string, repo: string, issue: { title: string; body: string }): Promise<number>;
+  // The App's own recent open issue with this title and marker, or null.
+  findRaisedIssue(owner: string, repo: string, title: string, marker: string): Promise<number | null>;
+  // One specialist agent's agents.json entry as it is now, or null if it isn't there. Throws if it can't be read.
+  agentConfig(id: string): Promise<Agent | null>;
+  // Whether that agent is switched on for this item's repo.
+  agentSwitchedOn(id: string): Promise<boolean>;
+  // The agent's record, on its home issue (DO storage).
+  getAgentRecord(id: string): Promise<AgentRecord | null>;
+  setAgentRecord(id: string, record: AgentRecord): Promise<void>;
   // Fires the repo's loop-dispatch routine with this route (routines-client.ts).
-  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string): Promise<void>;
+  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string): Promise<void>;
   logTransition(row: TransitionRow): Promise<void>;
   hasSeenDelivery(deliveryId: string): Promise<boolean>;
   markSeenDelivery(deliveryId: string): Promise<void>;
@@ -383,6 +430,7 @@ export function shadowDeps(deps: Deps): Deps {
     removeLabel: skip,
     closeIssue: skip,
     commentOnIssue: skip,
+    createIssue: async () => 0,
     fireRoutine: skip,
     mergePull: skip,
     enforced: () => false,
@@ -461,8 +509,9 @@ export type CoordinateInput = {
 export type IssueRef = Pick<CoordinateInput, "owner" | "repo" | "issueNumber">;
 
 /** What the Worker was doing when no webhook caused a row. "routine-signal":
- * a routine's explicit outcome or end (routine-signal.ts). */
-export type Acting = { actor?: "watchdog" | "sweep" | "routine-signal" };
+ * a routine's explicit outcome or end (routine-signal.ts). "scheduler": an
+ * agent's daily fire (scheduler.ts). */
+export type Acting = { actor?: "watchdog" | "sweep" | "routine-signal" | "scheduler" };
 
 /** Who caused a row: what the Worker was doing (`actor`, e.g. the watchdog
  * replaying a lost outcome) if set, else the webhook's sender. */

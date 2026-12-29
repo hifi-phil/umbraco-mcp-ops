@@ -52,12 +52,12 @@ export function routineSignal(env: StubEnv, owner: string, repo: string): Signal
  * a race real traffic never produces. */
 export const STUB_DELAY_MS = 2000;
 
-/** The `route=… repo=… number=…` line from routines-client.ts's dispatchText. */
+/** The `route=… [agent=…] repo=… number=…` line from routines-client.ts's dispatchText. */
 export function parseFire(text: string): Fire | null {
-  const m = text.match(/route=([\w-]+) repo=([\w.-]+)\/([\w.-]+) number=(\d+)/);
+  const m = text.match(/route=([\w-]+)(?: agent=([\w-]+))? repo=([\w.-]+)\/([\w.-]+) number=(\d+)/);
   if (!m) return null;
   const logToken = text.match(/log_token=([\w-]+\.[\w-]+)/)?.[1];
-  return { route: m[1]!, owner: m[2]!, repo: m[3]!, number: Number(m[4]), ...(logToken ? { logToken } : {}) };
+  return { route: m[1]!, owner: m[3]!, repo: m[4]!, number: Number(m[5]), ...(m[2] ? { agent: m[2] } : {}), ...(logToken ? { logToken } : {}) };
 }
 
 /** The work log's POST /log, with the fire's token (work-log.ts). */

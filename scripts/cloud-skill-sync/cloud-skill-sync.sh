@@ -79,6 +79,13 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
         echo "NOT FOUND in source: $s"
       fi
     done
+    # Specialist agents: every agent-* skill under plugins/specialist-agents/skills, so a new
+    # agent is a skill folder plus an agents.json entry and no edit here.
+    for src in "$OPS_DIR"/plugins/specialist-agents/skills/agent-*; do
+      [ -d "$src" ] || continue
+      s="$(basename "$src")"
+      rm -rf "${SKILLS_DEST:?}/$s"; cp -R "$src" "$SKILLS_DEST/$s"; echo "installed skill: $s"
+    done
     # Permissions: a routine runs unattended, so a command that would need approval is
     # refused. Allow what every loop has to do, and no more: the work-log skill's script
     # (16-work-log.md), these 15 local git subcommands: add, commit, fetch, ls-remote, switch,

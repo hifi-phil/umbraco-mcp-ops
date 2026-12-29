@@ -16,6 +16,8 @@ import { exportWorkLog, handOffMerged, handOffRelease, handOffReview, prMerged, 
 import { releaseApproved, retryReleasePublish, trustedAuthor } from "./release";
 import { mergeTriageTiered } from "./merge-triage";
 import { buildTriageAfterDiscussion, buildTriageRated, buildTriageRequest } from "./build-triage";
+import { agentReported } from "./agent";
+import { agentDiscussRequest, agentDiscussRequested, agentNeedsPerson, agentPlanAgreed } from "./agent-discuss";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { alreadyApplied, logDeduped, rememberApplied, reportedOutcome } from "./outcome-dedupe";
 import { safeRef, targetsDefaultBranch } from "./base-guard";
@@ -48,7 +50,15 @@ export async function coordinateWebhook(
   if (await deps.hasSeenDelivery(input.deliveryId)) return { outcome: "deduped" };
   await deps.markSeenDelivery(input.deliveryId);
   try {
-    return await processWebhook(deps, input);
+    const result = await processWebhook(deps, input);
+    // A scheduled agent fire (scheduler.ts) is one a day under one id, and
+    // "deduped" there means "already fired". A drop (the labels moved
+    // between its check and this read) fired nothing, so release the claim:
+    // otherwise the next alarm reads "deduped" and records a run that never was.
+    if (input.deliveryId.startsWith("agent:") && result.outcome !== "applied" && result.outcome !== "deduped") {
+      await deps.unmarkSeenDelivery(input.deliveryId);
+    }
+    return result;
   } catch (e) {
     await deps.unmarkSeenDelivery(input.deliveryId);
     throw e;
@@ -110,6 +120,10 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   // A discussion ended (a person took LABELS.AI_DISCUSSING off): triage the agreed body.
   if (input.payload.action === "issues.unlabeled" && input.payload.label?.name === LABELS.AI_DISCUSSING) {
     input = (await buildTriageAfterDiscussion(deps, input)) ?? input;
+  }
+  // issue-discuss-loop spoke on an issue a specialist agent raised: the agent answers.
+  if (input.payload.action === "issue_comment.created") {
+    input = (await agentDiscussRequest(deps, input)) ?? input;
   }
 
   const botLogin = await deps.botLogin();
@@ -430,6 +444,10 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   }
 
   if (event === EVENTS.MERGE_TRIAGE_TIERED) return mergeTriageTiered(deps, input, currentLabels);
+  if (event === EVENTS.AGENT_ISSUE_PROPOSED || event === EVENTS.AGENT_NOOP) return agentReported(deps, input, event, currentLabels);
+  if (event === EVENTS.AGENT_DISCUSS_REQUESTED) return agentDiscussRequested(deps, input, currentLabels);
+  if (event === EVENTS.AGENT_PLAN_AGREED) return agentPlanAgreed(deps, input, currentLabels);
+  if (event === EVENTS.AGENT_NEEDS_PERSON) return agentNeedsPerson(deps, input, currentLabels);
   if (event === EVENTS.BUILD_TRIAGE_RATED) return buildTriageRated(deps, input, currentLabels);
 
   if (event === EVENTS.REVIEW_PASSED) {

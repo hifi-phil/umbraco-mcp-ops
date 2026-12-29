@@ -1,0 +1,366 @@
+// A specialist agent in the discussion on an issue it raised: issue-discuss-loop's
+// comment fires it, its answer starts the next round, and it ends agreed (re-triaged),
+// with a decision for a person, or at its reply cap. Every agent here is made up.
+import { describe, expect, it, vi } from "vitest";
+import { homeMarker, type Agent } from "@orchestrator/graph/agents";
+import { LABELS } from "@orchestrator/graph/constants/labels";
+import { EVENTS } from "@orchestrator/graph/constants/events";
+import { ROUTINES } from "@orchestrator/graph/constants/routines";
+import { COMMENT_SIGNATURE } from "@orchestrator/graph/github/from-github";
+import { coordinateRoutineSignal, coordinateWatchdogExpired, coordinateWebhook, FireRateLimited, type Deps, type IssueComment } from "../../src/coordinate";
+import { fakeDeps, input } from "./helpers";
+
+const OWNER = "hifi-phil";
+const REPO = "umbraco-mcp-ops";
+const ISSUE = 412;
+const ID = "made-up";
+const BOT = "the-app[bot]";
+const HERE = [OWNER, REPO, ISSUE] as const;
+const AGENT_FIRE = [...HERE, ROUTINES.AGENT, ID];
+const DISCUSS_FIRE = [...HERE, ROUTINES.ISSUE_DISCUSS_LOOP];
+const TRIAGE_FIRE = [...HERE, ROUTINES.BUILD_TRIAGE];
+
+const ROUND = `Which file?\n\n${COMMENT_SIGNATURE}`;
+const outcome = (json: Record<string, unknown>) => `Here.\n\n<!-- agent-outcome:agent-${ID} -->\n\`\`\`json\n${JSON.stringify({ agent: ID, ...json })}\n\`\`\``;
+const REPLY = outcome({ outcome: "agent_reply" });
+const AGREED = outcome({ outcome: "agent_plan_agreed" });
+const NEEDS = outcome({ outcome: "agent_needs_person", decision: "which licence the sample may use" });
+
+type By = Partial<Omit<IssueComment, "body">>;
+type Options = { author?: string | null; labels?: string[]; body?: string; state?: string; on?: boolean; hooks?: Agent["hooks"] | null; triage?: boolean } & Partial<Deps>;
+
+/** An issue under discussion: live labels, and a thread each `say` adds to before its webhook is handled. */
+function discussion({ author = BOT, labels = [LABELS.AI_DISCUSSING], body = `The plan.\n\n${homeMarker(ID)}`, state = "open", on = true, hooks = ["raise", "discuss"], triage = true, ...over }: Options = {}) {
+  const live = [...labels];
+  const thread: IssueComment[] = [];
+  const d = fakeDeps({
+    getLabels: vi.fn(async () => [...live]),
+    addLabel: vi.fn(async (_o: string, _r: string, _n: number, l: string) => void live.push(l)),
+    removeLabel: vi.fn(async (_o: string, _r: string, _n: number, l: string) => void live.splice(live.indexOf(l), 1)),
+    getIssue: vi.fn(async () => ({ state, body, author })),
+    agentSwitchedOn: vi.fn(async () => on),
+    agentConfig: vi.fn(async (id: string) => (hooks ? { id, schedule: null, hooks, paths: [], budget: {} } : null)),
+    commentsSince: vi.fn(async () => [...thread]),
+    buildTriageControls: vi.fn(async () => ({ on: triage, autoBuild: false, autoDiscuss: false })),
+    botLogin: async () => BOT,
+    ...over,
+  });
+  const add = (text: string, by: By = {}): IssueComment => {
+    const c: IssueComment = { body: text, createdAt: new Date(Date.UTC(2026, 11, 29, 8, thread.length)).toISOString(), login: OWNER, authorAssociation: "OWNER", userType: "User", ...by };
+    thread.push(c);
+    return c;
+  };
+  const say = (text: string, by: By = {}, issue: { state?: "open" | "closed"; is_pr?: boolean } = {}) => {
+    const c = add(text, by);
+    return coordinateWebhook(
+      d,
+      input({
+        deliveryId: `d-${thread.length}`,
+        payload: {
+          action: "issue_comment.created",
+          sender: { login: c.login, type: c.userType },
+          comment: { body: c.body, author_association: c.authorAssociation, user_type: c.userType, created_at: c.createdAt },
+          issue: { state: "open", is_pr: false, ...issue },
+        },
+      }),
+    );
+  };
+  return { d, live, add, say, fires: () => vi.mocked(d.fireRoutine).mock.calls };
+}
+const OUTSIDER: By = { login: "passer-by", authorAssociation: "NONE" };
+const lastRow = (d: Deps) => vi.mocked(d.logTransition).mock.calls.at(-1)![0];
+
+describe("issue-discuss-loop's comment on an agent's issue", () => {
+  it("fires that agent on that issue, and the label stays", async () => {
+    const { d, live, say, fires } = discussion();
+    expect(await say(ROUND)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_DISCUSS_REQUESTED });
+    expect(fires()).toEqual([AGENT_FIRE]);
+    expect(live).toEqual([LABELS.AI_DISCUSSING]);
+    expect(lastRow(d)).toMatchObject({ run: ROUTINES.AGENT, toEffect: JSON.stringify({ kind: "noop", agent: ID }) });
+  });
+
+  it("not on its round-cap comment", async () => {
+    const { say, fires } = discussion();
+    expect(await say("Going in circles.\n\n<!-- issue-discuss-loop:capped -->\n<!-- agent-outcome:issue-discuss-loop -->\n```json\n{\"outcome\":\"discussion_capped\"}\n```")).toMatchObject({ event: EVENTS.DISCUSSION_CAPPED });
+    expect(fires()).toEqual([]);
+  });
+
+  it.each<[string, Options]>([
+    ["an issue no agent raised", { body: "The plan." }],
+    ["the marker in a person's issue", { author: "passer-by" }],
+    ["the marker in an issue of unknown author", { author: null }],
+    ["the App's login unknown", { botLogin: async () => null }],
+    ["a marker that isn't an agent id", { body: "<!-- specialist-agent:-x -->" }],
+    ["the agent's switch off", { on: false }],
+    ["an agent without the discuss hook", { hooks: ["raise"] }],
+    ["an agent that isn't in agents.json", { hooks: null }],
+    ["an issue not under discussion", { labels: [LABELS.AI_READY] }],
+    ["an agent's home issue", { labels: [LABELS.AI_AGENT] }],
+  ])("not on %s", async (_name, options) => {
+    const { d, say, fires } = discussion(options);
+    expect(await say(ROUND)).toEqual({ outcome: "no_event" });
+    expect(fires()).toEqual([]);
+    expect(d.logTransition).not.toHaveBeenCalled();
+  });
+
+  it("not when an outsider wrote the signature, on a closed issue, or on a PR", async () => {
+    const { d, say, fires } = discussion();
+    for (const r of [await say(ROUND, OUTSIDER), await say(ROUND, {}, { state: "closed" }), await say(ROUND, {}, { is_pr: true })]) expect(r).toEqual({ outcome: "no_event" });
+    expect(fires()).toEqual([]);
+    expect(d.getIssue).not.toHaveBeenCalled();
+  });
+
+  it("a rate-limited fire is sent at its alarm, still naming the agent", async () => {
+    const retryAt = Date.now() + 60_000;
+    const fireRoutine = vi.fn<Deps["fireRoutine"]>().mockRejectedValueOnce(new FireRateLimited("429", retryAt)).mockResolvedValue(undefined);
+    const { d, say } = discussion({ fireRoutine });
+    await say(ROUND);
+    expect(await d.getPendingFire()).toMatchObject({ run: ROUTINES.AGENT, agent: ID, unwatched: true });
+    expect(await coordinateWatchdogExpired(d, retryAt + 60_000)).toMatchObject({ outcome: "deferred_fire_sent" });
+    expect(fireRoutine.mock.calls.at(-1)).toEqual(AGENT_FIRE);
+    expect(await d.getPendingFire()).toBeNull();
+  });
+});
+
+describe("the agent's answer, and a person's", () => {
+  it("agent_reply is an ordinary discussion reply: the next round, and not the agent again", async () => {
+    const { say, fires } = discussion();
+    await say(ROUND);
+    expect(await say(REPLY)).toMatchObject({ outcome: "applied", event: EVENTS.DISCUSSION_REPLY });
+    expect(fires()).toEqual([AGENT_FIRE, DISCUSS_FIRE]);
+  });
+
+  it("an agent_reply that quotes the discussion's signature doesn't fire the agent on itself", async () => {
+    const { say, fires } = discussion();
+    await say(`${COMMENT_SIGNATURE}\n${REPLY}`);
+    expect(fires()).toEqual([]);
+  });
+
+  it("a person's reply is a normal reply", async () => {
+    const { say, fires } = discussion();
+    await say(ROUND);
+    expect(await say("Use the second one.")).toMatchObject({ outcome: "applied", event: EVENTS.DISCUSSION_REPLY });
+    expect(fires()).toEqual([AGENT_FIRE, DISCUSS_FIRE]);
+  });
+});
+
+describe("the reply cap", () => {
+  it("three answers; the 4th discuss comment blocks and doesn't fire the agent", async () => {
+    const { d, live, say, fires } = discussion();
+    for (let i = 0; i < 3; i++) {
+      expect(await say(ROUND), `round ${i + 1}`).toMatchObject({ event: EVENTS.AGENT_DISCUSS_REQUESTED });
+      await say(REPLY);
+    }
+    const before = fires().length;
+    expect(await say(ROUND)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_DISCUSS_CAPPED });
+    expect(fires()).toHaveLength(before);
+    expect(live).toEqual([LABELS.AI_BLOCKED]);
+    expect(d.commentOnIssue).toHaveBeenCalledWith(...HERE, expect.stringContaining("The agent and the discussion didn't converge"));
+  });
+
+  it("agreed plans count toward it: 2 agreed + 1 reply caps the next request, no fire", async () => {
+    const { live, add, say, fires } = discussion();
+    add(AGREED);
+    add(AGREED);
+    add(REPLY);
+    expect(await say(ROUND)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_DISCUSS_CAPPED });
+    expect(fires()).toEqual([]);
+    expect(live).toEqual([LABELS.AI_BLOCKED]);
+  });
+
+  it("a mix under the cap still fires the agent", async () => {
+    const { add, say, fires } = discussion();
+    add(AGREED);
+    add(REPLY);
+    expect(await say(ROUND)).toMatchObject({ event: EVENTS.AGENT_DISCUSS_REQUESTED });
+    expect(fires()).toEqual([AGENT_FIRE]);
+  });
+
+  it("an outsider's agent_plan_agreed comments aren't counted", async () => {
+    const { add, say } = discussion();
+    for (let i = 0; i < 3; i++) add(AGREED, OUTSIDER);
+    expect(await say(ROUND)).toMatchObject({ event: EVENTS.AGENT_DISCUSS_REQUESTED });
+  });
+
+  it("an outsider's agent_reply comments don't use it up", async () => {
+    const { add, say } = discussion();
+    for (let i = 0; i < 3; i++) add(REPLY, OUTSIDER);
+    expect(await say(ROUND)).toMatchObject({ event: EVENTS.AGENT_DISCUSS_REQUESTED });
+  });
+});
+
+describe("a marker in a person's issue", () => {
+  it("is not an agent's issue: the agreed report is dropped", async () => {
+    const t = discussion({ author: "passer-by" });
+    await t.say(ROUND);
+    expect(await t.say(AGREED)).toMatchObject({ outcome: "dropped_no_rule", event: EVENTS.AGENT_PLAN_AGREED });
+  });
+});
+
+describe("a failed notice after the label moved", () => {
+  it("doesn't fail the delivery on needs_person, agreed (triage off) or the cap", async () => {
+    const commentOnIssue = vi.fn(async () => {
+      throw new Error("503");
+    });
+    const needs = discussion({ commentOnIssue });
+    await needs.say(ROUND);
+    expect(await needs.say(NEEDS)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_NEEDS_PERSON });
+    const agreed = discussion({ commentOnIssue, triage: false });
+    await agreed.say(ROUND);
+    expect(await agreed.say(AGREED)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_PLAN_AGREED });
+  });
+
+  it("doesn't fail the delivery when the cap notice can't be posted", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const commentOnIssue = vi.fn(async () => {
+      throw new Error("503");
+    });
+    const { live, say } = discussion({ commentOnIssue });
+    for (let i = 0; i < 3; i++) {
+      await say(ROUND);
+      await say(REPLY);
+    }
+    expect(await say(ROUND)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_DISCUSS_CAPPED });
+    expect(live).toEqual([LABELS.AI_BLOCKED]);
+    expect(commentOnIssue).toHaveBeenCalled();
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it("doesn't fail the delivery when triage doesn't start and its notice can't be posted either", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const commentOnIssue = vi.fn(async () => {
+      throw new Error("503");
+    });
+    const { say } = discussion({ commentOnIssue, addLabel: vi.fn(async () => Promise.reject(new Error("502"))) });
+    await say(ROUND);
+    expect(await say(AGREED)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_PLAN_AGREED });
+    expect(commentOnIssue).toHaveBeenCalledWith(...HERE, expect.stringContaining("triage didn't start"));
+    err.mockRestore();
+  });
+});
+
+describe("agent_plan_agreed", () => {
+  it("takes the label off and re-triages, with no discuss round", async () => {
+    const { live, say, fires } = discussion();
+    await say(ROUND);
+    expect(await say(AGREED)).toMatchObject({ outcome: "applied", event: EVENTS.BUILD_TRIAGE_REQUESTED });
+    expect(live).toEqual([LABELS.AI_BUILD_TRIAGING]);
+    expect(fires()).toEqual([AGENT_FIRE, TRIAGE_FIRE]);
+  });
+
+  it("with build triage off: the label comes off and a person is told what to do", async () => {
+    const { d, live, say, fires } = discussion({ triage: false });
+    await say(ROUND);
+    expect(await say(AGREED)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_PLAN_AGREED });
+    expect(live).toEqual([]);
+    expect(fires()).toEqual([AGENT_FIRE]);
+    expect(d.commentOnIssue).toHaveBeenCalledWith(...HERE, expect.stringContaining(`add \`${LABELS.AI_READY}\``));
+  });
+
+  it("triage that doesn't start is said on the issue", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { d, say } = discussion({ addLabel: vi.fn(async () => Promise.reject(new Error("502"))) });
+    await say(ROUND);
+    expect(await say(AGREED)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_PLAN_AGREED });
+    expect(d.commentOnIssue).toHaveBeenCalledWith(...HERE, expect.stringContaining("triage didn't start"));
+    err.mockRestore();
+  });
+
+  it("the Worker's own notice in between doesn't count as a reply", async () => {
+    const { live, add, say } = discussion();
+    await say(ROUND);
+    add("⏳ rate-limited", { login: BOT, authorAssociation: "NONE", userType: "Bot" });
+    await say(AGREED);
+    expect(live).toEqual([LABELS.AI_BUILD_TRIAGING]);
+  });
+
+  it.each<[string, (t: ReturnType<typeof discussion>) => void]>([
+    ["a person replied after the round", (t) => void (t.add(ROUND), t.add("Wait, not that one."))],
+    ["the agent itself spoke last", (t) => void (t.add(ROUND), t.add(REPLY))],
+    ["the round's signature is an outsider's", (t) => void t.add(ROUND, OUTSIDER)],
+    ["nothing came before it", () => {}],
+  ])("does nothing when %s: dropped, saying why", async (_name, before) => {
+    const t = discussion();
+    before(t);
+    expect(await t.say(AGREED)).toMatchObject({ outcome: "dropped_no_rule", event: EVENTS.AGENT_PLAN_AGREED });
+    expect(t.live).toEqual([LABELS.AI_DISCUSSING]);
+    expect(t.fires()).toEqual([]);
+    expect(lastRow(t.d).droppedReason).toContain("the discussion stays open");
+  });
+
+  it("a report GitHub doesn't list yet is judged by the newest comment there is", async () => {
+    const listed: IssueComment[] = [{ body: ROUND, createdAt: "2026-12-29T07:00:00Z", login: OWNER, authorAssociation: "OWNER", userType: "User" }];
+    const { live, say } = discussion({ commentsSince: vi.fn(async () => listed) });
+    await say(AGREED);
+    expect(live).toEqual([LABELS.AI_BUILD_TRIAGING]);
+  });
+});
+
+describe("agent_needs_person", () => {
+  it(`${LABELS.AI_BLOCKED}, naming the decision, with no discuss round`, async () => {
+    const { d, live, say, fires } = discussion();
+    await say(ROUND);
+    expect(await say(NEEDS)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_NEEDS_PERSON });
+    expect(live).toEqual([LABELS.AI_BLOCKED]);
+    expect(fires()).toEqual([AGENT_FIRE]);
+    expect(d.commentOnIssue).toHaveBeenCalledWith(...HERE, expect.stringContaining("needs a person to decide: which licence the sample may use"));
+  });
+});
+
+describe.each([
+  ["agent_plan_agreed", AGREED],
+  ["agent_needs_person", NEEDS],
+])("%s is refused", (_name, report) => {
+  it.each<[string, By]>([
+    ["an outsider", OUTSIDER],
+    ["a bot, even the Worker's own", { login: BOT, userType: "Bot" }],
+  ])("from %s", async (_who, by) => {
+    const { d, live, add, say } = discussion();
+    add(ROUND);
+    expect(await say(report, by)).toEqual({ outcome: "no_event" });
+    expect(live).toEqual([LABELS.AI_DISCUSSING]);
+    expect(d.commentOnIssue).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Options]>([
+    ["another agent raised", { body: homeMarker("another") }],
+    ["no agent raised", { body: "The plan." }],
+    ["is closed", { state: "closed" }],
+  ])("on an issue that %s", async (_name, options) => {
+    const { d, live, add, say } = discussion(options);
+    add(ROUND);
+    expect(await say(report)).toMatchObject({ outcome: "dropped_no_rule" });
+    expect(live).toEqual([LABELS.AI_DISCUSSING]);
+    expect(d.commentOnIssue).not.toHaveBeenCalled();
+  });
+
+  it("outside a discussion: dropped and logged", async () => {
+    const { live, add, say } = discussion({ labels: [LABELS.AI_READY] });
+    add(ROUND);
+    expect(await say(report)).toMatchObject({ outcome: "dropped_no_rule", from: LABELS.AI_READY });
+    expect(live).toEqual([LABELS.AI_READY]);
+  });
+});
+
+it("post-outcome.sh's signal alone changes nothing: the comment is what counts", async () => {
+  const { d, live, say } = discussion();
+  await say(ROUND);
+  const signal = { kind: "outcome", routine: ROUTINES.AGENT, issue: ISSUE, outcome: { outcome: "agent_plan_agreed", agent: ID } } as const;
+  expect(await coordinateRoutineSignal(d, { owner: OWNER, repo: REPO, signal })).toEqual({ outcome: "no_pending_fire" });
+  expect(live).toEqual([LABELS.AI_DISCUSSING]);
+  await say(AGREED);
+  expect(live).toEqual([LABELS.AI_BUILD_TRIAGING]);
+});
+
+it("in shadow nothing is written or fired", async () => {
+  const { d, live, add, say, fires } = discussion({ enforced: () => false });
+  await say(ROUND);
+  await say(AGREED);
+  for (let i = 0; i < 3; i++) add(REPLY);
+  await say(ROUND);
+  await say(NEEDS);
+  expect(live).toEqual([LABELS.AI_DISCUSSING]);
+  expect(fires()).toEqual([]);
+  expect(d.commentOnIssue).not.toHaveBeenCalled();
+});

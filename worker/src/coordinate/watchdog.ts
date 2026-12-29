@@ -7,7 +7,8 @@ import { EVENTS } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { BLOCKED_WATCHDOG_MINUTES, depsFor, type CoordinateResult, type Deps, type PendingFire } from "./types";
 import { coordinateWebhook } from "./webhook";
-import { OUTCOME_ROUTINE_PATTERN } from "./outcome-dedupe";
+import { outcomeRoutine } from "./outcome-dedupe";
+import { recordAgentExpired } from "./agent";
 import { applyEvent, deriveState, fireUnwatched, fireWatched, type FireOutcome } from "./apply";
 
 export type WatchdogResult =
@@ -92,7 +93,7 @@ export async function coordinateWatchdogExpired(deps: Deps, now = Date.now()): P
     let fired: FireOutcome;
     try {
       fired = unwatched
-        ? await fireUnwatched(deps, ref, ref.run, true)
+        ? await fireUnwatched(deps, ref, ref.run, ref.agent ? { agent: ref.agent } : {}, true)
         : await fireWatched(deps, ref, ref.run, ref.retried ? { retried: true } : {}, true);
     } catch (e) {
       await reportDeferredFireFailed(deps, pending, e);
@@ -135,7 +136,9 @@ export async function coordinateWatchdogExpired(deps: Deps, now = Date.now()): P
   if (deps.watchdogRetry && !pending.retried && !pending.lastStep && deps.enforced(EVENTS.WATCHDOG_EXPIRED)) {
     const labels = await deps.getLabels(pending.owner, pending.repo, pending.issueNumber);
     const state = deriveState(labels);
-    if (state !== "ambiguous" && reduce(state, EVENTS.WATCHDOG_EXPIRED) !== null) {
+    const expiry = state === "ambiguous" ? null : reduce(state, EVENTS.WATCHDOG_EXPIRED);
+    // Not an agent's home issue (a noop): it runs once a day, and tomorrow is its retry.
+    if (expiry && expiry.to.kind !== "noop") {
       const retried = await retryOnce(deps, pending);
       if (retried) return retried;
     }
@@ -176,12 +179,16 @@ export async function expirePendingFire(
 ): Promise<CoordinateResult> {
   const currentLabels = await deps.getLabels(pending.owner, pending.repo, pending.issueNumber);
   const state = deriveState(currentLabels);
-  const willStick = state !== "ambiguous" && reduce(state, EVENTS.WATCHDOG_EXPIRED) !== null;
+  const expiry = state === "ambiguous" ? null : reduce(state, EVENTS.WATCHDOG_EXPIRED);
+  const willStick = expiry !== null;
   const next = willStick
     ? ` Moving this to \`${LABELS.AI_STUCK}\`; re-add the trigger label to retry.`
     : ` Its current labels don't allow an automatic move to \`${LABELS.AI_STUCK}\` — needs a human look.`;
   // The alert is a write too: only real when watchdog_expired is enforced.
-  await depsFor(deps, EVENTS.WATCHDOG_EXPIRED).io.commentOnIssue(pending.owner, pending.repo, pending.issueNumber, message(next));
+  // None where the expiry changes nothing (an agent's home issue): the run just ends, logged.
+  if (expiry?.to.kind !== "noop") {
+    await depsFor(deps, EVENTS.WATCHDOG_EXPIRED).io.commentOnIssue(pending.owner, pending.repo, pending.issueNumber, message(next));
+  }
 
   // A rework started straight from a label has no CI-fix or review state to
   // say its push is still wanted, so the expiry itself is recorded. Before the
@@ -195,6 +202,7 @@ export async function expirePendingFire(
   // A retried alarm may find the label write already landed: the PR reads
   // AI_STUCK and the expiry's claim must stay.
   if (recordExpiry && result.outcome !== "applied" && state !== LABELS.AI_STUCK) await deps.setReworkExpired(false);
+  if (pending.agent) await recordAgentExpired(deps, pending, pending.agent);
   await deps.clearPendingFire();
   // The watch is over either way: a shadow watchdog or labels with no expiry
   // rule leave the row alone above, and nothing else would stop it reading
@@ -223,7 +231,7 @@ export async function recoverOutcome(deps: Deps, pending: PendingFire): Promise<
   }
   for (const comment of [...comments].reverse()) {
     if (Date.parse(comment.createdAt) < pending.firedAt) continue;
-    if (comment.body.match(OUTCOME_ROUTINE_PATTERN)?.[1] !== pending.run) continue;
+    if (outcomeRoutine(comment.body) !== pending.run) continue;
     let result;
     try {
       result = await coordinateWebhook(deps, {

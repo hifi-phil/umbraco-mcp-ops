@@ -103,6 +103,57 @@ describe("parseOutcomeShape — outcomes that replace a session's label write", 
   });
 });
 
+describe("parseOutcomeShape — a specialist agent's outcomes", () => {
+  const proposal = { outcome: "agent_issue_proposed", agent: "some-agent", title: "T", body: "B" };
+  it("accepts a proposal, at the limits too, its title on one line", () => {
+    expect(parseOutcomeShape(proposal)).toEqual(proposal);
+    const long = { ...proposal, title: "t".repeat(200), body: "b".repeat(60_000) };
+    expect(parseOutcomeShape(long)).toEqual(long);
+    expect(parseOutcomeShape({ ...proposal, title: " a\n b " })).toMatchObject({ title: "a b" });
+    expect(parseOutcomeShape({ ...proposal, body: "```ts\nx\n```" }), "any other fence is fine").toMatchObject({ outcome: "agent_issue_proposed" });
+  });
+
+  it.each([
+    [{ agent: "Not Kebab" }, "no valid agent id"],
+    [{ title: "  " }, "no title"],
+    [{ title: 3 }, "no title"],
+    [{ title: "t".repeat(201) }, "the title is over 200"],
+    [{ body: "\n" }, "no body"],
+    [{ body: "b".repeat(60_001) }, "the body is over 60000"],
+    [{ body: "x\n```json\n{}\n```" }, "json fence"],
+    [{ body: "x\n```` JSON\n{}\n````" }, "json fence"],
+    [{ body: "<!-- agent-outcome:build-triage -->" }, "agent-outcome marker"],
+    [{ body: "<!-- specialist-agent:some-agent -->" }, "specialist-agent marker"],
+    [{ body: "<!--specialist-agent:other" }, "specialist-agent marker"],
+  ])("a malformed proposal reads as agent_noop, saying why: %j", (over, why) => {
+    expect(parseOutcomeShape({ ...proposal, ...over })).toEqual({
+      outcome: "agent_noop",
+      agent: "agent" in over ? null : "some-agent",
+      reason: expect.stringContaining(why),
+    });
+  });
+
+  it("agent_noop needs a reason, cut to 500 characters; it survives being parsed again", () => {
+    const noop = parseOutcomeShape({ outcome: "agent_noop", agent: "some-agent", reason: "r".repeat(600) });
+    expect(noop).toEqual({ outcome: "agent_noop", agent: "some-agent", reason: "r".repeat(500) });
+    expect(parseOutcomeShape(noop)).toEqual(noop);
+    expect(parseOutcomeShape({ outcome: "agent_noop", reason: "x" })).toEqual({ outcome: "agent_noop", agent: null, reason: "x" });
+    expect(parseOutcomeShape({ outcome: "agent_noop", agent: "some-agent" })).toBeNull();
+  });
+
+  it("agent_reply and agent_plan_agreed need a valid agent; agent_needs_person a decision too, cut to 300 characters", () => {
+    for (const outcome of ["agent_reply", "agent_plan_agreed"]) {
+      expect(parseOutcomeShape({ outcome, agent: "some-agent" })).toEqual({ outcome, agent: "some-agent" });
+      expect(parseOutcomeShape({ outcome, agent: "Not Kebab" })).toBeNull();
+      expect(parseOutcomeShape({ outcome })).toBeNull();
+    }
+    const needs = { outcome: "agent_needs_person", agent: "some-agent", decision: "d".repeat(400) };
+    expect(parseOutcomeShape(needs)).toEqual({ ...needs, decision: "d".repeat(300) });
+    expect(parseOutcomeShape({ ...needs, agent: undefined })).toBeNull();
+    expect(parseOutcomeShape({ ...needs, decision: " " })).toBeNull();
+  });
+});
+
 describe("parseOutcomeShape — general rejects", () => {
   it("rejects an unrecognised outcome name", () => {
     expect(parseOutcomeShape({ outcome: "something_else" })).toBeNull();

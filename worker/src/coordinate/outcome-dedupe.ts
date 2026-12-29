@@ -4,12 +4,19 @@
 // second finds that and is a logged no-op ("deduped"), not a rule miss.
 
 import { parseOutcomeArtifact, type WebhookPayload } from "@orchestrator/graph/github/from-github";
+import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { type Event } from "@orchestrator/graph/constants/events";
 import { actorOf, depsFor, type Acting, type CoordinateInput, type CoordinateResult, type Deps, type IssueRef, type PendingFire } from "./types";
 import { deriveState } from "./apply";
 
 /** The routine an outcome comment names (plugins/agent-outcomes's marker). */
-export const OUTCOME_ROUTINE_PATTERN = /<!-- agent-outcome:([a-zA-Z0-9_-]+) -->/;
+const OUTCOME_ROUTINE_PATTERN = /<!-- agent-outcome:([a-zA-Z0-9_-]+) -->/;
+/** That routine, or null. A specialist agent's comment may name its skill
+ * (`agent-<id>`): every agent runs as the one routine. */
+export function outcomeRoutine(body: string | undefined): string | null {
+  const named = body?.match(OUTCOME_ROUTINE_PATTERN)?.[1] ?? null;
+  return named?.startsWith(`${ROUTINES.AGENT}-`) ? ROUTINES.AGENT : named;
+}
 
 /** An outcome a routine reported: which routine, and the outcome's name. */
 export type ReportedOutcome = { routine: string; outcome: string };
@@ -18,7 +25,7 @@ export type ReportedOutcome = { routine: string; outcome: string };
 export function reportedOutcome(payload: WebhookPayload): ReportedOutcome | null {
   if (payload.action !== "issue_comment.created") return null;
   const outcome = parseOutcomeArtifact(payload.comment?.body);
-  const routine = payload.comment?.body.match(OUTCOME_ROUTINE_PATTERN)?.[1];
+  const routine = outcomeRoutine(payload.comment?.body);
   return outcome && routine ? { routine, outcome: outcome.outcome } : null;
 }
 

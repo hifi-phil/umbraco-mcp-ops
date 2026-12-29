@@ -95,10 +95,11 @@ export function hasMarker(snap: Snapshot, loop: string, outcome: string): boolea
   return snap.comments.some((c) => c.includes(`<!-- agent-outcome:${loop} -->`) && c.includes(`"outcome":"${outcome}"`));
 }
 
-export async function openIssue(title: string, body: string, hint: string): Promise<number> {
+export async function openIssue(title: string, body: string, hint: string, labels: string[] = []): Promise<number> {
   const { number } = await gh<{ number: number }>("POST", `${R}/issues`, {
     title: `e2e: ${title}`,
     body: `${body}\n\n<!-- e2e: ${hint} -->`,
+    ...(labels.length > 0 ? { labels } : {}),
   });
   progress(`opened issue #${number} (hint: ${hint})`);
   return number;
@@ -376,7 +377,7 @@ export type LogRow = {
   dropped_reason: string | null;
   mode: string;
   created_at: string;
-  /** Who caused it: a GitHub login, or the Worker's own "watchdog", "sweep", "routine-signal". */
+  /** Who caused it: a GitHub login, or the Worker's own "watchdog", "sweep", "scheduler", "routine-signal". */
   actor: string | null;
 };
 
@@ -416,6 +417,34 @@ export async function sweep(): Promise<SweepSummary> {
   const summary = (await res.json()) as SweepSummary;
   progress(`sweep: checked ${summary.checked}, re-fired [${summary.refired.join(", ")}]`);
   return summary;
+}
+
+export type AgentSummary = { fired: string[]; skipped: string[]; errors: string[] };
+
+/** The Scheduler's agent pass for the sandbox, now: whatever the hour, and
+ * even if the agent ran today (POST /sweep with agents forced). */
+export async function forceAgents(): Promise<AgentSummary> {
+  const res = await fetch(`${await orchestratorUrl()}/sweep`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${logReadSecret()}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ agents: "force" }),
+  });
+  if (!res.ok) throw new Error(`POST /sweep (agents) failed: ${res.status} ${await res.text()}`);
+  const { agents } = (await res.json()) as { agents: AgentSummary };
+  progress(`agents: fired [${agents.fired.join(", ")}], skipped [${agents.skipped.join(", ")}]`);
+  return agents;
+}
+
+/** Flips one of the sandbox's switches, as the dashboard's form does. */
+export async function setControl(control: string, on: boolean): Promise<void> {
+  const res = await fetch(`${await orchestratorUrl()}/status/controls`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${tofuSecret("status_secret", "E2E_STATUS_SECRET")}` },
+    body: new URLSearchParams({ repo: REPO, control, enabled: on ? "1" : "0" }),
+    redirect: "manual",
+  });
+  if (res.status !== 303) throw new Error(`POST /status/controls ${control} failed: ${res.status} ${await res.text()}`);
+  progress(`${control} switched ${on ? "on" : "off"}`);
 }
 
 export type StatusRow = {

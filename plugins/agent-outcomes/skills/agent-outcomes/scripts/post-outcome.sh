@@ -111,7 +111,8 @@ JSON="$(printf '%s' "$JSON" | jq -c . | sed 's/`/\\u0060/g')"
 # The fire text is the session's first prompt. Look for it in order: an
 # explicit transcript, the last run the hooks recorded (recent), then the
 # newest session transcripts.
-LINE_RE='route=[a-z-]+ repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+'
+# A specialist agent's fire names the agent after the route (`route=agent agent=<id> repo=…`); the agent is dropped from the line, which keys the run.
+LINE_RE='route=[a-z-]+( agent=[a-z0-9-]+)? repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+'
 CTX=""
 SOURCE=""
 parse_line() {
@@ -124,7 +125,7 @@ parse_line() {
 }
 # first_prompt_line <transcript>: the run line from the session's first user entry only.
 first_prompt_line() {
-  jq -c 'select(.type == "user")' "$1" 2>/dev/null | head -n1 | grep -o -m1 -E "$LINE_RE" | head -n1
+  jq -c 'select(.type == "user")' "$1" 2>/dev/null | head -n1 | grep -o -m1 -E "$LINE_RE" | head -n1 | sed -E 's/ agent=[a-z0-9-]+//'
 }
 if [ -n "${AGENT_OUTCOMES_TRANSCRIPT:-}" ] && [ -f "$AGENT_OUTCOMES_TRANSCRIPT" ]; then
   line="$(first_prompt_line "$AGENT_OUTCOMES_TRANSCRIPT")"
@@ -227,6 +228,8 @@ if [ -z "$CTX" ]; then
     merge_triage_*) ROUTINE=merge-triage ;;
     merge_*) ROUTINE=merge-flow ;;
     discussion_*) ROUTINE=issue-discuss-loop ;;
+    # A specialist agent's routine is agent-<id>, the id from the outcome's `agent` field.
+    agent_*) agent="$(printf '%s' "$JSON" | jq -r '.agent // empty')"; [[ $agent =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] || die "$OUTCOME needs an agent field that is a kebab-case id — nothing sent"; ROUTINE="agent-$agent" ;;
     *) die "no run context found and $OUTCOME isn't in the catalog — nothing sent" ;;
   esac
   # shellcheck disable=SC2016 # the backticks are a literal markdown fence

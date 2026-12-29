@@ -4,7 +4,7 @@
 
 # run_context: prints "routine owner repo number", or nothing. Which run this
 # is comes from the session itself: the Worker's fire text, the routine's first
-# prompt, carries `route=<routine> repo=<owner>/<repo> number=<n>`
+# prompt, carries `route=<routine> [agent=<id>] repo=<owner>/<repo> number=<n>`
 # (routines-client.ts's dispatchText). Found once in the transcript and cached
 # per session (from the first user entry only); the last run found is a fallback for a subagent's transcript,
 # which may not carry the line (a routine container runs one fire). A session
@@ -24,7 +24,7 @@ run_context() {
     # Only the session's first prompt: a later tool result that quotes a route line
     # (a nested analyzer reading the loop's transcript) isn't this session's run.
     line="$(jq -c 'select(.type == "user")' "$transcript" 2>/dev/null | head -n1 \
-      | grep -o -m1 -E 'route=[a-z-]+ repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+' | head -n1)"
+      | grep -o -m1 -E 'route=[a-z-]+( agent=[a-z0-9-]+)? repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+' | head -n1)"
   fi
   if [ -n "$line" ]; then
     local routine owner repo number

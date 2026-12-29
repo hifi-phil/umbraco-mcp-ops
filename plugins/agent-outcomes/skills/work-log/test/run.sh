@@ -213,6 +213,12 @@ jq -cn --arg c "$RUNL" '{type:"user", message:{content:$c}}' >"$WORK/notok.jsonl
 echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/notok.jsonl" bash "$SCRIPT" add build >/dev/null
 RKEY="$(printf '%s' "$RUNL" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
 check record_pretoken "$(cat "$REC/worklog-pretoken-$RKEY" 2>/dev/null)" "failed build: no log_token"
+# an agent's fire text (`route=agent agent=<id> ...`): the run line keys without the agent part
+AGENTL="route=agent repo=o/r number=5"
+jq -cn '{type:"user", message:{content:"route=agent agent=made-up repo=o/r number=5"}}' >"$WORK/agentrun.jsonl"
+echo x | run AGENT_OUTCOMES_STATE="$REC" WORK_LOG_ENDPOINT="$ENDPOINT" WORK_LOG_TRANSCRIPT="$WORK/agentrun.jsonl" bash "$SCRIPT" add build >/dev/null
+AKEY="$(printf '%s' "$AGENTL" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
+check record_pretoken_agent_fire "$(cat "$REC/worklog-pretoken-$AKEY" 2>/dev/null)" "failed build: no log_token"
 # a transcript that exists but names no run: nothing is recorded either
 printf '%s\n' '{"type":"user","message":{"content":"hello"}}' >"$WORK/norun.jsonl"
 REC3="$WORK/rec3"; rm -rf "$REC3"

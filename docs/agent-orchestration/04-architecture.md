@@ -90,7 +90,8 @@ flowchart TD
 - **Discussion:** `ai-discussing` runs issue-discuss-loop while a human and
   the agent go back and forth; it comes off only when a human swaps it for
   something else (`ai-ready` to build, or it's dropped after a capped
-  number of rounds).
+  number of rounds). On an issue a specialist agent raised, that agent can be
+  the other side, and can end it ([23](23-specialist-agents.md)).
 - **The review (on the PR):** `ai-reviewing` is added by the build (or a
   person) once the PR opens. It waits for green CI, then runs the
   adversarial review. Findings or red CI send it to `auto-reworking`; a
@@ -113,6 +114,9 @@ flowchart TD
   label lands on a PR into the repo's default branch, or a build's PR into it is handed to review (#578). Re-adding
   the relevant trigger label retries it with a fresh count, whether `ai-stuck`
   is still on or a person has taken it off first (#580).
+- **`ai-agent`:** a specialist agent's home issue
+  ([23](23-specialist-agents.md)). It never changes: the agent's daily fire,
+  its outcomes and the watchdog's expiry all leave it on, so it has no row below.
 
 The diagram shows the main paths. Every label change the rules make, with the
 events that cause it:
@@ -128,7 +132,8 @@ events that cause it:
 | `ai-build-triaging` | `ai-blocked` | `build_triage_held`, `watchdog_expired` |
 | `ai-build-triaging` | `ai-discussing` | `build_triage_discuss`, `labelled_ai_discussing` |
 | `ai-build-triaging` | `ai-ready` | `build_triage_build`, `labelled_ai_ready` |
-| `ai-discussing` | (none) | `discussion_capped` |
+| `ai-discussing` | (none) | `discussion_capped`, `agent_plan_agreed` |
+| `ai-discussing` | `ai-blocked` | `agent_discuss_capped`, `agent_needs_person` |
 | `ai-merge-triaging` | (closed) | `merged` |
 | `ai-merge-triaging` | `ai-reviewing` | `labelled_ai_reviewing` |
 | `ai-merge-triaging` | `ai-stuck` | `wrong_base` |

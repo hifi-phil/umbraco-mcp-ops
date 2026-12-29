@@ -1,0 +1,11 @@
+{
+  "agents": [
+    {
+      "id": "test-improver",
+      "schedule": 6,
+      "hooks": ["raise"],
+      "paths": ["**/__tests__/**", "**/*.test.*"],
+      "budget": { "raisesPerDay": 1, "openIssues": 1 }
+    }
+  ]
+}

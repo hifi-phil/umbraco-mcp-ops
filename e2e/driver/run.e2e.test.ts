@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { deliveriesSince, deliveryDetail, redeliver, REPO, sleep, transitions, workerHook, timedOutAtGitHub, type DeliveryDetail } from "./github";
 import { inScenario, progress } from "./progress";
-import { runItems, runLog, scenarios } from "./scenarios";
+import { runItems, runLog, scenarios, type Scenario } from "./scenarios";
 
 const only = process.env.E2E_ONLY?.toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
 const runStart = new Date(Date.now() - 5_000).toISOString().replace(/\.\d+Z$/, "Z");
@@ -20,12 +20,12 @@ const runStart = new Date(Date.now() - 5_000).toISOString().replace(/\.\d+Z$/, "
  */
 const RETRIES = 1;
 
-describe.concurrent("scenarios", () => {
-  for (const s of scenarios) {
-    const run = !only || only.some((o) => s.name.toLowerCase().includes(o)) ? it : it.skip;
+const suite = (those: Scenario[]) => () => {
+  for (const s of those) {
+    const run = !s.skip && (!only || only.some((o) => s.name.toLowerCase().includes(o))) ? it : it.skip;
     let attempt = 0;
     run(
-      s.name,
+      s.skip ? `${s.name} (skipped: ${s.skip})` : s.name,
       () =>
         inScenario(s.name, async () => {
           // Each attempt keeps its own number. A timed-out attempt isn't
@@ -46,7 +46,10 @@ describe.concurrent("scenarios", () => {
       { timeout: s.timeoutMs, retry: RETRIES },
     );
   }
-});
+};
+
+describe.concurrent("scenarios", suite(scenarios.filter((s) => !s.alone)));
+describe.sequential("scenarios run alone, after the others", suite(scenarios.filter((s) => s.alone)));
 
 /** Runs `fn` over `items`, `n` at a time. */
 async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
@@ -82,7 +85,9 @@ describe("audit: every answer the orchestrator gave during the run", () => {
       const original = (id: string) => id.replace(/:#\d+$/, "");
       // A routine's explicit outcome signal (post-outcome.sh) is logged under a
       // routine-signal: id, not a GitHub delivery: it has no delivery to find.
-      const fromSignal = (id: string) => id.startsWith("routine-signal:");
+      // Nor has an agent's daily fire (agent:<id>:<date>), the Scheduler's own.
+      // Nor has an issue the Worker raised for an agent (agent-raised:#<n>), handed to its triage.
+      const notDelivered = (id: string) => ["routine-signal:", "agent:", "agent-raised:"].some((p) => id.startsWith(p));
       // A delivery's detail never changes once it exists: fetch each once.
       const known = new Map<string, DeliveryDetail & { id: string }>();
       const read = async () => {
@@ -98,7 +103,7 @@ describe("audit: every answer the orchestrator gave during the run", () => {
         progress(`audit: reading the D1 log for ${numbers.length} issues and PRs`);
         const logs = new Map(await pool(numbers, 6, async (n) => [n, await transitions(n)] as const));
         const guids = new Set(details.map((d) => d.guid));
-        const missing = [...logs.values()].flat().filter((r) => r.delivery_id !== null && !fromSignal(r.delivery_id) && !guids.has(original(r.delivery_id)));
+        const missing = [...logs.values()].flat().filter((r) => r.delivery_id !== null && !notDelivered(r.delivery_id) && !guids.has(original(r.delivery_id)));
         return { details, logs, missing: missing.length };
       };
       const waitUntil = Date.now() + 120_000;
@@ -141,8 +146,9 @@ describe("audit: every answer the orchestrator gave during the run", () => {
       // The D1 log agrees, delivery by delivery: every issue/PR in the run
       // logged only enforced, applied rows (the sandbox Worker enforces, and
       // nothing was dropped); every delivery the Worker applied has exactly
-      // one row, carrying its delivery id and event (bar two cases, two rows
-      // ending in the event it answered: LABELS.AI_REVIEWING added applies its
+      // one row, carrying its delivery id and event (bar four cases, two rows
+      // ending in the event it answered: build_triage_rated, then the step taken on it; agent_plan_agreed, then the
+      // triage it asks for; LABELS.AI_REVIEWING added applies its
       // label rule, then the CI gate's; and release_approved, then the
       // Worker's own merge, release_merged); and the only rows no delivery caused are
       // the watchdog's own expiries.
@@ -172,7 +178,9 @@ describe("audit: every answer the orchestrator gave during the run", () => {
           const rows = logs.get(d.numbers[0]!)?.filter((r) => r.delivery_id === d.guid) ?? [];
           const labelThenGate = rows.length === 2 && rows[0]!.event === "labelled_ai_reviewing" && event !== "labelled_ai_reviewing";
           const approvedThenMerged = rows.length === 2 && rows[0]!.event === "release_approved" && event === "release_merged";
-          if (labelThenGate || approvedThenMerged) return rows[1]!.event !== event;
+          const ratedThenStep = rows.length === 2 && rows[0]!.event === "build_triage_rated" && event !== "build_triage_rated";
+          const agreedThenTriage = rows.length === 2 && rows[0]!.event === "agent_plan_agreed" && event === "build_triage_requested";
+          if (labelThenGate || approvedThenMerged || ratedThenStep || agreedThenTriage) return rows[1]!.event !== event;
           return rows.length !== 1 || rows[0]!.event !== event;
         });
       expect(unmatched.map(line), "applied deliveries without exactly one matching row").toEqual([]);
@@ -180,7 +188,7 @@ describe("audit: every answer the orchestrator gave during the run", () => {
       // Worker's label changes (its App bot), the stub's actions and the
       // driver's trigger labels must never be mistaken for a person's edit.
       const overrides = [...logs].flatMap(([n, rows]) =>
-        rows.filter((r) => r.event === "manual_override" && n !== runLog.manualOverrideIssue).map((r) => `#${n} ${r.to_effect}`),
+        rows.filter((r) => r.event === "manual_override" && n !== runLog.manualOverrideIssue && !(runLog.agentHomes ?? []).includes(n)).map((r) => `#${n} ${r.to_effect}`),
       );
       expect(overrides, "manual_override rows outside the override scenario").toEqual([]);
       // And only the sweep scenario's issue was left behind: the sweep
@@ -209,7 +217,7 @@ describe("audit: every answer the orchestrator gave during the run", () => {
           .filter((r) =>
             r.delivery_id === null
               ? !(undelivered[r.event] ?? []).includes(r.actor ?? "")
-              : !fromSignal(r.delivery_id) && !guids.has(original(r.delivery_id)),
+              : !notDelivered(r.delivery_id) && !guids.has(original(r.delivery_id)),
           )
           .map((r) => `#${n} ${r.event} delivery=${r.delivery_id} actor=${r.actor}`),
       );

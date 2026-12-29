@@ -5,6 +5,7 @@ import { vi } from "vitest";
 import {
   DEFAULT_CAPS,
   watchdogMinutesFor,
+  type AgentRecord,
   type AppliedOutcome,
   type CiFix,
   type CoordinateInput,
@@ -38,6 +39,7 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
   let releaseMerged: Shipped | null = null;
   let reconcileReported: string | null = null;
   let completed: string | null = null;
+  const agentRecords = new Map<string, AgentRecord>();
   const appliedOutcomes = new Map<string, AppliedOutcome>();
   return {
     getLabels: vi.fn(async () => []),
@@ -46,6 +48,15 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
     removeLabel: vi.fn(async () => {}),
     closeIssue: vi.fn(async () => {}),
     commentOnIssue: vi.fn(async () => {}),
+    getIssue: vi.fn(async () => null),
+    createIssue: vi.fn(async () => 900),
+    findRaisedIssue: vi.fn(async () => null),
+    agentConfig: vi.fn(async () => null),
+    agentSwitchedOn: vi.fn(async () => false),
+    getAgentRecord: vi.fn(async (id: string) => agentRecords.get(id) ?? null),
+    setAgentRecord: vi.fn(async (id: string, r: AgentRecord) => {
+      agentRecords.set(id, r);
+    }),
     commentsSince: vi.fn(async () => []),
     fireRoutine: vi.fn(async () => {}),
     logTransition: vi.fn(async () => {}),

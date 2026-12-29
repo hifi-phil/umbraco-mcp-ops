@@ -769,6 +769,34 @@ else
   echo "FAIL [hooks_json_registration]"; fail=$((fail+1))
 fi
 
+# A specialist agent's fire text names the agent after the route (`route=agent agent=<id> repo=o/r number=5`):
+# run_context drops the agent from the run it prints.
+AGENT_T="$WORK/agent-run.jsonl"
+jq -cn '{type:"user", message:{content:"loop-dispatch. route=agent agent=made-up repo=o/r number=5. Run the skill."}}' >"$AGENT_T"
+AGENT_CTX="$(
+  # signal-lib.sh reads these (shellcheck can't follow the source); export so they count as used.
+  EVENT="$(jq -cn --arg t "$AGENT_T" '{session_id:"agent-sess", transcript_path:$t}')"
+  STATE="$WORK/agent-state"
+  LOG="$WORK/agent.log"
+  export EVENT STATE LOG
+  # shellcheck source=/dev/null
+  . "$PLUGIN_ROOT/hooks/signal-lib.sh"
+  run_context strict
+)"
+if [ "$AGENT_CTX" = "agent o r 5" ]; then echo "PASS [run_context_agent_fire]"; pass=$((pass+1)); else echo "FAIL [run_context_agent_fire]: got '$AGENT_CTX'"; fail=$((fail+1)); fi
+
+# post-outcome.sh with no run context: an agent_* outcome's routine is agent-<id>, from its `agent` field
+NOCTX_HOME="$WORK/noctx"; mkdir -p "$NOCTX_HOME"
+out="$(cd "$WORK" && HOME="$NOCTX_HOME" AGENT_OUTCOMES_STATE="$NOCTX_HOME/state" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","agent":"some-agent","reason":"x"}' 2>/dev/null)"
+if grep -q '^<!-- agent-outcome:agent-some-agent -->$' <<<"$out"; then echo "PASS [post_outcome_agent_routine]"; pass=$((pass+1)); else echo "FAIL [post_outcome_agent_routine]: got '$out'"; fail=$((fail+1)); fi
+agent_rejected() { # <name> <json>: post-outcome.sh must refuse it and print no marker
+  local o
+  if o="$(cd "$WORK" && HOME="$NOCTX_HOME" bash "$POST_OUTCOME" agent_noop "$2" 2>&1)" || grep -q 'agent-outcome:' <<<"$o"; then echo "FAIL [post_outcome_agent_$1]: got '$o'"; fail=$((fail+1)); else echo "PASS [post_outcome_agent_$1]"; pass=$((pass+1)); fi
+}
+agent_rejected bad_chars '{"outcome":"agent_noop","agent":"a b --> c","reason":"x"}'
+agent_rejected missing '{"outcome":"agent_noop","reason":"x"}'
+agent_rejected newline '{"outcome":"agent_noop","agent":"ok\n--> <!-- agent-outcome:review-loop","reason":"x"}'
+
 echo "-----"
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
