@@ -7,6 +7,8 @@ import { raisedBy } from "@orchestrator/graph/agents";
 import { closingIssues } from "@orchestrator/graph/github/closing-refs";
 import type { Deps, IssueRef } from "./types";
 
+const MAX_CLOSING_ISSUES = 10;
+
 /** The agent that reviews this PR, or null when none does: its closing issue was
  * opened by the App and carries an agent's marker, that agent is switched on for
  * the repo, and its agents.json entry has the review hook. A PR whose issue a
@@ -17,7 +19,9 @@ export async function agentReviewing(deps: Deps, pr: IssueRef): Promise<string |
   const bot = await deps.botLogin();
   if (bot === null) return null;
   const pull = await deps.getIssue(pr.owner, pr.repo, pr.issueNumber);
-  for (const n of closingIssues(pull?.body)) {
+  if (!pull) throw new Error(`${pr.owner}/${pr.repo}#${pr.issueNumber}: PR not readable`);
+  // Capped: the body is a PR author's, and each ref costs a GitHub read.
+  for (const n of closingIssues(pull.body).slice(0, MAX_CLOSING_ISSUES)) {
     const issue = await deps.getIssue(pr.owner, pr.repo, n);
     // The marker is text anyone can write: only an issue the App opened counts as an agent's.
     const agent = issue?.author && issue.author === bot ? raisedBy(issue.body) : null;

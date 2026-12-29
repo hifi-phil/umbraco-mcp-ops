@@ -112,6 +112,38 @@ describe("the agent a review-loop fire names", () => {
     expect(d.unmarkSeenDelivery).toHaveBeenCalled();
   });
 
+  it("a closing issue can't be read, or the PR itself isn't: nothing fires, and the delivery is tried again", async () => {
+    const getIssue = vi.fn(async (_o: string, _r: string, n: number) => {
+      if (n === 412) return closing(7);
+      throw new Error("GitHub 502");
+    });
+    const failing = reviewing({ issues: {}, over: { getIssue } });
+    await expect(coordinateWebhook(failing.d, green())).rejects.toThrow("GitHub 502");
+    expect(failing.fires()).toEqual([]);
+    expect(failing.d.unmarkSeenDelivery).toHaveBeenCalled();
+
+    const gone = reviewing({ issues: {} });
+    await expect(coordinateWebhook(gone.d, green())).rejects.toThrow("PR not readable");
+    expect(gone.fires()).toEqual([]);
+    expect(gone.d.unmarkSeenDelivery).toHaveBeenCalled();
+  });
+
+  it("only the first ten closing refs are read", async () => {
+    const body = Array.from({ length: 30 }, (_, i) => `Closes #${100 + i}`).join(", ");
+    const { d, fires } = reviewing({ issues: { 412: { state: "open", body, author: "someone" } } });
+    await coordinateWebhook(d, green());
+    expect(fires()).toEqual([PLAIN_FIRE]);
+    expect(d.getIssue).toHaveBeenCalledTimes(11);
+  });
+
+  it("passes over an agent issue whose agent is off or has no review hook, to a later one that reviews", async () => {
+    const issues = { 412: { state: "open", body: "Closes #7, closes #8, closes #9", author: "someone" }, 7: raised("off"), 8: raised("raise-only"), 9: raised("one") };
+    const agents = [agent("off"), agent("raise-only", { hooks: ["raise"] }), agent("one")];
+    const { d, fires } = reviewing({ issues, agents, on: ["raise-only", "one"] });
+    await coordinateWebhook(d, green());
+    expect(fires()).toEqual([fireWith("one")]);
+  });
+
   it("agents.json can't be read: nothing fires, and the delivery fails so it's tried again", async () => {
     const { d, fires } = reviewing({ issues: { 412: closing(7), 7: raised("one") }, over: { agentConfig: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) } });
     await expect(coordinateWebhook(d, green())).rejects.toThrow("GitHub 502");
