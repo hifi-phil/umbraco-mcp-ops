@@ -92,6 +92,8 @@ export const EVENTS = {
   REWORK_NO_CHANGE: "rework_no_change",
   MERGE_BLOCKED: "merge_blocked",
   DISCUSSION_CAPPED: "discussion_capped",
+  // issue-discuss-loop: a person agreed the plan (coordinate/agent-discuss.ts).
+  DISCUSSION_AGREED: "discussion_agreed",
   // the watchdog — the one event NOT sourced from GitHub. The DO raises it
   // itself when a routine it fired hasn't produced an outcome within the
   // watchdog window (worker/src/coordinate/watchdog.ts's coordinateWatchdogExpired).

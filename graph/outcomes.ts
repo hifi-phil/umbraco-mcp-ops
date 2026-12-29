@@ -46,6 +46,9 @@ export type Outcome =
   | { outcome: "merge_blocked"; reason: string }
   // issue-discuss-loop reached its round cap: the Worker takes LABELS.AI_DISCUSSING off.
   | { outcome: "discussion_capped" }
+  // issue-discuss-loop, once a person has agreed the plan the body holds: the
+  // Worker takes LABELS.AI_DISCUSSING off and re-triages (coordinate/agent-discuss.ts).
+  | { outcome: "discussion_agreed" }
   // A specialist agent (graph/agents.ts), on its home issue: one issue worth
   // raising, which the Worker creates (coordinate/agent.ts).
   | { outcome: "agent_issue_proposed"; agent: string; title: string; body: string }
@@ -136,6 +139,7 @@ export function parseOutcomeShape(value: unknown): Outcome | null {
     return { outcome: "merge_blocked", reason: v.reason };
   }
   if (v.outcome === "discussion_capped") return { outcome: "discussion_capped" };
+  if (v.outcome === "discussion_agreed") return { outcome: "discussion_agreed" };
   if (v.outcome === "agent_issue_proposed") return parseProposal(v);
   if (v.outcome === "agent_noop" && typeof v.reason === "string") {
     return { outcome: "agent_noop", agent: isAgentId(v.agent) ? v.agent : null, reason: v.reason.slice(0, 500) };

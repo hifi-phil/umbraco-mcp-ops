@@ -91,10 +91,11 @@ describe("parseOutcomeShape — review outcomes", () => {
 });
 
 describe("parseOutcomeShape — outcomes that replace a session's label write", () => {
-  it("accepts rework_no_change and merge_blocked with a reason, and discussion_capped bare", () => {
+  it("accepts rework_no_change and merge_blocked with a reason, and discussion_capped and discussion_agreed bare", () => {
     expect(parseOutcomeShape({ outcome: "rework_no_change", reason: "nothing to push" })).toEqual({ outcome: "rework_no_change", reason: "nothing to push" });
     expect(parseOutcomeShape({ outcome: "merge_blocked", reason: "needs a code owner" })).toEqual({ outcome: "merge_blocked", reason: "needs a code owner" });
     expect(parseOutcomeShape({ outcome: "discussion_capped" })).toEqual({ outcome: "discussion_capped" });
+    expect(parseOutcomeShape({ outcome: "discussion_agreed" })).toEqual({ outcome: "discussion_agreed" });
   });
 
   it("rejects rework_no_change and merge_blocked without a reason", () => {

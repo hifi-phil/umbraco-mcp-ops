@@ -31,7 +31,7 @@ It **writes issues, not code.** No branches, no PRs, no `ai-ready`.
 ## Trigger & scope
 
 - **The user removes `ai-discussing`, not you.** Unlike every other loop, the label here means
-  *discussion is open*, not *work pending*, so it stays on until they're satisfied (except at the round cap, where the Worker removes it after `discussion_capped`).
+  *discussion is open*, not *work pending*, so it stays on until they're satisfied (the Worker removes it after `discussion_agreed`, or `discussion_capped` at the round cap).
 - Act on the **labelled issue only** — never wander to other issues or PRs.
 - Works on **any repo**: code repos, shared-skill repos, docs, this ops repo. What changes is
   which code you read before you can say anything useful.
@@ -74,7 +74,8 @@ One mode per fire, first match wins.
 conversation is going. Answer the question, take the correction, or redo the plan if the direction
 changed. If they've asked for something better than what's there, propose the better thing — don't
 defend the old plan. Each round should end up **smaller or clearer** than the last; a growing plan
-means the problem was misunderstood, so say so.
+means the problem was misunderstood, so say so. If their comment agrees the plan, report it:
+see *Reporting the plan agreed* in [`thread-protocol.md`](references/thread-protocol.md).
 
 **Mode B — the issue is a stub (empty, or a title plus a line or two) → write it properly.** Two
 honest outcomes:
@@ -112,14 +113,14 @@ until the user asks, and the original is preserved as a comment when they do.
 **One comment per fire** — signed — then stop. Never sit and wait for a reply; their next comment fires
 the next round.
 
-Leave `ai-discussing` on the issue. The user removes it when satisfied (at the round cap the Worker does, after `discussion_capped`), then adds `ai-ready` if
+Leave `ai-discussing` on the issue. The user removes it when satisfied (the Worker does, after `discussion_agreed` or `discussion_capped`), then adds `ai-ready` if
 they want it built.
 
 ## Guardrails
 
 The only writes are issue comments and the issue body (freely for a stub; on the user's
-say-so when it was already written), plus the `discussion_capped` outcome at the round cap (see
-`thread-protocol.md`). See the two rules above, `thread-protocol.md`, and `good-issues.md`
+say-so when it was already written), plus the `discussion_agreed` outcome when a person agrees the plan and
+`discussion_capped` at the round cap (see `thread-protocol.md`). See the two rules above, `thread-protocol.md`, and `good-issues.md`
 for everything else — the two guardrails below only add what those three sources don't
 already cover:
 

@@ -22,6 +22,7 @@ const TRIAGE_FIRE = [...HERE, ROUTINES.BUILD_TRIAGE];
 
 const ROUND = `Which file?\n\n${COMMENT_SIGNATURE}`;
 const outcome = (json: Record<string, unknown>) => `Here.\n\n<!-- agent-outcome:agent-${ID} -->\n\`\`\`json\n${JSON.stringify({ agent: ID, ...json })}\n\`\`\``;
+const DISCUSSION_AGREED = `Agreed, ready to build.\n\n${COMMENT_SIGNATURE}\n<!-- agent-outcome:issue-discuss-loop -->\n\`\`\`json\n{"outcome":"discussion_agreed"}\n\`\`\``;
 const REPLY = outcome({ outcome: "agent_reply" });
 const AGREED = outcome({ outcome: "agent_plan_agreed" });
 const NEEDS = outcome({ outcome: "agent_needs_person", decision: "which licence the sample may use" });
@@ -294,6 +295,88 @@ describe("agent_plan_agreed", () => {
     const { live, say } = discussion({ commentsSince: vi.fn(async () => listed) });
     await say(AGREED);
     expect(live).toEqual([LABELS.AI_BUILD_TRIAGING]);
+  });
+});
+
+describe("discussion_agreed, on a person's issue", () => {
+  const PERSONS: Options = { author: OWNER, body: "The plan." };
+
+  it("takes the label off and re-triages, with no discuss round", async () => {
+    const { d, live, add, say, fires } = discussion(PERSONS);
+    add(ROUND);
+    add("Looks good, go.");
+    expect(await say(DISCUSSION_AGREED)).toMatchObject({ outcome: "applied", event: EVENTS.BUILD_TRIAGE_REQUESTED });
+    expect(live).toEqual([LABELS.AI_BUILD_TRIAGING]);
+    expect(fires()).toEqual([TRIAGE_FIRE]);
+    expect(d.commentOnIssue).not.toHaveBeenCalled();
+  });
+
+  it("with build triage off: the label comes off and a person is told what to do", async () => {
+    const { d, live, add, say, fires } = discussion({ ...PERSONS, triage: false });
+    add("Looks good, go.");
+    expect(await say(DISCUSSION_AGREED)).toMatchObject({ outcome: "applied", event: EVENTS.DISCUSSION_AGREED });
+    expect(live).toEqual([]);
+    expect(fires()).toEqual([]);
+    expect(d.commentOnIssue).toHaveBeenCalledWith(...HERE, expect.stringContaining(`The plan is agreed. Build triage is off for this repo, so it waits for a person: add \`${LABELS.AI_READY}\``));
+  });
+
+  /** The report's webhook, handled once `later` has also been posted. */
+  const reportThen = (t: ReturnType<typeof discussion>, later: string, by: By = {}) => {
+    const at = "2026-12-29T09:00:00Z";
+    t.add(DISCUSSION_AGREED, { createdAt: at });
+    t.add(later, { createdAt: at, ...by });
+    return coordinateWebhook(
+      t.d,
+      input({
+        deliveryId: "d-report",
+        payload: {
+          action: "issue_comment.created",
+          sender: { login: OWNER, type: "User" },
+          comment: { body: DISCUSSION_AGREED, author_association: "OWNER", user_type: "User", created_at: at },
+          issue: { state: "open", is_pr: false },
+        },
+      }),
+    );
+  };
+
+  it.each<[string, By]>([
+    ["later", { createdAt: "2026-12-29T09:00:05Z" }],
+    ["in the same second", {}],
+  ])("a person who commented %s wins: the label stays", async (_when, by) => {
+    const t = discussion(PERSONS);
+    expect(await reportThen(t, "Wait, drop the second part.", by)).toMatchObject({ outcome: "dropped_no_rule", event: EVENTS.DISCUSSION_AGREED });
+    expect(t.live).toEqual([LABELS.AI_DISCUSSING]);
+    expect(t.fires()).toEqual([]);
+    expect(lastRow(t.d).droppedReason).toContain("the discussion stays open");
+  });
+
+  it.each<[string, string, By]>([
+    ["a bot's", "⏳ rate-limited", { login: BOT, authorAssociation: "NONE", userType: "Bot" }],
+    ["the loop's own", ROUND, {}],
+  ])("%s later comment isn't a person's", async (_whose, later, by) => {
+    const t = discussion(PERSONS);
+    await reportThen(t, later, by);
+    expect(t.live).toEqual([LABELS.AI_BUILD_TRIAGING]);
+  });
+
+  it("is refused from an outsider or a bot, on a closed issue, and outside a discussion", async () => {
+    for (const by of [OUTSIDER, { login: BOT, userType: "Bot" } as const]) {
+      const t = discussion(PERSONS);
+      expect(await t.say(DISCUSSION_AGREED, by)).toEqual({ outcome: "no_event" });
+      expect(t.live).toEqual([LABELS.AI_DISCUSSING]);
+    }
+    const closed = discussion(PERSONS);
+    expect(await closed.say(DISCUSSION_AGREED, {}, { state: "closed" })).toMatchObject({ outcome: "dropped_no_rule" });
+    expect(closed.live).toEqual([LABELS.AI_DISCUSSING]);
+    const ready = discussion({ ...PERSONS, labels: [LABELS.AI_READY] });
+    expect(await ready.say(DISCUSSION_AGREED)).toMatchObject({ outcome: "dropped_no_rule", from: LABELS.AI_READY });
+    expect(ready.live).toEqual([LABELS.AI_READY]);
+  });
+
+  it("doesn't use up an agent's replies", async () => {
+    const { add, say } = discussion();
+    for (let i = 0; i < 3; i++) add(DISCUSSION_AGREED);
+    expect(await say(ROUND)).toMatchObject({ event: EVENTS.AGENT_DISCUSS_REQUESTED });
   });
 });
 
