@@ -350,6 +350,13 @@ describe("discussion_agreed, on a person's issue", () => {
     expect(lastRow(t.d).droppedReason).toContain("the discussion stays open");
   });
 
+  it("a person's comment that quotes a signed round still wins", async () => {
+    const t = discussion(PERSONS);
+    const quote = ROUND.split("\n").map((l) => `> ${l}`).join("\n");
+    await reportThen(t, `${quote}\n\nWait, drop the second part.`, {});
+    expect(t.live).toEqual([LABELS.AI_DISCUSSING]);
+  });
+
   it.each<[string, string, By]>([
     ["a bot's", "⏳ rate-limited", { login: BOT, authorAssociation: "NONE", userType: "Bot" }],
     ["the loop's own", ROUND, {}],

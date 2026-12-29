@@ -168,6 +168,10 @@ async function followsDiscussRound(deps: Deps, input: CoordinateInput): Promise<
   return before !== undefined && isDiscussRound(before.body) && (byBot(before) || TRUSTED_ASSOCIATIONS.includes(before.authorAssociation));
 }
 
+/** The loop's signature as a line of its own. A person's reply that quotes a
+ * round puts `> ` before it, so a quote doesn't pass for the loop's comment. */
+const signedOnItsOwnLine = (body: string): boolean => body.split(/\r?\n/).some((line) => line.trim() === COMMENT_SIGNATURE);
+
 /** Whether a person commented after the report. The loop posts as a person's
  * account, so its own comments are told by their signature or outcome. From the
  * report's own second on: GitHub's times are no finer, and a person's comment wins. */
@@ -175,7 +179,7 @@ async function personCommentedSince(deps: Deps, input: CoordinateInput): Promise
   const reportedAt = Date.parse(input.payload.comment?.created_at ?? "");
   return (await allComments(deps, input)).some(
     // No time on the report (never from GitHub): every comment counts, so it fails closed.
-    (c) => !(Date.parse(c.createdAt) < reportedAt) && c.userType === "User" && !c.body.includes(COMMENT_SIGNATURE) && !parseOutcomeArtifact(c.body),
+    (c) => !(Date.parse(c.createdAt) < reportedAt) && c.userType === "User" && !signedOnItsOwnLine(c.body) && !parseOutcomeArtifact(c.body),
   );
 }
 
