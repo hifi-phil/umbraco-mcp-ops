@@ -403,7 +403,8 @@ export async function getPullDetails(
 }
 
 /** The paths a PR changes, a renamed file's old one included. GitHub lists at
- * most 3,000 files (30 pages of 100); a list that long is logged as maybe cut short. */
+ * most 3,000 files (30 pages of 100); a 30th page that comes back full may be cut short, so that throws:
+ * a specialist could be skipped past the cut-off, and a failed read fails closed like the others. */
 export async function getChangedFiles(env: GitHubEnv, owner: string, repo: string, pr: number): Promise<string[]> {
   const paths: string[] = [];
   for (let page = 1; page <= 30; page++) {
@@ -412,8 +413,7 @@ export async function getChangedFiles(env: GitHubEnv, owner: string, repo: strin
     paths.push(...files.flatMap((f) => (f.previous_filename ? [f.filename, f.previous_filename] : [f.filename])));
     if (files.length < 100) return paths;
   }
-  console.error(`changed files of ${owner}/${repo}#${pr}: 3,000 read, GitHub's limit; more may be missing`);
-  return paths;
+  throw new Error(`changed files of ${owner}/${repo}#${pr}: 3,000 read, GitHub's limit; the rest can't be listed`);
 }
 
 /** Merges a PR the way the project says (merge, squash or rebase), only if

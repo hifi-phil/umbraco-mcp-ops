@@ -494,6 +494,14 @@ describe("getChangedFiles", () => {
     expect(fetchMock.mock.calls.map(([u]) => u)).toEqual([url(1), url(2)]);
   });
 
+  it("a 30th page that is still full throws: more files may be past GitHub's limit", async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({ filename: `f${i}.ts`, status: "modified" }));
+    const fetchMock = vi.fn(async () => Response.json(full));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(getChangedFiles(env, "hifi-phil", "umbraco-mcp-ops", 9)).rejects.toThrow(/3,000/);
+    expect(fetchMock).toHaveBeenCalledTimes(30);
+  });
+
   it("a failed read throws", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 404 })));
     await expect(getChangedFiles(env, "hifi-phil", "umbraco-mcp-ops", 9)).rejects.toThrow(/404/);

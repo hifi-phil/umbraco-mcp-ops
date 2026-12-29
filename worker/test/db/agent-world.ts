@@ -85,6 +85,9 @@ export function world(items: Item[], env: Partial<IssueCoordinatorEnv & Schedule
             .map((i) => ({ title: "x", updated_at: "2020-01-01T00:00:00Z", state: "open", body: null, ...i, labels: i.labels.map((name) => ({ name })) })),
         );
       }
+      // Shapes from GitHub's REST docs (docs.github.com/en/rest): "Get a pull request" (`head`, `base.repo.default_branch`,
+      // `mergeable`, `merged`, `state`), "List check runs for a Git reference" (`check_runs`), "List pull requests files",
+      // "List reviews for a pull request".
       // A PR with green CI, for a world whose `changed` lists its files (the review's fire).
       if (method === "GET" && w.changed && /\/(pulls|commits)\//.test(pathname)) {
         w.pullReads.push(pathname.replace(/^\/repos\/[^/]+\/[^/]+/, ""));

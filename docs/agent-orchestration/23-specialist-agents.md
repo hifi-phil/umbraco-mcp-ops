@@ -202,7 +202,8 @@ The fire text then ends its route line with them, in the file's order:
 
 - No agent on, or none matches: the fire is as it always was. With none on, GitHub isn't asked anything extra.
 - `agents.json` or the PR's files can't be read: the review isn't fired, and the sweep tries again, rather
-  than a PR passing without a review it should have had.
+  than a PR passing without a review it should have had. A PR with 3,000 or more changed files (GitHub's
+  list limit) counts as unreadable: it can't be known whether a matching file lies past the cut-off.
 
 **review-loop runs them** (its Step 2b), only once its own review would pass. Each agent is a fresh subagent that gets
 its skill's `## Review` section, the diff and the issue, and nothing of what review-loop found.

@@ -75,4 +75,10 @@ describe("the agents a review-loop fire names", () => {
     expect(await d.getPendingFire()).toBeNull();
     expect(d.unmarkSeenDelivery).toHaveBeenCalled();
   });
+
+  it("the PR's details can't be read: nothing fires, and the delivery fails so it's tried again", async () => {
+    const { d, fires } = reviewing([agent("one")], ["a.md"], { getPullDetails: vi.fn(async () => Promise.reject(new Error("GitHub 502"))) });
+    await expect(coordinateWebhook(d, green())).rejects.toThrow("GitHub 502");
+    expect(fires()).toEqual([]);
+  });
 });
