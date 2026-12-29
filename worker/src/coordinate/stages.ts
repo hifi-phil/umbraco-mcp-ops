@@ -40,13 +40,18 @@ async function handOffPartial(deps: Deps, input: CoordinateInput): Promise<void>
   const { io } = depsFor(deps, EVENTS.MERGED);
   let others: { number: number; body: string | null }[] | null = null;
   for (const issueNumber of named) {
-    // A bare `#N` can name nothing (a number from prose): skip it rather than
-    // fail the whole delivery, which would be redelivered into the same number.
+    // A bare `#N` can name nothing (a number from prose): skip a not-found
+    // (404/422) rather than fail the whole delivery, which would be redelivered
+    // into the same number. Anything else (5xx, rate limit, network) rethrows so
+    // the redelivery retries it.
     let labels: string[];
     try {
       labels = await deps.getLabels(input.owner, input.repo, issueNumber);
     } catch (err) {
-      console.error(`handOffPartial: label lookup for #${issueNumber} failed, skipping`, err);
+      if (!/failed: (404|422)\b/.test(err instanceof Error ? err.message : String(err))) throw err;
+      console.error(
+        `handOffPartial: ${input.owner}/${input.repo}#${issueNumber} (named by PR #${input.issueNumber}) not found, skipping`,
+      );
       continue;
     }
     if (!labels.includes(LABELS.PR_OPEN)) continue;

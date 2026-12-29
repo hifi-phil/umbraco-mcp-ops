@@ -210,6 +210,37 @@ describe("a PR merging that names an issue without closing it (#721)", () => {
     expect(d.removeLabel).not.toHaveBeenCalled();
   });
 
+  it("a #N that names no issue (404) is skipped; the other named issue is still handled", async () => {
+    const getLabels = vi.fn(async (_o: string, _r: string, n: number) => {
+      if (n === 999) throw new Error("GitHub API GET /repos/o/r/issues/999/labels failed: 404 Not Found");
+      return n === 704 ? [LABELS.PR_OPEN] : [];
+    });
+    const d = fakeDeps({ getLabels });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await coordinateWebhook(d, merged("Refs #999 #704"));
+    expect(d.removeLabel).toHaveBeenCalledWith(OWNER, REPO, 704, LABELS.PR_OPEN);
+  });
+
+  it("a 5xx on the label lookup rethrows so the delivery is retried", async () => {
+    const getLabels = vi.fn(async () => {
+      throw new Error("GitHub API GET /repos/o/r/issues/704/labels failed: 502 Bad Gateway");
+    });
+    const d = fakeDeps({ getLabels });
+    await expect(coordinateWebhook(d, merged("Refs #704"))).rejects.toThrow(/502/);
+    expect(d.removeLabel).not.toHaveBeenCalled();
+  });
+
+  it("a failed comment leaves the label on, so a retry still finds it", async () => {
+    const d = fakeDeps({
+      getLabels: labelled({ 704: [LABELS.PR_OPEN] }),
+      commentOnIssue: vi.fn(async () => {
+        throw new Error("boom");
+      }),
+    });
+    await expect(coordinateWebhook(d, merged("Refs #704"))).rejects.toThrow(/boom/);
+    expect(d.removeLabel).not.toHaveBeenCalled();
+  });
+
   it("Closes #N behaves as before: pr_merged handed on, no partial hand-off", async () => {
     const d = fakeDeps({ getLabels: labelled({ 704: [LABELS.PR_OPEN] }) });
     await coordinateWebhook(d, merged("Closes #704"));
