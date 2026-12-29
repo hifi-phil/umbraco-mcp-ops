@@ -6,6 +6,7 @@
 // to fully replace with github-ops's actual dual-path mechanism later.
 
 import type { IssueComment } from "./coordinate/types";
+import { LABELS } from "@orchestrator/graph/constants/labels";
 import { appConfigured, forgetInstallationToken, installationToken, type GitHubAppEnv } from "./github-app";
 
 export type GitHubEnv = GitHubAppEnv & {
@@ -55,7 +56,7 @@ async function gh(
   method: string,
   path: string,
   body?: unknown,
-  { allow404 = false }: { allow404?: boolean } = {},
+  { allow404 = false, allow410 = false }: { allow404?: boolean; allow410?: boolean } = {},
 ): Promise<Response> {
   const base = env.GITHUB_API_BASE_URL ?? "https://api.github.com";
   const call = async () =>
@@ -86,7 +87,7 @@ async function gh(
     forgetInstallationToken(repo[1] ?? "", repo[2] ?? "");
     res = await call();
   }
-  if (!res.ok && !(allow404 && res.status === 404)) {
+  if (!res.ok && !(allow404 && res.status === 404) && !(allow410 && res.status === 410)) {
     throw new Error(`GitHub API ${method} ${path} failed: ${res.status} ${await res.text()}`);
   }
   return res;
@@ -132,9 +133,44 @@ export async function getLabelAddedAt(
 
 /** An issue or PR (GitHub's issues API covers both), or null if it's gone. */
 export async function getIssue(env: GitHubEnv, owner: string, repo: string, issueNumber: number): Promise<Record<string, unknown> | null> {
-  const res = await gh(env, "GET", `/repos/${owner}/${repo}/issues/${issueNumber}`, undefined, { allow404: true });
-  if (res.status === 404) return null;
+  const res = await gh(env, "GET", `/repos/${owner}/${repo}/issues/${issueNumber}`, undefined, { allow404: true, allow410: true });
+  if (res.status === 404 || res.status === 410) return null; // 410: deleted
   return (await res.json()) as Record<string, unknown>;
+}
+
+/** Creates an issue, with its labels already on it; its number. Not safe to
+ * repeat after a failure: GitHub may have made it (findRaisedIssue looks). */
+export async function createIssue(
+  env: GitHubEnv,
+  owner: string,
+  repo: string,
+  issue: { title: string; body: string; labels?: string[] },
+): Promise<number> {
+  const res = await gh(env, "POST", `/repos/${owner}/${repo}/issues`, issue);
+  return ((await res.json()) as { number: number }).number;
+}
+
+/** The newest open issue with exactly this title and `marker` in its body,
+ * among the 100 last opened; null if there is none. `author` (the App's bot)
+ * must have opened it: anyone can copy a title and a marker. A home issue
+ * (LABELS.AI_AGENT) carries the same marker and never counts. */
+export async function findRaisedIssue(
+  env: GitHubEnv,
+  owner: string,
+  repo: string,
+  want: { title: string; marker: string; author: string | null },
+): Promise<number | null> {
+  const res = await gh(env, "GET", `/repos/${owner}/${repo}/issues?state=open&sort=created&direction=desc&per_page=100`);
+  const issues = (await res.json()) as (ListedIssue & { user?: { login?: string } | null })[];
+  const found = issues.find(
+    (i) =>
+      !i.pull_request &&
+      i.title === want.title &&
+      i.body?.includes(want.marker) &&
+      !i.labels.some((l) => l.name === LABELS.AI_AGENT) &&
+      (want.author === null || i.user?.login === want.author),
+  );
+  return found?.number ?? null;
 }
 
 export async function addLabel(

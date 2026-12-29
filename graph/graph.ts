@@ -615,6 +615,9 @@ export const rules: Rule[] = [
   // --- the specialist agents (graph/agents.ts): a home issue never changes state ---
   // An agent's daily fire: the event's `agent` says whose, the one routine runs it.
   { from: LABELS.AI_AGENT, on: EVENTS.AGENT_SCHEDULED, to: noop, run: ROUTINES.AGENT, verifiedBy: "deterministic" }, // the repo's switch and the clock
+  // The run reported: it's over (no `run`, so the pending fire clears). coordinate/agent.ts raises the issue first.
+  { from: LABELS.AI_AGENT, on: EVENTS.AGENT_ISSUE_PROPOSED, to: noop, verifiedBy: "external-judgment" }, // the agent's proposal
+  { from: LABELS.AI_AGENT, on: EVENTS.AGENT_NOOP, to: noop, verifiedBy: "external-judgment" },
   // The watchdog only ends the run: never LABELS.AI_STUCK, tomorrow's fire is the retry.
   { from: LABELS.AI_AGENT, on: EVENTS.WATCHDOG_EXPIRED, to: noop, verifiedBy: "deterministic" },
 

@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   addLabel,
   closeIssue,
+  createIssue,
+  findRaisedIssue,
+  getIssue,
   commentOnIssue,
   commentsSince,
   commitInTag,
@@ -210,6 +213,45 @@ describe("openWithLabel", () => {
     const numbers = await openWithLabel(env, "hifi-phil", "umbraco-mcp-ops", LABELS.AI_READY);
     expect(numbers).toHaveLength(207);
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("createIssue / findRaisedIssue / getIssue", () => {
+  it("creates an issue with its labels and returns its number; a failure isn't repeated", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ number: 77 }, { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await createIssue(env, "o", "r", { title: "T", body: "B", labels: [LABELS.AI_AGENT] })).toBe(77);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect([init!.method, url]).toEqual(["POST", "https://api.github.com/repos/o/r/issues"]);
+    expect(JSON.parse(init!.body as string)).toEqual({ title: "T", body: "B", labels: [LABELS.AI_AGENT] });
+    const failing = vi.fn(async () => new Response("bad gateway", { status: 502 }));
+    vi.stubGlobal("fetch", failing);
+    await expect(createIssue(env, "o", "r", { title: "T", body: "B" })).rejects.toThrow(/502/);
+    expect(failing).toHaveBeenCalledTimes(1);
+  });
+
+  it("finds only the author's own open issue with the exact title and marker, never a PR or a home issue", async () => {
+    const issue = (number: number, over: object = {}) => ({ number, title: "T", body: "x <m>", labels: [], user: { login: "app[bot]" }, ...over });
+    const list = [
+      issue(1, { title: "T 2" }),
+      issue(2, { body: null }),
+      issue(3, { pull_request: {} }),
+      issue(4, { labels: [{ name: LABELS.AI_AGENT }] }),
+      issue(5, { user: { login: "someone-else" } }),
+      issue(6),
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(list)));
+    const want = { title: "T", marker: "<m>", author: "app[bot]" };
+    expect(await findRaisedIssue(env, "o", "r", want)).toBe(6);
+    expect(await findRaisedIssue(env, "o", "r", { ...want, author: null }), "no App (local): any author").toBe(5);
+    expect(await findRaisedIssue(env, "o", "r", { ...want, title: "other" })).toBeNull();
+  });
+
+  it("getIssue: a missing or deleted (410) issue is null", async () => {
+    for (const status of [404, 410]) {
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ message: "gone" }, { status })));
+      expect(await getIssue(env, "o", "r", 1), String(status)).toBeNull();
+    }
   });
 });
 

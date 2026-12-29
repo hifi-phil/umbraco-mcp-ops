@@ -197,6 +197,10 @@ export function translate(payload: WebhookPayload, { botLogin = BOT_LOGIN }: { b
             return EVENTS.MERGE_BLOCKED;
           case "discussion_capped":
             return EVENTS.DISCUSSION_CAPPED;
+          case "agent_issue_proposed":
+            return EVENTS.AGENT_ISSUE_PROPOSED;
+          case "agent_noop":
+            return EVENTS.AGENT_NOOP;
         }
       }
 

@@ -19,13 +19,13 @@
 // GitHub's 10 s timeout). Instead a sweep only slows the chain if no
 // /ensure arrived while it ran.
 
-import { agentControl, copenhagen, homeMarker, isDue, type Agent } from "@orchestrator/graph/agents";
+import { agentControl, copenhagen, homeIssue, homeMarker, isDue, type Agent } from "@orchestrator/graph/agents";
 import { AUTO_BUILD_CAP } from "@orchestrator/graph/build-triage";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { FIRING_LABELS } from "@orchestrator/graph/graph";
-import { buildsInFlight, deriveState, TRIGGER_LABELS, type CoordinateInput, type CoordinateResult, type ReconcileResult } from "./coordinate";
-import { issuesWithMarker, openWithLabel, type GitHubEnv } from "./github-client";
+import { buildsInFlight, deriveState, resolveMode, TRIGGER_LABELS, type CoordinateInput, type CoordinateResult, type ReconcileResult } from "./coordinate";
+import { createIssue, getIssue, issuesWithMarker, openWithLabel, type GitHubEnv } from "./github-client";
 import { reposWithControlOff, reposWithControlOn } from "./controls";
 import { agentsConfig, type AgentsEnv, type CachedAgents } from "./agents-config";
 import * as transitions from "./db/transitions";
@@ -34,6 +34,8 @@ export type SchedulerEnv = GitHubEnv & AgentsEnv & {
   ISSUE_COORDINATOR: DurableObjectNamespace;
   DB: D1Database;
   REPO_ROUTINES_JSON: string;
+  // The Worker's own switch (coordinate/types.ts): in shadow no home issue is made.
+  MODE?: string;
   // Minutes between sweeps (default 15).
   SWEEP_MINUTES?: string;
   // "enforce" re-fires for real; anything else only logs what would be
@@ -302,12 +304,17 @@ export class Scheduler {
     return summary;
   }
 
-  /** The agent's open home issue, if the repo has room for a fire now; else why not. */
+  /** The agent's open home issue (made if it never had one), if the repo has room for a fire now; else why not. */
   private async agentReady(owner: string, repo: string, id: string): Promise<{ home: number } | { skip: string }> {
     const homes = await issuesWithMarker(this.env, owner, repo, LABELS.AI_AGENT, homeMarker(id));
-    if (homes.length === 0) return { skip: "no home issue" };
-    const home = homes.find((h) => h.open);
-    if (!home) return { skip: "home issue closed" };
+    let home = homes.find((h) => h.open);
+    if (home) await this.knowHome(owner, repo, id, home.number);
+    else if (homes.length > 0) return { skip: "home issue closed" };
+    else {
+      const made = await this.makeHome(owner, repo, id);
+      if ("skip" in made) return made;
+      home = { number: made.home, open: true, labels: [LABELS.AI_AGENT] };
+    }
     if (deriveState(home.labels) !== LABELS.AI_AGENT) return { skip: `home issue #${home.number} carries another loop label` };
 
     // The routine is shared with every lane, and builds and a rate limit come first.
@@ -325,6 +332,42 @@ export class Scheduler {
     );
     if (deferred.includes(true)) return { skip: "a rate-limited fire is still waiting" };
     return { home: home.number };
+  }
+
+  private homeKey(owner: string, repo: string, id: string): string {
+    return `agentHome:${owner}/${repo}:${id}`.toLowerCase();
+  }
+
+  /** Remembers the agent's home issue, so one that loses its label or marker isn't replaced by a second. */
+  private async knowHome(owner: string, repo: string, id: string, home: number): Promise<void> {
+    const key = this.homeKey(owner, repo, id);
+    if ((await this.ctx.storage.get<number>(key)) !== home) await this.ctx.storage.put(key, home);
+  }
+
+  /** Creates the agent's home issue, unless it had one that is still there. The
+   * label goes on with it: there's no moment without one, and nothing waits for
+   * the label's event, which the self-trigger guard drops as the App's own. */
+  private async makeHome(owner: string, repo: string, id: string): Promise<{ home: number } | { skip: string }> {
+    if (resolveMode(this.env.MODE) !== "enforce") return { skip: "no home issue" };
+    const known = await this.ctx.storage.get<number>(this.homeKey(owner, repo, id));
+    const had = known === undefined ? null : await getIssue(this.env, owner, repo, known);
+    if (had) return { skip: had.state === "open" ? `home issue #${known} has lost its label or marker` : "home issue closed" };
+    const home = await createIssue(this.env, owner, repo, { ...homeIssue(id), labels: [LABELS.AI_AGENT] });
+    await this.knowHome(owner, repo, id, home);
+    await transitions.insert(this.env.DB, {
+      deliveryId: null,
+      owner,
+      repo,
+      issueNumber: 0,
+      fromState: "-",
+      event: "agent_home_created",
+      toEffect: JSON.stringify({ agent: id, issue: home }),
+      run: null,
+      droppedReason: null,
+      mode: "enforce",
+      actor: "scheduler",
+    });
+    return { home };
   }
 
   /** Hands the home issue its agent's fire; throws unless it was accepted. */

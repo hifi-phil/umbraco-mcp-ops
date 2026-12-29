@@ -13,6 +13,7 @@
 // differently (a native push webhook; a live gate re-check), not because
 // they're unfinished. See 11-outcome-artifact.md.
 
+import { ANY_AGENT_MARKER, isAgentId } from "./agents";
 import { isTier, type Tier } from "./merge-triage";
 import { isVerdict, type Verdict } from "./build-triage";
 
@@ -44,10 +45,39 @@ export type Outcome =
   // LABELS.AUTO_MERGING for LABELS.MERGE_BLOCKED and comments the reason.
   | { outcome: "merge_blocked"; reason: string }
   // issue-discuss-loop reached its round cap: the Worker takes LABELS.AI_DISCUSSING off.
-  | { outcome: "discussion_capped" };
+  | { outcome: "discussion_capped" }
+  // A specialist agent (graph/agents.ts), on its home issue: one issue worth
+  // raising, which the Worker creates (coordinate/agent.ts).
+  | { outcome: "agent_issue_proposed"; agent: string; title: string; body: string }
+  // Or nothing to raise. A malformed proposal reads as this too, so it still
+  // ends the run; `agent` is null when the report names none.
+  | { outcome: "agent_noop"; agent: string | null; reason: string };
+
+/** A proposed issue's limits, inside GitHub's own (256 and 65536). */
+export const MAX_PROPOSED_TITLE = 200;
+export const MAX_PROPOSED_BODY = 60_000;
 
 export type MergeMethod = "merge" | "squash" | "rebase";
 const MERGE_METHODS: readonly string[] = ["merge", "squash", "rebase"];
+
+/** agent_issue_proposed, checked: its text becomes an issue the Worker vouches
+ * for, so it can't carry an outcome or an agent's marker of its own. */
+function parseProposal(v: Record<string, unknown>): Outcome {
+  const agent = isAgentId(v.agent) ? v.agent : null;
+  // One line, trimmed: as GitHub keeps it, so a retry finds the issue by its exact title.
+  const title = typeof v.title === "string" ? v.title.replace(/\s+/g, " ").trim() : "";
+  const body = typeof v.body === "string" ? v.body : "";
+  const malformed = (why: string): Outcome => ({ outcome: "agent_noop", agent, reason: `malformed agent_issue_proposed: ${why}` });
+  if (!agent) return malformed("no valid agent id");
+  if (!title) return malformed("no title");
+  if (title.length > MAX_PROPOSED_TITLE) return malformed(`the title is over ${MAX_PROPOSED_TITLE} characters`);
+  if (!body.trim()) return malformed("no body");
+  if (body.length > MAX_PROPOSED_BODY) return malformed(`the body is over ${MAX_PROPOSED_BODY} characters`);
+  if (/[`~]{3,}\s*json/i.test(body)) return malformed("the body has a json fence");
+  if (/<!--\s*agent-outcome/i.test(body)) return malformed("the body has an agent-outcome marker");
+  if (ANY_AGENT_MARKER.test(body)) return malformed("the body has a specialist-agent marker");
+  return { outcome: "agent_issue_proposed", agent, title, body };
+}
 
 export function parseOutcomeShape(value: unknown): Outcome | null {
   if (typeof value !== "object" || value === null) return null;
@@ -100,5 +130,9 @@ export function parseOutcomeShape(value: unknown): Outcome | null {
     return { outcome: "merge_blocked", reason: v.reason };
   }
   if (v.outcome === "discussion_capped") return { outcome: "discussion_capped" };
+  if (v.outcome === "agent_issue_proposed") return parseProposal(v);
+  if (v.outcome === "agent_noop" && typeof v.reason === "string") {
+    return { outcome: "agent_noop", agent: isAgentId(v.agent) ? v.agent : null, reason: v.reason.slice(0, 500) };
+  }
   return null;
 }

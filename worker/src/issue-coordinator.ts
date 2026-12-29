@@ -21,7 +21,8 @@
 // real elapsed-time alarm fire (vs. calling alarm() directly) — see
 // README.md.
 
-import { buildTriageControls, mergeTriageControls } from "./controls";
+import { agentSwitchedOn, buildTriageControls, mergeTriageControls } from "./controls";
+import { fetchAgentsConfig, type AgentsEnv } from "./agents-config";
 import {
   coordinateWebhook,
   coordinateReconcile,
@@ -31,6 +32,7 @@ import {
   watchdogOverrideFor,
   capsFor,
   DEFAULT_CAPS,
+  type AgentRecord,
   type AppliedOutcome,
   type CiFix,
   type CoordinateInput,
@@ -59,6 +61,7 @@ import type { MergeGateFacts } from "@orchestrator/graph/github/merge-gate";
 import type { LABELS } from "@orchestrator/graph/constants/labels"; // for the {@link LABELS.…} references in its doc comments
 
 export type IssueCoordinatorEnv = GitHubEnv &
+  AgentsEnv &
   RoutinesEnv & {
     DB: D1Database;
     // "enforce" to write labels / fire routines for real; anything else
@@ -113,6 +116,7 @@ const REVIEW_LOOP_KEY = "reviewLoop"; // review-loop's own rounds on this PR (MA
 const RECONCILE_REPORTED_KEY = "reconcileReported";
 const COMPLETED_KEY = "completed";
 const APPLIED_OUTCOME_KEY = "appliedOutcome"; // per routine ("appliedOutcome:<run>"): the last outcome applied for its fire (outcome-dedupe.ts)
+const AGENT_RECORD_KEY = "agentRecord"; // per agent ("agentRecord:<id>"), on its home issue: its caps' counts and last outcome
 const CLOSED_KEY = "closedOnGitHub"; // its status row stays gone until reopened
 const seenKeyFor = (deliveryId: string) => `seen:${deliveryId}`;
 
@@ -201,12 +205,13 @@ export class IssueCoordinator {
   private deps(ref?: { owner: string; repo: string; issueNumber?: number }): Deps {
     const override = ref ? watchdogOverrideFor(this.env.WATCHDOG_OVERRIDES_JSON, ref.owner, ref.repo) : undefined;
     const watchdogMinutes = (routine: string) => override?.minutes ?? watchdogMinutesFor(routine);
+    const botLogin = async () => (appConfigured(this.env) ? appBotLogin(this.env) : null);
     return {
       enforced: resolveEnforced(this.env.MODE, override?.mode ?? this.env.WATCHDOG),
       watchdogMinutes,
       watchdogRetry: override?.retry === true,
       caps: ref ? capsFor(this.env.CAP_OVERRIDES_JSON, ref.owner, ref.repo) : DEFAULT_CAPS,
-      botLogin: async () => (appConfigured(this.env) ? appBotLogin(this.env) : null),
+      botLogin,
       markCompleted: async (at: string) => {
         await this.ctx.storage.put(COMPLETED_KEY, at);
       },
@@ -238,6 +243,19 @@ export class IssueCoordinator {
         githubClient.commentOnIssue(this.env, owner, repo, issueNumber, body),
       commentsSince: (owner: string, repo: string, issueNumber: number, sinceIso: string) =>
         githubClient.commentsSince(this.env, owner, repo, issueNumber, sinceIso),
+      getIssue: async (owner: string, repo: string, issueNumber: number) => {
+        const issue = await githubClient.getIssue(this.env, owner, repo, issueNumber);
+        return issue && { state: String(issue.state), body: typeof issue.body === "string" ? issue.body : "" };
+      },
+      createIssue: (owner: string, repo: string, issue: { title: string; body: string }) => githubClient.createIssue(this.env, owner, repo, issue),
+      findRaisedIssue: async (owner: string, repo: string, title: string, marker: string) =>
+        githubClient.findRaisedIssue(this.env, owner, repo, { title, marker, author: await botLogin() }),
+      agentConfig: async (id: string) => (await fetchAgentsConfig(this.env)).agents.find((a) => a.id === id) ?? null,
+      agentSwitchedOn: async (id: string) => (ref ? agentSwitchedOn(this.env.DB, ref.owner, ref.repo, id) : false),
+      getAgentRecord: async (id: string) => (await this.ctx.storage.get<AgentRecord>(`${AGENT_RECORD_KEY}:${id}`)) ?? null,
+      setAgentRecord: async (id: string, record: AgentRecord) => {
+        await this.ctx.storage.put(`${AGENT_RECORD_KEY}:${id}`, record);
+      },
       fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string, agent?: string) => {
         // The run's log_token (work-log.ts), good for twice its watchdog. merge-flow gets none (routineGetsLogToken).
         const secret = this.env.ROUTINE_SIGNAL_SECRET;

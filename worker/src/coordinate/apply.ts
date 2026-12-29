@@ -126,12 +126,13 @@ async function deferFire(
 
 /** The shared reduce() -> labelOps() -> fire/log tail, once an Event has
  * been decided (however it was decided) and the current labels are
- * already in hand. */
+ * already in hand. `detail` goes in the log row, beside the rule's effect. */
 export async function applyEvent(
   allDeps: Deps,
   input: IssueRef & Acting,
   event: Event,
   currentLabels: string[],
+  detail: Record<string, unknown> = {},
 ): Promise<CoordinateResult> {
   const { io: deps, mode } = depsFor(allDeps, event);
   // Present when a webhook caused this; the watchdog passes its pending fire.
@@ -225,7 +226,7 @@ export async function applyEvent(
     issueNumber: input.issueNumber,
     fromState: current,
     event,
-    toEffect: JSON.stringify(rule.to),
+    toEffect: JSON.stringify({ ...rule.to, ...detail }),
     run: rule.run ?? null,
     droppedReason: null,
     mode,
