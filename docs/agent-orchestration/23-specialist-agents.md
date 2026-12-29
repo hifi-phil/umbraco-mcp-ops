@@ -4,7 +4,7 @@
 
 ---
 
-**Status:** Phases 1a (#701) and 1b (#702) built: the agents config, the switches, the home issue, the daily fire, and the issues an agent raises. Phase 2's Worker side (#704) is built too: an agent in the discussion on its own issue. No agent lists the `discuss` hook until its skill has the section. Phase 3 (#705) is built: the agent that raised a PR's issue reviews it inside review-loop's run. Off by default on every repo. **Date:** 28-12-2026
+**Status:** Phases 1a (#701) and 1b (#702) built: the agents config, the switches, the home issue, the daily fire, and the issues an agent raises. Phase 2's Worker side (#704) is built too: an agent in the discussion on its own issue. test-improver lists the `discuss` hook (#704, part b: the template's and its own `## Discuss` section, loop-dispatch, and issue-discuss-loop keeping the marker). Phase 3 (#705) is built: the agent that raised a PR's issue reviews it inside review-loop's run. Off by default on every repo. **Date:** 28-12-2026
 
 The loops act on work a person raised. A specialist agent finds work itself: it knows one thing
 well (a repo's tests, say), looks at a repo once a day, and raises what it finds as an issue. That
@@ -317,7 +317,7 @@ An agent's issue can build itself, so what an agent reads and what the Worker ac
    - **1c, #703:** the skill template and the first agent's skill (`agent-test-improver`, already in the config). Until then
      the route matches no skill, so a run does nothing and the watchdog closes it.
 2. **Discussion participant:** the agent answers questions on the issues it raised. The Worker side
-   is built (#704); the skills' `## Discuss` section follows.
+   is built (#704), and so are the skills' `## Discuss` sections.
 3. **Specialist review (#705):** the agent reviews PRs built from the issues it raised, inside review-loop's run. Built.
 4. **line-porter:** a second agent, which carries changes between a repo's version lines.
 5. **Triage advisor:** agents advise build triage on issues in their area.

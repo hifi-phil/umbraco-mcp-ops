@@ -122,3 +122,7 @@ updates the body, and the comment just says what changed and why. The user shoul
 reconstruct the issue from fifteen comments.
 
 Body rewrites go through `github-ops` (→ *Rewrite an issue's body*).
+
+**Keep the `<!-- specialist-agent:<id> -->` marker.** If the body has one, an agent raised the issue, and the
+Worker finds the agent by that line. Carry it over unchanged into every rewrite, on its own line as it was.
+Without it the agent isn't fired again and its `agent_plan_agreed` is dropped.
