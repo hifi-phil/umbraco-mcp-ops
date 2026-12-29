@@ -307,6 +307,72 @@ describe("a repo's settings and switches", () => {
     expect(page).toContain('<span class="tag positive">On</span>');
   });
 
+  describe("Specialist agents section", () => {
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Copenhagen" }).format(new Date());
+    const sched = (records: Record<string, unknown>, calls: unknown[] = []) =>
+      ({
+        idFromName: (n: string) => n,
+        get: () => ({
+          fetch: async (url: string, init?: RequestInit) => {
+            if (url.endsWith("/agents")) return Response.json({ agents: [{ id: "made-up", budget: { raisesPerDay: 3 } }, { id: "other-one" }] });
+            calls.push(JSON.parse(String(init?.body)));
+            return Response.json({ records });
+          },
+        }),
+      }) as unknown as DurableObjectNamespace;
+    const withOn = async (ids: string[]) => {
+      const db = testDb();
+      for (const id of ids) await controls.set(db, "hifi-phil", "umbraco-mcp-ops", `agent:${id}`, true, "octo");
+      return db;
+    };
+
+    it("shows home issue, last outcome, open issues and raises over the budget for an agent that is on", async () => {
+      const calls: unknown[] = [];
+      const record = { date: today, raises: 2, openIssues: [41, 42], homeIssue: 40, lastOutcome: { outcome: "agent_noop", reason: "nothing to do", at: new Date().toISOString() } };
+      const SCHEDULER = sched({ "made-up": { home: 40, record } }, calls);
+      const html = await (await get(await withOn(["made-up"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
+      expect(html).toContain("Specialist agents");
+      expect(html).toContain("issues/40");
+      expect(html).toContain("agent_noop");
+      expect(html).toContain("nothing to do");
+      expect(html).toContain("Open issues, as of the last run");
+      expect(html).toContain("issues/41");
+      expect(html).toContain("Raises today: 2 of 3");
+      expect(calls).toEqual([{ owner: "hifi-phil", repo: "umbraco-mcp-ops", ids: ["made-up"] }]);
+    });
+
+    it("is hidden with no agent on, and doesn't ask the Scheduler for records", async () => {
+      const calls: unknown[] = [];
+      const html = await (await get(testDb(), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER: sched({}, calls) })).text();
+      expect(html).not.toContain("Specialist agents");
+      expect(calls).toEqual([]);
+    });
+
+    it("says no home issue when there is none, and 0 raises when the record's date isn't today", async () => {
+      const stale = { date: "2020-01-01", raises: 5, openIssues: [], homeIssue: 7, lastOutcome: null };
+      const SCHEDULER = sched({ "made-up": { home: null, record: null }, "other-one": { home: 7, record: stale } });
+      const html = await (await get(await withOn(["made-up", "other-one"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
+      expect(html).toContain("no home issue");
+      expect(html).toContain("Raises today: 0 of 1");
+      expect(html).not.toContain("Raises today: 5");
+    });
+
+    it("adds no transitions query and no D1 prepare calls that grow with the log", async () => {
+      const count = async (n: number) => {
+        const db = await withOn(["made-up"]);
+        for (let i = 0; i < n; i++) await transitions.insert(db, { deliveryId: `d${i}`, owner: "hifi-phil", repo: "umbraco-mcp-ops", issueNumber: 0, fromState: "-", event: "e", toEffect: null, run: null, droppedReason: null, mode: "enforce", actor: null });
+        const seen: string[] = [];
+        const spy = new Proxy(db, { get: (t, k) => (k === "prepare" ? (q: string) => (seen.push(q), t.prepare(q)) : (t as never)[k]) }) as TestDb;
+        await get(spy, `/status/repo?repo=${OPS}`, KEY, { SCHEDULER: sched({ "made-up": { home: null, record: null } }) });
+        return seen;
+      };
+      const few = await count(10);
+      const many = await count(1000);
+      expect(many.length).toBe(few.length);
+      expect(few.filter((q) => /transitions/i.test(q))).toHaveLength(1); // the page's existing activity list, none added
+    });
+  });
+
   it("the Scheduler can't be reached: the fixed switches still show", async () => {
     const SCHEDULER = { idFromName: (n: string) => n, get: () => ({ fetch: async () => { throw new Error("down"); } }) } as unknown as DurableObjectNamespace;
     const html = await (await get(testDb(), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();

@@ -8,6 +8,19 @@ import { Layout } from "./layout";
 
 export type RepoControl = { control: Control; enabled: boolean; row: { updated_by: string; updated_at: string } | null };
 
+/** One agent's home issue and record, as the Scheduler reads them (coordinate/types AgentRecord). */
+export type AgentStatus = {
+  home: number | null;
+  record: {
+    date: string;
+    raises: number;
+    openIssues: number[];
+    homeIssue: number | null;
+    lastOutcome: { outcome: string; reason?: string; at: string } | null;
+  } | null;
+};
+export type AgentRow = { id: string; status: AgentStatus | null; raisesPerDay: number };
+
 export function RepoPage({
   repo: full,
   controls,
@@ -16,6 +29,8 @@ export function RepoPage({
   user,
   saved,
   activity,
+  agents = [],
+  today = "",
 }: {
   repo: string;
   controls: RepoControl[];
@@ -24,6 +39,8 @@ export function RepoPage({
   user?: string;
   saved: string | null;
   activity: LogRow[];
+  agents?: AgentRow[];
+  today?: string; // the Copenhagen date, for "raises today"
 }) {
   const here = `/status?repo=${encodeURIComponent(full)}`;
   return (
@@ -70,6 +87,46 @@ export function RepoPage({
         ))}
       </div>
       <p class="sub below-small">Each specialist agent in agents.json gets its own switch here.</p>
+      {agents.length > 0 && (
+        <>
+          <h2>Specialist agents</h2>
+          <div class="box">
+            {agents.map(({ id, status, raisesPerDay }) => {
+              const record = status?.record ?? null;
+              const home = record?.homeIssue ?? status?.home ?? null;
+              const last = record?.lastOutcome ?? null;
+              const raises = record && record.date === today ? record.raises : 0;
+              const open = record?.openIssues ?? [];
+              const link = (n: number) => <a href={`https://github.com/${full}/issues/${n}`}>#{n}</a>;
+              return (
+                <div class="control">
+                  <div class="control-text">
+                    <div class="control-name">{id}</div>
+                    <div class="sub">Home issue: {home === null ? "no home issue" : link(home)}</div>
+                    <div class="sub">
+                      Last outcome:{" "}
+                      {last ? (
+                        <>
+                          <code>{last.outcome}</code>
+                          {last.reason ? ` (${last.reason})` : ""}, {ago(last.at, now)}
+                        </>
+                      ) : (
+                        "none yet"
+                      )}
+                    </div>
+                    <div class="sub">
+                      Open issues, as of the last run: {open.length === 0 ? "none" : open.map((n, i) => <>{i > 0 ? ", " : ""}{link(n)}</>)}
+                    </div>
+                    <div class="sub">
+                      Raises today: {raises} of {raisesPerDay}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
       <h2>Repository activity</h2>
       <div class="box table-box">
         <div class="wrap">

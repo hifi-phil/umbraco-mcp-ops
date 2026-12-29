@@ -165,6 +165,13 @@ export class IssueCoordinator {
       return Response.json({ deferred: pending?.deferUntil !== undefined });
     }
 
+    // The dashboard (through the Scheduler) reading one agent's record: a read, so it doesn't queue.
+    if (new URL(request.url).pathname === "/agent-record") {
+      const { agent } = ((await request.json().catch(() => ({}))) ?? {}) as { agent?: string };
+      if (typeof agent !== "string" || agent === "") return new Response("agent required", { status: 400 });
+      return Response.json({ record: (await this.ctx.storage.get<AgentRecord>(`${AGENT_RECORD_KEY}:${agent}`)) ?? null });
+    }
+
     if (new URL(request.url).pathname === "/routine-signal") {
       let input: RoutineSignalInput;
       try {
