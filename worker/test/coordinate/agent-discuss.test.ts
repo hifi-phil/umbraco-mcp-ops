@@ -89,6 +89,7 @@ describe("issue-discuss-loop's comment on an agent's issue", () => {
     ["an issue no agent raised", { body: "The plan." }],
     ["the marker in a person's issue", { author: "passer-by" }],
     ["the marker in an issue of unknown author", { author: null }],
+    ["the App's login unknown", { botLogin: async () => null }],
     ["a marker that isn't an agent id", { body: "<!-- specialist-agent:-x -->" }],
     ["the agent's switch off", { on: false }],
     ["an agent without the discuss hook", { hooks: ["raise"] }],
@@ -183,6 +184,35 @@ describe("a failed notice after the label moved", () => {
     const agreed = discussion({ commentOnIssue, triage: false });
     await agreed.say(ROUND);
     expect(await agreed.say(AGREED)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_PLAN_AGREED });
+  });
+
+  it("doesn't fail the delivery when the cap notice can't be posted", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const commentOnIssue = vi.fn(async () => {
+      throw new Error("503");
+    });
+    const { live, say } = discussion({ commentOnIssue });
+    for (let i = 0; i < 3; i++) {
+      await say(ROUND);
+      await say(REPLY);
+    }
+    expect(await say(ROUND)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_DISCUSS_CAPPED });
+    expect(live).toEqual([LABELS.AI_BLOCKED]);
+    expect(commentOnIssue).toHaveBeenCalled();
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it("doesn't fail the delivery when triage doesn't start and its notice can't be posted either", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const commentOnIssue = vi.fn(async () => {
+      throw new Error("503");
+    });
+    const { say } = discussion({ commentOnIssue, addLabel: vi.fn(async () => Promise.reject(new Error("502"))) });
+    await say(ROUND);
+    expect(await say(AGREED)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_PLAN_AGREED });
+    expect(commentOnIssue).toHaveBeenCalledWith(...HERE, expect.stringContaining("triage didn't start"));
+    err.mockRestore();
   });
 });
 
