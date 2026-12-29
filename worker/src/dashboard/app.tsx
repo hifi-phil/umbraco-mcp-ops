@@ -37,7 +37,8 @@ import {
   type Item,
 } from "./model";
 import { ListPage } from "./views/list";
-import { MessagePage, RepoPage } from "./views/repo";
+import { MessagePage, RepoPage, type AgentStatus } from "./views/repo";
+import { copenhagen } from "@orchestrator/graph/agents";
 import { htmlResponse } from "./views/respond";
 
 type Vars = {
@@ -152,14 +153,45 @@ dashboard.get("/status/issue", (c) => {
 // --- a repository's controls ------------------------------------------------------
 
 /** The specialist agents in agents.json, from the Scheduler's cache; none if it can't be reached. */
-async function agentList(env: DashboardEnv): Promise<{ id: string }[]> {
+async function agentList(env: DashboardEnv): Promise<{ id: string; budget?: Record<string, number> }[]> {
   if (!env.SCHEDULER) return [];
   try {
     const res = await env.SCHEDULER.get(env.SCHEDULER.idFromName("scheduler")).fetch("https://scheduler/agents");
-    return res.ok ? ((await res.json()) as { agents: { id: string }[] }).agents : [];
+    return res.ok ? ((await res.json()) as { agents: { id: string; budget?: Record<string, number> }[] }).agents : [];
   } catch {
     return [];
   }
+}
+
+/** What the repo page shows for each agent switched on: the home issue and its record. One Scheduler call; if it can't be reached, every agent is `unavailable` (and the failure logged), not "never run". */
+async function agentStatuses(env: DashboardEnv, owner: string, repo: string, ids: string[]): Promise<Record<string, AgentStatus>> {
+  if (!env.SCHEDULER || ids.length === 0) return {};
+  const unavailable = () => Object.fromEntries(ids.map((id) => [id, { home: null, record: null, unavailable: true } satisfies AgentStatus]));
+  try {
+    const res = await env.SCHEDULER.get(env.SCHEDULER.idFromName("scheduler")).fetch("https://scheduler/agent-records", {
+      method: "POST",
+      body: JSON.stringify({ owner, repo, ids }),
+    });
+    if (!res.ok) {
+      console.error(`agent records ${owner}/${repo}: status ${res.status}`);
+      return unavailable();
+    }
+    const { records } = (await res.json()) as { records?: Record<string, AgentStatus> };
+    if (!records) {
+      console.error(`agent records ${owner}/${repo}: reply has no records`);
+      return unavailable();
+    }
+    return records;
+  } catch (e) {
+    console.error(`agent records ${owner}/${repo}:`, e instanceof Error ? e.message : String(e));
+    return unavailable();
+  }
+}
+
+/** An agent the Scheduler's reply has no entry for: unavailable (and logged), not "never run". */
+function missingStatus(owner: string, repo: string, id: string): AgentStatus {
+  console.error(`agent records ${owner}/${repo}: no entry for ${id}`);
+  return { home: null, record: null, unavailable: true };
 }
 
 dashboard.get("/status/repo", async (c) => {
@@ -174,11 +206,13 @@ dashboard.get("/status/repo", async (c) => {
   const [owner, repo] = full.split("/") as [string, string];
   const agents = await agentList(env);
   const [controls, activity] = await Promise.all([controlsFor(env.DB, owner, repo, agents), transitions.forRepo(env.DB, owner, repo)]);
+  const onIds = controls.filter((x) => x.enabled && x.control.startsWith("agent:")).map((x) => x.control.slice("agent:".length));
+  const statuses = await agentStatuses(env, owner, repo, onIds);
   const enforced = env.SWEEP_MODE === "enforce" || (env.SWEEP_ENFORCE_REPOS ?? "").split(",").map((r) => r.trim().toLowerCase()).includes(full);
   const saved = /^(.+)-(on|off)$/.exec(c.req.query("saved") ?? "");
   const [, control = "", value = ""] = saved ?? [];
   const savedText = isControl(control) ? `${controlText(control).name} is now ${value}.` : null;
-  return htmlResponse(<RepoPage repo={full} controls={controls} sweepEnforced={enforced} now={Date.now()} user={c.get("user")} saved={savedText} activity={activity} />);
+  return htmlResponse(<RepoPage repo={full} controls={controls} sweepEnforced={enforced} now={Date.now()} user={c.get("user")} saved={savedText} activity={activity} agents={onIds.map((id) => ({ id, status: statuses[id] ?? missingStatus(owner, repo, id), raisesPerDay: agents.find((a) => a.id === id)?.budget?.raisesPerDay ?? 1 }))} today={copenhagen(Date.now()).date} />);
 });
 
 dashboard.post("/status/controls", async (c) => {
