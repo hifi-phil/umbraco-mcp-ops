@@ -101,7 +101,7 @@ this round's signed comment, only when **all** of these hold:
   report. If the plan was only in the comments, write the body (below) and don't report it yet:
   they haven't seen that text, so ask them to confirm it.
 - Nothing is still open, and the comment doesn't change direction. Otherwise reply as usual.
-- The issue wasn't raised by an agent (no `<!-- specialist-agent:` marker in its body). There the
+- The issue wasn't raised by an agent. There the
   agent's own `agent_plan_agreed` ends the discussion.
 
 The Worker then ends the discussion and sends the issue to build triage, unless a person has
@@ -122,7 +122,3 @@ updates the body, and the comment just says what changed and why. The user shoul
 reconstruct the issue from fifteen comments.
 
 Body rewrites go through `github-ops` (→ *Rewrite an issue's body*).
-
-**Keep the `<!-- specialist-agent:<id> -->` marker.** If the body has one, an agent raised the issue, and the
-Worker finds the agent by that line. Carry it over unchanged into every rewrite, on its own line as it was.
-Without it the agent isn't fired again and its `agent_plan_agreed` is dropped.

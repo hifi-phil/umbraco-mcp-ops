@@ -2,7 +2,7 @@
 // comment fires it, its answer starts the next round, and it ends agreed (re-triaged),
 // with a decision for a person, or at its reply cap. Every agent here is made up.
 import { describe, expect, it, vi } from "vitest";
-import { homeMarker, type Agent } from "@orchestrator/graph/agents";
+import type { Agent } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
@@ -28,17 +28,18 @@ const AGREED = outcome({ outcome: "agent_plan_agreed" });
 const NEEDS = outcome({ outcome: "agent_needs_person", decision: "which licence the sample may use" });
 
 type By = Partial<Omit<IssueComment, "body">>;
-type Options = { author?: string | null; labels?: string[]; body?: string; state?: string; on?: boolean; hooks?: Agent["hooks"] | null; triage?: boolean } & Partial<Deps>;
+type Options = { stored?: string | null; labels?: string[]; body?: string; state?: string; on?: boolean; hooks?: Agent["hooks"] | null; triage?: boolean } & Partial<Deps>;
 
 /** An issue under discussion: live labels, and a thread each `say` adds to before its webhook is handled. */
-function discussion({ author = BOT, labels = [LABELS.AI_DISCUSSING], body = `The plan.\n\n${homeMarker(ID)}`, state = "open", on = true, hooks = ["raise", "discuss"], triage = true, ...over }: Options = {}) {
+function discussion({ stored = ID, labels = [LABELS.AI_DISCUSSING], body = "The plan.", state = "open", on = true, hooks = ["raise", "discuss"], triage = true, ...over }: Options = {}) {
   const live = [...labels];
   const thread: IssueComment[] = [];
   const d = fakeDeps({
     getLabels: vi.fn(async () => [...live]),
     addLabel: vi.fn(async (_o: string, _r: string, _n: number, l: string) => void live.push(l)),
     removeLabel: vi.fn(async (_o: string, _r: string, _n: number, l: string) => void live.splice(live.indexOf(l), 1)),
-    getIssue: vi.fn(async () => ({ state, body, author })),
+    getIssue: vi.fn(async () => ({ state, body, author: BOT })),
+    getReviewAgent: vi.fn(async () => stored),
     agentSwitchedOn: vi.fn(async () => on),
     agentConfig: vi.fn(async (id: string) => (hooks ? { id, schedule: null, hooks, budget: {} } : null)),
     commentsSince: vi.fn(async () => [...thread]),
@@ -87,11 +88,8 @@ describe("issue-discuss-loop's comment on an agent's issue", () => {
   });
 
   it.each<[string, Options]>([
-    ["an issue no agent raised", { body: "The plan." }],
-    ["the marker in a person's issue", { author: "passer-by" }],
-    ["the marker in an issue of unknown author", { author: null }],
-    ["the App's login unknown", { botLogin: async () => null }],
-    ["a marker that isn't an agent id", { body: "<!-- specialist-agent:-x -->" }],
+    ["an issue with no stored agent", { stored: null }],
+    ["a marker in the body but no stored agent", { stored: null, body: `<!-- specialist-agent:${ID} -->` }],
     ["the agent's switch off", { on: false }],
     ["an agent without the discuss hook", { hooks: ["raise"] }],
     ["an agent that isn't in agents.json", { hooks: null }],
@@ -190,9 +188,27 @@ describe("the reply cap", () => {
   });
 });
 
-describe("a marker in a person's issue", () => {
-  it("is not an agent's issue: the agreed report is dropped", async () => {
-    const t = discussion({ author: "passer-by" });
+describe("the agent is the stored name, not the body's marker", () => {
+  it("an issue with a stored name and no marker still gets its agent", async () => {
+    const { say, fires } = discussion({ body: "The plan, no marker." });
+    expect(await say(ROUND)).toMatchObject({ event: EVENTS.AGENT_DISCUSS_REQUESTED });
+    expect(fires()).toEqual([AGENT_FIRE]);
+  });
+
+  it("a marker but no stored name is not an agent's issue: the agreed report is dropped", async () => {
+    const t = discussion({ stored: null, body: `<!-- specialist-agent:${ID} -->` });
+    await t.say(ROUND);
+    expect(await t.say(AGREED)).toMatchObject({ outcome: "dropped_no_rule", event: EVENTS.AGENT_PLAN_AGREED });
+  });
+
+  it("a marker naming another agent than the stored one uses the stored one", async () => {
+    const { say, fires } = discussion({ body: "<!-- specialist-agent:other -->" });
+    expect(await say(ROUND)).toMatchObject({ event: EVENTS.AGENT_DISCUSS_REQUESTED });
+    expect(fires()).toEqual([AGENT_FIRE]);
+  });
+
+  it("a report naming an agent that isn't the stored one is dropped", async () => {
+    const t = discussion({ stored: "other" });
     await t.say(ROUND);
     expect(await t.say(AGREED)).toMatchObject({ outcome: "dropped_no_rule", event: EVENTS.AGENT_PLAN_AGREED });
   });
@@ -299,7 +315,7 @@ describe("agent_plan_agreed", () => {
 });
 
 describe("discussion_agreed, on a person's issue", () => {
-  const PERSONS: Options = { author: OWNER, body: "The plan." };
+  const PERSONS: Options = { stored: null, body: "The plan." };
 
   it("takes the label off and re-triages, with no discuss round", async () => {
     const { d, live, add, say, fires } = discussion(PERSONS);
@@ -414,8 +430,8 @@ describe.each([
   });
 
   it.each<[string, Options]>([
-    ["another agent raised", { body: homeMarker("another") }],
-    ["no agent raised", { body: "The plan." }],
+    ["another agent raised", { stored: "another" }],
+    ["no agent raised", { stored: null }],
     ["is closed", { state: "closed" }],
   ])("on an issue that %s", async (_name, options) => {
     const { d, live, add, say } = discussion(options);

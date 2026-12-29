@@ -102,8 +102,8 @@ specific issue/PR, and **follow that skill's instructions verbatim**:
   is installed: quiet no-op.
 - `route=agent agent=<id>` on an `ai-discussing` issue that agent raised (from the orchestrator, after
   issue-discuss-loop commented there) → the same skill **`agent-<id>`**, for that number: it runs its
-  *Discuss* section, not a raise. The issue's label and the `<!-- specialist-agent:<id> -->` marker in its
-  body say which. It is not a fire for `/issue-discuss-loop`.
+  *Discuss* section, not a raise. The fire's `agent=` and the issue's label say which, not
+  the issue body. It is not a fire for `/issue-discuss-loop`.
 - `auto-releasing` issue → **`/auto-release-loop`**, version taken from the issue title.
 - `route=release-publish` on an `auto-releasing` issue (only ever from the orchestrator,
   after it merged the release PR) → **`/release-publish`**, or the publish skill the

@@ -7,7 +7,7 @@
 // answer is the skill's; the Worker counts, and checks who spoke last.
 // A person's discussion ends here too, once they agree the plan (discussionAgreed).
 
-import { homeMarker, MAX_AGENT_REPLIES, raisedBy } from "@orchestrator/graph/agents";
+import { MAX_AGENT_REPLIES } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { EVENTS, type Event } from "@orchestrator/graph/constants/events";
 import { COMMENT_SIGNATURE, isDiscussRound, parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
@@ -29,9 +29,8 @@ export async function agentDiscussRequest(deps: Deps, input: CoordinateInput): P
   // Anyone can write the signature: only a trusted author's starts a run.
   if (!(await trustedAuthor(deps, input))) return null;
   if (deriveState(await deps.getLabels(input.owner, input.repo, input.issueNumber)) !== LABELS.AI_DISCUSSING) return null;
-  const home = await deps.getIssue(input.owner, input.repo, input.issueNumber);
-  // The marker is text anyone can write: only an issue the App opened counts as an agent's.
-  const agent = (await openedByApp(deps, home?.author)) ? raisedBy(home?.body ?? "") : null;
+  // The agent is the name the Worker stored when it raised the issue, never the body's marker, which anyone can write.
+  const agent = await deps.getReviewAgent();
   if (!agent || !(await deps.agentSwitchedOn(agent))) return null;
   if (!(await deps.agentConfig(agent))?.hooks.includes("discuss")) return null;
   return { ...input, payload: { ...input.payload, action: "orchestrator.agent_discuss_requested", agent } };
@@ -132,13 +131,7 @@ const reporterTrusted = ({ payload: { comment } }: CoordinateInput): boolean => 
 
 async function raisedByAgent(deps: Deps, input: CoordinateInput, agent: string): Promise<boolean> {
   const issue = await deps.getIssue(input.owner, input.repo, input.issueNumber);
-  return issue?.state === "open" && issue.body.includes(homeMarker(agent)) && (await openedByApp(deps, issue.author));
-}
-
-/** Whether the App's bot opened the issue; unknown on either side fails closed. */
-async function openedByApp(deps: Deps, author: string | null | undefined): Promise<boolean> {
-  const bot = await deps.botLogin();
-  return bot !== null && !!author && author === bot;
+  return issue?.state === "open" && (await deps.getReviewAgent()) === agent;
 }
 
 /** A notice after the label has moved is best-effort: a throw would unmark the

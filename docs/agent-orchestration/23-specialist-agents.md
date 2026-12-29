@@ -4,7 +4,7 @@
 
 ---
 
-**Status:** Phases 1a (#701) and 1b (#702) built: the agents config, the switches, the home issue, the daily fire, and the issues an agent raises. Phase 2's Worker side (#704) is built too: an agent in the discussion on its own issue. test-improver lists the `discuss` hook (#704, part b: the template's and its own `## Discuss` section, loop-dispatch, and issue-discuss-loop keeping the marker). Phase 3 (#705) is built: the agent that raised a PR's issue reviews it inside review-loop's run. Off by default on every repo. **Date:** 28-12-2026
+**Status:** Phases 1a (#701) and 1b (#702) built: the agents config, the switches, the home issue, the daily fire, and the issues an agent raises. Phase 2's Worker side (#704) is built too: an agent in the discussion on its own issue. test-improver lists the `discuss` hook (#704, part b: the template's and its own `## Discuss` section and loop-dispatch; discussions use the stored agent name, not the marker). Phase 3 (#705) is built: the agent that raised a PR's issue reviews it inside review-loop's run. Off by default on every repo. **Date:** 28-12-2026
 
 The loops act on work a person raised. A specialist agent finds work itself: it knows one thing
 well (a repo's tests, say), looks at a repo once a day, and raises what it finds as an issue. That
@@ -218,8 +218,9 @@ On an issue it raised, an agent with the `discuss` hook is the other side of the
 `route=agent agent=<id>` on **that issue's number**. All of these must hold:
 
 - the comment is signed `<!-- issue-discuss-loop -->`, by an author with write access, and isn't the round-cap one;
-- the issue is open, carries `ai-discussing`, and its body has the agent's marker. A rewrite of the
-  body that drops the marker ends the agent's part;
+- the issue is open, carries `ai-discussing`, and the Worker stored this agent's name for it when it raised
+  the issue (the issue's own DO, as for review). The body's marker is not read: a person pasting one gets no
+  agent, and a body rewrite changes nothing;
 - the agent's switch is on, and its config lists `discuss`.
 
 | Outcome | What the Worker does |
@@ -267,7 +268,7 @@ review gate): first it checks the repo's switches (the Worker's own D1, no GitHu
 2. the DO of each of the first ten issues the PR's description closes (a review that fires before the build's
    report, or a report that never comes).
 
-Nowhere else: the marker in an issue's body is not read here.
+Nowhere else: the marker in an issue's body is not read here, nor in a discussion. An agent's issues are identified by the name the Worker stores at raise time, for both. The marker in the body is for crash recovery and people only.
 
 The agent it finds names the review if its `agents.json` entry has the `review` hook. Its switch is not checked: the
 switch stops new work, not reviews of the agent's own issues. The fire text then names it, as an agent's own fire does:
