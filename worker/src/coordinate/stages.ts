@@ -40,20 +40,29 @@ async function handOffPartial(deps: Deps, input: CoordinateInput): Promise<void>
   const { io } = depsFor(deps, EVENTS.MERGED);
   let others: { number: number; body: string | null }[] | null = null;
   for (const issueNumber of named) {
-    const labels = await deps.getLabels(input.owner, input.repo, issueNumber);
+    // A bare `#N` can name nothing (a number from prose): skip it rather than
+    // fail the whole delivery, which would be redelivered into the same number.
+    let labels: string[];
+    try {
+      labels = await deps.getLabels(input.owner, input.repo, issueNumber);
+    } catch (err) {
+      console.error(`handOffPartial: label lookup for #${issueNumber} failed, skipping`, err);
+      continue;
+    }
     if (!labels.includes(LABELS.PR_OPEN)) continue;
     others ??= await deps.openPullBodies(input.owner, input.repo);
     const stillTracked = others.some(
       (o) => o.number !== input.issueNumber && [...closingIssues(o.body), ...referencedIssues(o.body)].includes(issueNumber),
     );
     if (stillTracked) continue;
-    await io.removeLabel(input.owner, input.repo, issueNumber, LABELS.PR_OPEN);
     await io.commentOnIssue(
       input.owner,
       input.repo,
       issueNumber,
       `PR #${input.issueNumber} merged as part of this issue; the rest is still to do.`,
     );
+    // After the comment, so a retry after a failed comment still finds LABELS.PR_OPEN.
+    await io.removeLabel(input.owner, input.repo, issueNumber, LABELS.PR_OPEN);
   }
 }
 
