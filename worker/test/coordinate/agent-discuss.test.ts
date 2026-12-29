@@ -158,6 +158,30 @@ describe("the reply cap", () => {
     expect(d.commentOnIssue).toHaveBeenCalledWith(...HERE, expect.stringContaining("The agent and the discussion didn't converge"));
   });
 
+  it("agreed plans count toward it: 2 agreed + 1 reply caps the next request, no fire", async () => {
+    const { live, add, say, fires } = discussion();
+    add(AGREED);
+    add(AGREED);
+    add(REPLY);
+    expect(await say(ROUND)).toMatchObject({ outcome: "applied", event: EVENTS.AGENT_DISCUSS_CAPPED });
+    expect(fires()).toEqual([]);
+    expect(live).toEqual([LABELS.AI_BLOCKED]);
+  });
+
+  it("a mix under the cap still fires the agent", async () => {
+    const { add, say, fires } = discussion();
+    add(AGREED);
+    add(REPLY);
+    expect(await say(ROUND)).toMatchObject({ event: EVENTS.AGENT_DISCUSS_REQUESTED });
+    expect(fires()).toEqual([AGENT_FIRE]);
+  });
+
+  it("an outsider's agent_plan_agreed comments aren't counted", async () => {
+    const { add, say } = discussion();
+    for (let i = 0; i < 3; i++) add(AGREED, OUTSIDER);
+    expect(await say(ROUND)).toMatchObject({ event: EVENTS.AGENT_DISCUSS_REQUESTED });
+  });
+
   it("an outsider's agent_reply comments don't use it up", async () => {
     const { add, say } = discussion();
     for (let i = 0; i < 3; i++) add(REPLY, OUTSIDER);

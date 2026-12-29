@@ -16,6 +16,9 @@ import { TRUSTED_ASSOCIATIONS, trustedAuthor } from "./release";
 
 const BY = "(Automatic, from the orchestrator.)";
 
+/** The outcomes that use up an agent's MAX_AGENT_REPLIES. */
+const ANSWERS: ReadonlySet<string> = new Set(["agent_reply", "agent_plan_agreed"]);
+
 /** issue-discuss-loop's comment on an agent's issue: the hand-off to that agent,
  * or null when it doesn't apply. The cheap checks come first, since this
  * looks at every comment. */
@@ -36,7 +39,8 @@ export async function agentDiscussRequest(deps: Deps, input: CoordinateInput): P
 /** Fires the agent, or hands the issue to a person once it has used up its replies. */
 export async function agentDiscussRequested(deps: Deps, input: CoordinateInput, labels: string[]): Promise<CoordinateResult> {
   const agent = input.payload.agent;
-  const replies = (await allComments(deps, input)).filter((c) => isTrustedUser(c.authorAssociation, c.userType) && parseOutcomeArtifact(c.body)?.outcome === "agent_reply").length;
+  // An agreed plan counts too: triage can send the issue back to discussion, so an agent that only agrees still has to end.
+  const replies = (await allComments(deps, input)).filter((c) => isTrustedUser(c.authorAssociation, c.userType) && ANSWERS.has(parseOutcomeArtifact(c.body)?.outcome ?? "")).length;
   if (replies < MAX_AGENT_REPLIES) return applyEvent(deps, input, EVENTS.AGENT_DISCUSS_REQUESTED, labels, { agent });
   const capped = await applyEvent(deps, input, EVENTS.AGENT_DISCUSS_CAPPED, labels, { agent, replies });
   if (capped.outcome === "applied") {
