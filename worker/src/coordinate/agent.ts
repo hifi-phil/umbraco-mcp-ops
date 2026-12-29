@@ -149,7 +149,8 @@ async function raiseAll(report: Report, record: AgentRecord, config: Agent, item
       raise = { ...raise, state: "created", issueNumber };
       await save(raise);
     }
-    const issue = raise.issueNumber!;
+    const issue = raise.issueNumber;
+    if (issue === undefined) throw new Error(`${agent}'s raise ${index} has no issue number`);
     // The agent's name goes in the new issue's own DO before triage starts (triage on or off), so the
     // PR built for it can be reviewed by the agent however the issue's text is later edited. Saved again on
     // every pass, so a retry after a crash still does it.
@@ -160,18 +161,18 @@ async function raiseAll(report: Report, record: AgentRecord, config: Agent, item
   }
 
   if (raises.length === 0) {
-    if (!unconfirmed) return overCap(report, record, stop!, items.length);
+    if (!unconfirmed) return overCap(report, record, stop ?? "no cap reached", items.length);
     await deps.setAgentRecord(agent, withRaises(record, []));
     return noop(report, `proposal not raised: ${stop}`);
   }
 
-  raises.sort((a, b) => a.index! - b.index!);
+  raises.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
   const left = items.filter((_, index) => !raises.some((r) => r.index === index)).map(({ title }) => `\`${title.replace(/`/g, "'")}\``);
-  const lines = raises.map((r) => r.note!);
+  const lines = raises.map((r) => r.note ?? "");
   if (left.length > 0) lines.push(`🛑 The \`${agent}\` agent also proposed ${left.join(", ")}, not raised: ${stop}.`);
   await say(report, lines.join("\n"));
   // "recorded" follows the comment, with the reason a retry would need.
-  const reason = left.length > 0 ? stop! : undefined;
+  const reason = left.length > 0 ? (stop ?? undefined) : undefined;
   record = { ...withRaises(record, raises.map((r) => ({ ...r, state: "recorded" as const }))), lastOutcome: raisedOutcome(reason) };
   await deps.setAgentRecord(agent, record);
   return endRaised(report, record, items, raises, reason);
@@ -181,7 +182,7 @@ const raisedOutcome = (reason?: string): AgentLastOutcome => ({ outcome: "agent_
 
 /** Ends a run that raised something: which issues, and why any others weren't. */
 function endRaised(report: Report, record: AgentRecord, items: ProposedIssue[], raises: AgentRaise[], reason?: string): Promise<CoordinateResult> {
-  const issues = raises.map((r) => r.issueNumber!);
+  const issues = raises.flatMap((r) => r.issueNumber ?? []);
   const detail = items.length === 1 ? { issue: issues[0] } : { issues, ...(reason && { refused: reason }) };
   return end(report, EVENTS.AGENT_ISSUE_PROPOSED, record, raisedOutcome(reason), detail);
 }
