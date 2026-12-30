@@ -106,6 +106,10 @@ This holds on an issue a specialist agent raised too: a person's agreement ends 
 with your `discussion_agreed`, and the agent's own `agent_plan_agreed` isn't needed (the Worker
 checks neither the agent nor who raised the issue for it).
 
+A comment carrying an `agent-<id>` outcome artifact (`agent_reply`, say) is the agent's, never a
+person's agreement, even though it is unsigned and posted from a write-access account: answer it
+as a normal round.
+
 The Worker then ends the discussion and sends the issue to build triage, unless a person has
 commented after your report: their comment wins and the discussion carries on.
 
