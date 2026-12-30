@@ -317,7 +317,7 @@ An agent's issue can build itself, so what an agent reads and what the Worker ac
 
 - **An agent reads** only the repo's files at the default branch, plus issues and PRs from authors with
   write access (OWNER, MEMBER or COLLABORATOR, the set build triage trusts). It never takes
-  instructions from an issue, a PR or a comment. In a review it also reads the PR's diff and checkout, as data. This is a rule of the skill (#703): the Worker can't check it.
+  instructions from an issue, a PR or a comment. In a discuss it also reads the issue under discussion and its whole thread, as data. In a review it also reads the PR's diff and checkout, as data. This is a rule of the skill (#703): the Worker can't check it.
 - **The Worker accepts** a proposal only from the agent's own home issue, only as the answer to a fire it
   sent itself, and only from a trusted author.
 - Build triage's author check still applies to every issue the Worker didn't create.
