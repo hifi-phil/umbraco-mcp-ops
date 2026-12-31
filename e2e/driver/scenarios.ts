@@ -154,13 +154,16 @@ const discussAgent = shippedAgents().find((a) => a.hooks.includes("discuss"))?.i
 /** The agent firedAgent raises issues for, when it also has the review hook. */
 const reviewAgent = shippedAgents()[0]?.hooks.includes("review") ? shippedAgents()[0]!.id : undefined;
 
+/** How long firedAgent asks for its fire: two attempts of a failing agent scenario stay well inside the deploy step's timeout. */
+const AGENT_FIRE_WAIT = 4 * MIN;
+
 /**
  * A home issue (whose hint scripts the stub's agent) for the first agent in
  * plugins/specialist-agents/agents.json, fired once: its number. The Worker
  * reads that file from main, the one this release ships.
  */
-async function firedAgent(t: Track, hint: string): Promise<number> {
-  const id = shippedAgents()[0]?.id;
+async function firedAgent(t: Track, hint: string, agentId = shippedAgents()[0]?.id): Promise<number> {
+  const id = agentId;
   if (!id) throw new Error("plugins/specialist-agents/agents.json lists no agent");
   const home = t.n(await openIssue(`Specialist agent: ${id}`, homeMarker(id), hint, [LABELS.AI_AGENT]));
   (runLog.agentHomes ??= []).push(home);
@@ -170,11 +173,16 @@ async function firedAgent(t: Track, hint: string): Promise<number> {
     // first, so ask until there's room. The deployed alarm may get there
     // before this does: either way the home issue's log says so.
     const fired = async () => (await transitions(home)).some((r) => r.event === "agent_scheduled" && r.dropped_reason === null);
-    const deadline = Date.now() + 10 * MIN;
+    // Short: a fault here must not use the deploy step's 45 minutes, even with the retry.
+    const deadline = Date.now() + AGENT_FIRE_WAIT;
+    let last = "no pass ran";
     while (!(await fired()) && Date.now() < deadline) {
-      await forceAgents();
+      const pass = await forceAgents();
+      last = `fired [${pass.fired.join(", ")}], skipped [${pass.skipped.join(", ")}], errors [${pass.errors.join(", ")}]`;
       if (!(await fired())) await sleep(10_000);
     }
+    // The last pass says why a home issue wasn't fired (a skip reason, an error), which the bare log row doesn't.
+    if (!(await fired())) throw new Error(`#${home}: no agent_scheduled row within ${AGENT_FIRE_WAIT / MIN} min; last agent pass: ${last}`);
     await expectLogged(home, { event: "agent_scheduled", run: "agent" });
     // The switch is one of the caps a proposal is checked against, so it stays on until the agent has reported.
     if (hint === "agent_propose") await expectLogged(home, "agent_scheduled", "agent_issue_proposed");
@@ -846,7 +854,7 @@ export const scenarios: Scenario[] = [
   {
     // Alone: with build triage on, every issue another scenario opens would be triaged too.
     name: `agents: a proposal -> the Worker raises the issue -> ${LABELS.AI_BUILD_TRIAGING}`,
-    timeoutMs: 15 * MIN,
+    timeoutMs: 10 * MIN,
     alone: true,
     run: () =>
       scoped(async (t) => {
@@ -873,7 +881,7 @@ export const scenarios: Scenario[] = [
     // Alone: build triage is on for the end of it, as above. The driver posts the
     // agent's reports: they count only from a user, and the stub is the App's bot.
     name: `agents: a discussion on an agent's issue -> the agent answers -> agreed -> ${LABELS.AI_BUILD_TRIAGING}`,
-    timeoutMs: 12 * MIN,
+    timeoutMs: 10 * MIN,
     alone: true,
     ...(discussAgent ? {} : { skip: "no agent in agents.json has the discuss hook yet (#704, part b)" }),
     run: () =>
@@ -886,9 +894,15 @@ export const scenarios: Scenario[] = [
           while ((await count()) < times && Date.now() < deadline) await sleep(5000);
           expect(await count(), `#${n} agent fires`).toBe(times);
         };
+        // Raised the way it happens live: the agent proposes, so the Worker raises the issue and stores the agent's name
+        // (since #729 the discussing agent comes from that, not from the body marker). build_triage stays off here, so
+        // the raised issue is left as it is for the discussion.
+        const home = await firedAgent(t, "agent_propose", id);
+        const said = (await snapshot(home)).comments.map((c) => c.match(/Raised #(\d+)/)?.[1]).filter(Boolean);
+        expect(said, `#${home} links one raised issue`).toHaveLength(1);
+        const issue = t.n(Number(said[0]));
         await setControl(agentControl(id), true);
         try {
-          const issue = t.n(await openIssue("An agent's plan", homeMarker(id), "discuss"));
           await addLabel(issue, LABELS.AI_DISCUSSING);
           expect(rounds(await waitFor(issue, (s) => rounds(s) === 1, MIN)), "round 1").toBe(1);
           await asked(issue, 1);
