@@ -53,6 +53,15 @@ Read the issue the fire names (github-ops → *Get / read*): number, title, body
 is still open and still carries `ai-ready`; if not, quiet no-op. Then start from `<base>`, as
 `release-and-branching` → *Loop PRs* says.
 
+**Dependencies and "does X exist" checks.** Make them only after that switch, on `origin/<base>`
+(`git show origin/<base>:<path>`, or the checkout once on it), never on the default branch's
+checkout. A dependency issue counts as done when its closing PR is merged into `<base>`, or when it
+carries `ready-for-release`: an open issue alone is not a blocker (it stays open until the release
+closes it). Report `build_blocked` for a dependency only when it really isn't on `<base>`, and name
+the dependency and the evidence (its PR not merged, or the path missing at `origin/<base>`). When
+`<base>` is the default branch, and on rework and fix runs (they stay on the PR head), nothing
+changes.
+
 ## Linking the issue
 
 Every PR links its issue with `Closes #N`, so its merge moves the issue to `ready-for-release`.
