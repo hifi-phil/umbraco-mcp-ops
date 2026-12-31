@@ -2,6 +2,8 @@
 
 This is the MCP-repo variant; content repos use `content-playbook.md`.
 
+Before judging dependencies or whether code exists, be on `origin/<base>` (not the default branch), and count a dependency issue as done when its PR is merged into `<base>` or it carries `ready-for-release`: see `../SKILL.md` → Step 1.
+
 The **build playbook** below. The orchestrator (see `../SKILL.md`) substitutes the issue
 details and dispatches it as a subagent prompt (`agentType: general-purpose`, so the full
 tool + Skill set is available). It runs once per issue and takes an

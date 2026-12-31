@@ -4,6 +4,8 @@ Completing one `ai-ready` issue on a **content repo** — no Umbraco toolchain. 
 the per-issue prompt substituted into each build subagent, in place of the MCP shape's
 [`mcp-playbook.md`](mcp-playbook.md).
 
+Before judging dependencies or whether code exists, be on `origin/<base>` (not the default branch), and count a dependency issue as done when its PR is merged into `<base>` or it carries `ready-for-release`: see `../SKILL.md` → Step 1.
+
 1. **Checkout.** Work in the session's checkout (`cloud-mode.md`: no `EnterWorktree`).
    **Check `.claude/settings.json` for `WorktreeCreate` hooks** — a repo that has them is
    a strong sign it's actually MCP-shaped (use `mcp-playbook.md` instead). For a repo with
