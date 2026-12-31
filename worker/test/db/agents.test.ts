@@ -396,6 +396,51 @@ describe("a merge-triggered fire under the fire budget", () => {
       }),
     );
 
+  it("a trigger-only agent (no schedule) gets its home issue on the first pass and isn't fired; the next merge reaches it; switched off, none", async () => {
+    const w = world([]);
+    w.agentsJson = JSON.stringify({ agents: [{ id: ID, hooks: [], budget: {}, trigger: { event: "pr_merged", base: "dev" }, repos: { [`${OWNER}/${REPO}`]: { x: 1 } } }] });
+    await w.scheduler.agents();
+    expect(w.created, "switched off: none").toEqual([]);
+    await w.turn(true);
+    const first = await w.scheduler.agents();
+    await w.scheduler.agents();
+    expect(w.created).toEqual([{ number: 100, title: `Specialist agent: ${ID}`, body: expect.stringContaining(homeMarker(ID)), labels: [LABELS.AI_AGENT] }]);
+    expect(first.fired).toEqual([]);
+    expect(w.fires, "never fired by the schedule").toEqual([]);
+    await w.item(100).it.fetch(
+      new Request("https://issue-coordinator/", {
+        method: "POST",
+        body: JSON.stringify({ deliveryId: "d-60", owner: OWNER, repo: REPO, issueNumber: 100, payload: { action: "orchestrator.agent_triggered", agent: ID, agentTrigger: { pr: 60, title: "t" } } }),
+      }),
+    );
+    expect(w.fires).toEqual([FIRED.replace("number=5", "number=100")]);
+  });
+
+  it("a scheduled agent that isn't due yet still gets its home issue, and isn't fired", async () => {
+    const w = world([]);
+    at("2026-12-28T03:00:00Z"); // 04:00 Copenhagen, before the hour
+    await w.turn(true);
+    await w.scheduler.alarm();
+    expect(w.created).toHaveLength(1);
+    expect(w.fires).toEqual([]);
+  });
+
+  it.each([
+    ["closed", { state: "closed" as const }, "home issue closed"],
+    ["stripped of its label", { labels: [] }, "home issue #100 has lost its label or marker"],
+  ])("a trigger-only agent whose home issue was %s: skipped and logged, never made again, never fired", async (_n, change, reason) => {
+    const w = world([]);
+    w.agentsJson = JSON.stringify({ agents: [{ id: ID, hooks: [], budget: {}, trigger: { event: "pr_merged", base: "dev" }, repos: { [`${OWNER}/${REPO}`]: { x: 1 } } }] });
+    await w.turn(true);
+    await w.scheduler.agents();
+    Object.assign(w.items[0]!, change);
+    const out = await w.scheduler.agents();
+    expect(out.skipped).toEqual([`${OWNER}/${REPO} ${ID}: ${reason}`]);
+    expect(w.created).toHaveLength(1);
+    expect(w.fires).toEqual([]);
+    expect((await w.log(0)).map((r) => [r.event, r.dropped_reason]).filter(([e]) => e === "agent_skipped")).toEqual([["agent_skipped", reason]]);
+  });
+
   it("is held while two builds are in flight, and the Scheduler's next pass fires it once, with the budget the daily fire uses", async () => {
     const w = world([home(), { number: 8, labels: [LABELS.AI_READY] }, { number: 9, labels: [LABELS.AI_REVIEWING] }]);
     w.agentsJson = TRIGGERED;

@@ -316,6 +316,16 @@ export class Scheduler {
               summary.errors.push(`${full} ${agent.id}: held triggers: ${errorText(e)}`);
             }
           }
+          // The home issue is made for every agent switched on, due or not, scheduled or not: a trigger-only agent
+          // (no schedule) would otherwise never get one, and a merge trigger would have nowhere to land. After the
+          // held triggers, so a failure here can't cost their release.
+          const noHome = await this.ensureHome(full, agent.id);
+          if (noHome !== null) {
+            // The same skip agentReady would give a due agent, logged here so a trigger-only one isn't silent.
+            summary.skipped.push(`${full} ${agent.id}: ${noHome}`);
+            await this.logAgentSkip(...(full.split("/") as [string, string]), agent, noHome, today);
+            continue;
+          }
           if (!force && !isDue(agent.schedule, now, await this.ctx.storage.get<string>(ranKey))) continue;
           const [owner, repo] = full.split("/") as [string, string];
           const ready = await this.agentReady(owner, repo, agent.id);
@@ -339,6 +349,20 @@ export class Scheduler {
       }
     }
     return summary;
+  }
+
+  /** Makes the agent's home issue if it never had one; an existing open one is only remembered. Never fires. Returns why there is none to use (makeHome's skip, or a closed one), or null; null too when the mode isn't enforce, which agentReady reports for a due agent. */
+  private async ensureHome(full: string, id: string): Promise<string | null> {
+    const [owner, repo] = full.split("/") as [string, string];
+    const homes = await issuesWithMarker(this.env, owner, repo, LABELS.AI_AGENT, homeMarker(id));
+    const open = homes.find((h) => h.open);
+    if (open) {
+      await this.knowHome(owner, repo, id, open.number);
+      return null;
+    }
+    if (homes.length > 0) return "home issue closed";
+    const made = await this.makeHome(owner, repo, id);
+    return "skip" in made && resolveMode(this.env.MODE) === "enforce" ? made.skip : null;
   }
 
   /** The agent's open home issue (made if it never had one), if the repo has room for a fire now; else why not. */

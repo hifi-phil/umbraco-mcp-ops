@@ -85,9 +85,9 @@ Every fire needs an issue: its Durable Object holds the watchdog and the dedupe,
 what ran. A scheduled agent has no issue of its own, so it gets a permanent one: its **home issue**,
 one open per agent per repo.
 
-The Worker creates it on the first daily pass where the agent is due, its switch is on and it has no
-home issue: title `Specialist agent: <id>`, the `ai-agent` label, the marker and a line of text. The
-pass logs `agent_home_created` under the repo's activity and carries on to the fire. A closed home
+The Worker creates it on the first pass where the agent's switch is on and it has no home issue,
+due or not: title `Specialist agent: <id>`, the `ai-agent` label, the marker and a line of text. The
+pass logs `agent_home_created` under the repo's activity and carries on to the fire if the agent is due. A closed home
 issue is never replaced: closing it stops the agent. Nor is one that lost its label or marker. The
 Scheduler remembers the number, so it skips and says why.
 
@@ -107,10 +107,11 @@ title. With two open, it uses the older. Nothing takes `ai-agent` off, and the i
 ## The daily fire
 
 The Scheduler's alarm (every 15 minutes, hourly when the repos are quiet) runs one agent pass after
-the sweep. For each agent in the config, and each repo with its switch on, once the agent's hour has passed in Copenhagen and it
-hasn't run that date, the Worker:
+the sweep. For each agent in the config, and each repo with its switch on, the Worker first makes the home issue if it
+has none (every pass, due or not, scheduled or not: a trigger-only agent such as line-porter gets its home issue the same way, so its merge triggers have one to reach). Then, once the agent's hour has passed in Copenhagen and it
+hasn't run that date (an agent with no schedule is never fired this way), it:
 
-1. looks up the home issue, or creates it;
+1. looks up the home issue (made above if it was missing);
 2. checks the fire budget (below);
 3. hands `agent_scheduled` (carrying `agent: <id>`) to the home issue, which fires `route=agent agent=<id>`.
 
