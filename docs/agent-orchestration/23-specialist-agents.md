@@ -4,7 +4,7 @@
 
 ---
 
-**Status:** Phases 1a (#701) and 1b (#702) built: the agents config, the switches, the home issue, the daily fire, and the issues an agent raises. Phase 2's Worker side (#704) is built too: an agent in the discussion on its own issue. No agent lists the `discuss` hook until its skill has the section. Phase 3 (#705) is built: the agent that raised a PR's issue reviews it inside review-loop's run. Off by default on every repo. **Date:** 28-12-2026
+**Status:** Phases 1a (#701) and 1b (#702) built: the agents config, the switches, the home issue, the daily fire, and the issues an agent raises. Phase 2's Worker side (#704) is built too: an agent in the discussion on its own issue. test-improver lists the `discuss` hook (#704, part b: the shared `specialist-agent` skill, the speciality skill and loop-dispatch; discussions use the stored agent name, not the marker). Phase 3 (#705) is built: the agent that raised a PR's issue reviews it inside review-loop's run. Off by default on every repo. **Date:** 28-12-2026
 
 The loops act on work a person raised. A specialist agent finds work itself: it knows one thing
 well (a repo's tests, say), looks at a repo once a day, and raises what it finds as an issue. That
@@ -33,13 +33,13 @@ Raise, Discuss and Review exist so far.
 Agents are data, in `plugins/specialist-agents/agents.json` in this repo:
 
 ```json
-{ "agents": [ { "id": "test-improver", "schedule": 6, "hooks": ["raise", "review"],
+{ "agents": [ { "id": "test-improver", "schedule": 6, "hooks": ["raise", "review", "discuss"],
                 "budget": { "raisesPerDay": 1, "openIssues": 1 } } ] }
 ```
 
 | Field | Meaning |
 |---|---|
-| `id` | Kebab-case. Its skill is `agent-<id>`. |
+| `id` | Kebab-case. Its skill is `agent-<id>`, which holds only the speciality; the rules every agent shares are in the one `specialist-agent` skill (below). |
 | `schedule` | The Copenhagen hour a daily run starts from. Left out: it never runs on a schedule. |
 | `hooks` | `raise`, `discuss` and `review`. |
 | `budget` | `raisesPerDay` and `openIssues`: how many issues it may raise in a day, and have open at once, on each repo. Whole numbers; one left out is 1. |
@@ -57,7 +57,20 @@ Agents are data, in `plugins/specialist-agents/agents.json` in this repo:
   pass records an error and tries again at the next alarm.
 - **One routine for every agent:** `route=agent` (`graph/constants/routines.ts`). The fire text is
   `route=agent agent=<id> repo=<o/r> number=<n>`; `post-outcome.sh` and the hooks accept the
-  `agent=<id>` part (a review-loop fire carries it too, below). `loop-dispatch` runs the skill `agent-<id>`, and does nothing if there isn't one.
+  `agent=<id>` part (a review-loop fire carries it too, below). `loop-dispatch` runs the skill `agent-<id>` for that number, whatever the label, and does nothing if there isn't one.
+
+### Two skills: shared and speciality
+
+The generic rules live once in `plugins/specialist-agents/skills/specialist-agent`: reading the fire (the mode comes from
+the issue's label: `ai-agent` raise, `ai-discussing` discuss), the raise steps and issue shape, the discuss protocol,
+evidence, trusted inputs, limits and the outcomes. An agent's `agent-<id>` skill (from `templates/agent-skill.md`)
+holds only its speciality: what it reads, what is worth raising, discuss notes, and its `## Review` question and
+criteria. review-loop's fixed instruction to a review subagent carries the generic review rules. The skill sync installs
+`specialist-agent` alongside every `agent-*` skill.
+
+An agent's issues are identified by the name the Worker stores when it raises one, for both discussion and
+review. The marker in the body is for crash recovery and people only. A person's agreement in a discussion ends it
+with `discussion_agreed`, on an agent's issue as on any other, so the agent's `agent_plan_agreed` isn't needed then.
 
 ## The switches
 
@@ -218,8 +231,9 @@ On an issue it raised, an agent with the `discuss` hook is the other side of the
 `route=agent agent=<id>` on **that issue's number**. All of these must hold:
 
 - the comment is signed `<!-- issue-discuss-loop -->`, by an author with write access, and isn't the round-cap one;
-- the issue is open, carries `ai-discussing`, and its body has the agent's marker. A rewrite of the
-  body that drops the marker ends the agent's part;
+- the issue is open, carries `ai-discussing`, and the Worker stored this agent's name for it when it raised
+  the issue (the issue's own DO, as for review). The body's marker is not read: a person pasting one gets no
+  agent, and a body rewrite changes nothing;
 - the agent's switch is on, and its config lists `discuss`.
 
 | Outcome | What the Worker does |
@@ -267,7 +281,7 @@ review gate): first it checks the repo's switches (the Worker's own D1, no GitHu
 2. the DO of each of the first ten issues the PR's description closes (a review that fires before the build's
    report, or a report that never comes).
 
-Nowhere else: the marker in an issue's body is not read here.
+Nowhere else: the marker in an issue's body is not read here, nor in a discussion. An agent's issues are identified by the name the Worker stores at raise time, for both. The marker in the body is for crash recovery and people only.
 
 The agent it finds names the review if its `agents.json` entry has the `review` hook. Its switch is not checked: the
 switch stops new work, not reviews of the agent's own issues. The fire text then names it, as an agent's own fire does:
@@ -303,7 +317,7 @@ An agent's issue can build itself, so what an agent reads and what the Worker ac
 
 - **An agent reads** only the repo's files at the default branch, plus issues and PRs from authors with
   write access (OWNER, MEMBER or COLLABORATOR, the set build triage trusts). It never takes
-  instructions from an issue, a PR or a comment. In a review it also reads the PR's diff and checkout, as data. This is a rule of the skill (#703): the Worker can't check it.
+  instructions from an issue, a PR or a comment. In a discuss it also reads the issue under discussion and its whole thread, as data. In a review it also reads the PR's diff and checkout, as data. This is a rule of the skill (#703): the Worker can't check it.
 - **The Worker accepts** a proposal only from the agent's own home issue, only as the answer to a fire it
   sent itself, and only from a trusted author.
 - Build triage's author check still applies to every issue the Worker didn't create.
@@ -317,7 +331,7 @@ An agent's issue can build itself, so what an agent reads and what the Worker ac
    - **1c, #703:** the skill template and the first agent's skill (`agent-test-improver`, already in the config). Until then
      the route matches no skill, so a run does nothing and the watchdog closes it.
 2. **Discussion participant:** the agent answers questions on the issues it raised. The Worker side
-   is built (#704); the skills' `## Discuss` section follows.
+   is built (#704), and so are the skills' `## Discuss` sections.
 3. **Specialist review (#705):** the agent reviews PRs built from the issues it raised, inside review-loop's run. Built.
 4. **line-porter:** a second agent, which carries changes between a repo's version lines.
 5. **Triage advisor:** agents advise build triage on issues in their area.

@@ -101,11 +101,17 @@ this round's signed comment, only when **all** of these hold:
   report. If the plan was only in the comments, write the body (below) and don't report it yet:
   they haven't seen that text, so ask them to confirm it.
 - Nothing is still open, and the comment doesn't change direction. Otherwise reply as usual.
-- The issue wasn't raised by an agent (no `<!-- specialist-agent:` marker in its body). There the
-  agent's own `agent_plan_agreed` ends the discussion.
 
-The Worker then ends the discussion and sends the issue to build triage, unless a person has
+This holds on an issue a specialist agent raised too: a person's agreement ends the discussion
+with your `discussion_agreed`, and the agent's own `agent_plan_agreed` isn't needed (the Worker
+checks neither the agent nor who raised the issue for it).
+
+After your `discussion_agreed`, the Worker ends the discussion and sends the issue to build triage, unless a person has
 commented after your report: their comment wins and the discussion carries on.
+
+An unsigned comment carrying an `agent_reply` artifact is the specialist agent's answer, posted from
+a write-access account: answer it as a normal round. No `agent-<id>` artifact counts as a person's
+agreement. (`agent_plan_agreed` and `agent_needs_person` start no round; the Worker acts on them.)
 
 ## Body or comment?
 

@@ -79,9 +79,10 @@ mkdir -p "$SKILLS_DEST" "$AGENTS_DEST"
         echo "NOT FOUND in source: $s"
       fi
     done
-    # Specialist agents: every agent-* skill under plugins/specialist-agents/skills, so a new
-    # agent is a skill folder plus an agents.json entry and no edit here.
-    for src in "$OPS_DIR"/plugins/specialist-agents/skills/agent-*; do
+    # Specialist agents: the shared specialist-agent skill and every agent-* skill under
+    # plugins/specialist-agents/skills, so a new agent is a skill folder plus an agents.json
+    # entry and no edit here.
+    for src in "$OPS_DIR"/plugins/specialist-agents/skills/specialist-agent "$OPS_DIR"/plugins/specialist-agents/skills/agent-*; do
       [ -d "$src" ] || continue
       s="$(basename "$src")"
       rm -rf "${SKILLS_DEST:?}/$s"; cp -R "$src" "$SKILLS_DEST/$s"; echo "installed skill: $s"
