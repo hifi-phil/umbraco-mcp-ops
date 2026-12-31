@@ -72,7 +72,8 @@ same way.
 **Re-check the entity before acting.** Between the event and this session a label can be
 removed or the PR/issue closed. Fetch it (github-ops → `issue_read`/`pull_request_read`,
 `method: "get"`, exact `owner`/`repo`/`number`) and confirm it still carries the
-triggering label / is still open. If not, **quiet no-op**.
+triggering label / is still open. If not, **quiet no-op**. A `route=agent` fire with no `number=` names no
+entity: there is nothing to re-check, so go straight to Step 2.
 
 ## Step 2 — dispatch the route
 
@@ -97,9 +98,10 @@ specific issue/PR, and **follow that skill's instructions verbatim**:
 - `route=build-triage` on an `ai-build-triaging` issue (only ever from the orchestrator, when a
   trusted author opened it on a repo with build triage switched on) → **`/build-triage`** for that
   issue.
-- `route=agent agent=<id>` (only ever from the orchestrator) → the skill **`agent-<id>`** for that
-  number, whatever the label (it follows `specialist-agent` for raise or discuss). If no such skill
-  is installed: quiet no-op.
+- `route=agent agent=<id>` (only ever from the orchestrator) → the skill **`agent-<id>`**. With no
+  `number=` it is a **raise** for the repo (plus `pr=<n>` when a merge triggered it): pass it on: there is no
+  issue to re-check or act on, and the agent skill finds its home issue itself for its report. With a number, it is for that issue, whatever the label (it follows
+  `specialist-agent` for raise or discuss). If no such skill is installed: quiet no-op.
 - `auto-releasing` issue → **`/auto-release-loop`**, version taken from the issue title.
 - `route=release-publish` on an `auto-releasing` issue (only ever from the orchestrator,
   after it merged the release PR) → **`/release-publish`**, or the publish skill the

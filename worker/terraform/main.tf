@@ -142,12 +142,13 @@ resource "cloudflare_workers_script" "worker" {
       } : {}),
     },
     # The sandbox's CI-fix and review-round caps, so its cap scenarios run
-    # one round, not three. Every other repo keeps the defaults.
+    # one round, not three; and room for every agent scenario of a day (and
+    # their retries) to raise its issue. Every other repo keeps the defaults.
     {
       type = "plain_text",
       name = "CAP_OVERRIDES_JSON",
       text = jsonencode(local.e2e ? {
-        "${var.github_owner}/${var.e2e_repo}" = { ciFixAttempts = var.e2e_rework_cap, botReviewReworks = var.e2e_rework_cap }
+        "${var.github_owner}/${var.e2e_repo}" = { ciFixAttempts = var.e2e_rework_cap, botReviewReworks = var.e2e_rework_cap, agentRaisesPerDay = 100 }
       } : {}),
     },
     # The Worker's own GitHub identity: every call goes as the App's bot on

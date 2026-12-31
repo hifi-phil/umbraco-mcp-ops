@@ -56,13 +56,15 @@ Agents are data, in `plugins/specialist-agents/agents.json` in this repo:
   A missing file means no agents. If GitHub can't be read, the last copy is used; with none, the
   pass records an error and tries again at the next alarm.
 - **One routine for every agent:** `route=agent` (`graph/constants/routines.ts`). The fire text is
-  `route=agent agent=<id> repo=<o/r> number=<n>`; `post-outcome.sh` and the hooks accept the
-  `agent=<id>` part (a review-loop fire carries it too, below). `loop-dispatch` runs the skill `agent-<id>` for that number, whatever the label, and does nothing if there isn't one.
+  `route=agent agent=<id> repo=<o/r>` for a raise, plus `pr=<n>` when a merge triggered it, and
+  `number=<n>` only for a discussion on an issue the agent raised. `post-outcome.sh` and the hooks accept the
+  `agent=<id>` part (a review-loop fire carries it too, below), and name the agent in their signals when there is no
+  number. `loop-dispatch` runs the skill `agent-<id>`, and does nothing if there isn't one.
 
 ### Two skills: shared and speciality
 
-The generic rules live once in `plugins/specialist-agents/skills/specialist-agent`: reading the fire (the mode comes from
-the issue's label: `ai-agent` raise, `ai-discussing` discuss), the raise steps and issue shape, the discuss protocol,
+The generic rules live once in `plugins/specialist-agents/skills/specialist-agent`: reading the fire (no number is a raise; with
+one, the issue's label says: `ai-agent` raise, `ai-discussing` discuss), the raise steps and issue shape, the discuss protocol,
 evidence, trusted inputs, limits and the outcomes. An agent's `agent-<id>` skill (from `templates/agent-skill.md`)
 holds only its speciality: what it reads, what is worth raising, discuss notes, and its `## Review` question and
 criteria. review-loop's fixed instruction to a review subagent carries the generic review rules. The skill sync installs
@@ -79,11 +81,21 @@ page from the agents.json (the Scheduler's cached copy), so a new agent gets a s
 change. All are off by default. The switch is the only way to turn an agent off: closing its home
 issue also stops it, but the switch still says on, and every day logs a skip.
 
+## The agent's own Durable Object
+
+An agent's state on a repo is in a Durable Object of its own, `agent:<id>:<owner>/<repo>` (`agentKey` in
+`coordinate/types.ts`; the issue coordinator's class): the pending fire and its watchdog, the dedupe, the daily counts and
+open raised issues, the held merge triggers and the PRs it was fired for. Every raise fire goes out from there, and names no
+issue (#745, slice (a) of #742, which removes home issues).
+
+Until the later slices, the home issue below is still where a run's outcome comment is posted, its log rows are shown and
+its labels are checked, so an agent still needs an open one. The home issue's own DO hands an outcome comment to the
+agent's (`handToAgent` in `coordinate/agent.ts`), by the marker in the home issue's body. A run it fired before this change
+still ends there; nothing else was carried over, so the counts started again.
+
 ## The home issue
 
-Every fire needs an issue: its Durable Object holds the watchdog and the dedupe, and its log shows
-what ran. A scheduled agent has no issue of its own, so it gets a permanent one: its **home issue**,
-one open per agent per repo.
+One open per agent per repo.
 
 The Worker creates it on the first pass where the agent's switch is on and it has no home issue,
 due or not: title `Specialist agent: <id>`, the `ai-agent` label, the marker and a line of text. The
@@ -113,9 +125,9 @@ hasn't run that date (an agent with no schedule is never fired this way), it:
 
 1. looks up the home issue (made above if it was missing);
 2. checks the fire budget (below);
-3. hands `agent_scheduled` (carrying `agent: <id>`) to the home issue, which fires `route=agent agent=<id>`.
+3. hands `agent_scheduled` (carrying `agent: <id>`) to the agent's DO, which fires `route=agent agent=<id> repo=<o/r>`.
 
-It counts as today's run only once the home issue accepts it, so a failure is tried again at the
+It counts as today's run only once the DO accepts it, so a failure is tried again at the
 next alarm. On a quiet repo a run can start up to an hour late.
 
 - **Skips are logged** as `agent_skipped` under the repo's activity on the dashboard, once a day per
@@ -130,12 +142,12 @@ next alarm. On a quiet repo a run can start up to an hour late.
 An agent with a `trigger` is also fired when a PR merges into the trigger's `base`. The Worker fires the agent once
 per merged PR; what the agent does with it (a PR that needs no work, a port to carry, an issue to raise) is the agent's
 decision, and it raises issues the normal way. The merged PR's item (`coordinate/agent-trigger.ts`), for each such
-agent that is switched on for the repo, hands its home issue one `agent_triggered`, carrying the PR number and its
-title. The home issue fires `route=agent agent=<id> repo=<owner/repo> number=<home> pr=<n>`. Skipped: merges into any
-other base. One fire per PR: the home issue keeps the last 200 PR numbers in its DO storage, and a redelivery with the
+agent that is switched on for the repo, hands the agent's DO one `agent_triggered`, carrying the PR number and its
+title. The DO fires `route=agent agent=<id> repo=<owner/repo> pr=<n>`. Skipped: merges into any
+other base. One fire per PR: the agent's DO keeps the last 200 PR numbers, and a redelivery with the
 same delivery id is deduped as for any hand-off.
 
-**Runs are one at a time per agent on a home issue.** The home issue tracks one pending fire, and an outcome is
+**Runs are one at a time per agent and repo.** The agent's DO tracks one pending fire, and an outcome is
 accepted only as the answer to it, so a second fire while a run is out would replace the first run's and drop its
 outcome. While an agent run is out (a watched pending fire for `route=agent`, scheduled or triggered, with no outcome yet; not a
 discussion's unwatched answer, nor one more than 10 minutes past its watchdog's due time, which is logged), a
@@ -146,9 +158,9 @@ outcome that ended a run is remembered against it, so its other carrier (the com
 is deduped instead of being taken for the next run's answer; the first report of that name after a release is taken as
 that second carrier.
 
-The fire is also **held under the fire budget** (below): the trigger waits in the home issue's DO storage
+The fire is also **held under the fire budget** (below): the trigger waits in the agent's DO
 (`agentHeld:<id>`, the last 200, oldest first) and is fired when no run is out and the budget allows, at the latest from
-the Scheduler's next agent pass, which asks the home issue to release them whatever the agent's hour. Held triggers fire
+the Scheduler's next agent pass, which asks the agent's DO to release them whatever the agent's hour. Held triggers fire
 oldest first, one per run, with the budget re-checked before each, and a new trigger waits behind an older held one. A
 held PR is deduped like a fired one. A trigger also stays held, and is logged, when the budget can't be read or when the
 home issue is on another loop's label so the fire isn't applied; one stuck trigger doesn't block the ones behind it. One
@@ -168,7 +180,7 @@ waiting for comes first, so an agent doesn't fire while:
 - **2 or more builds are in flight** (`AUTO_BUILD_CAP`, the same limit build triage uses);
 - **any fire on the repo is waiting out a rate limit.**
 
-The check is one function (`coordinate/fire-budget.ts`), used by the daily fire and by a merge-triggered one. A run already out on the home issue is a wait of its own (*Fired by an event*).
+The check is one function (`coordinate/fire-budget.ts`), used by the daily fire and by a merge-triggered one. A run of the agent already out is a wait of its own (*Fired by an event*).
 
 A daily fire that is over budget is skipped and tried at the next alarm; a merge-triggered one is **held**
 (*Fired by an event*), since dropping it would lose the port.
@@ -212,7 +224,7 @@ parts (one per branch, say) proposes them together, as `issues` instead of `titl
 - **One comment at the end** says which issues were raised, which weren't, and why. The log row lists the numbers
   (`issues`) and the reason (`refused`).
 
-**One proposal, one issue.** The Worker keeps one record per agent in the home issue's Durable
+**One proposal, one issue.** The Worker keeps one record per agent and repo, in the agent's Durable
 Object (`agentRecord:<id>`):
 
 - `date`, `raises` and `openIssues`, for the caps. Each open issue is looked up on GitHub at the next

@@ -1,5 +1,6 @@
 // The Durable Object: one instance per issue/PR (addressed by
-// `${owner}/${repo}#${number}` — see index.ts), serializing every webhook
+// `${owner}/${repo}#${number}` — see index.ts), and one per specialist agent and
+// repo (`agent:<id>:<owner>/<repo>`, coordinate/types.ts's agentKey), serializing every webhook
 // for that entity and owning its watchdog alarm. Thin on purpose — all the
 // actual decision logic lives in coordinate/ (dependency-injected, unit
 // tested); this class only wires that logic to real ctx.storage, D1, and
@@ -24,6 +25,7 @@
 import { agentSwitchedOn, anyAgentEverSet, buildTriageControls, mergeTriageControls } from "./controls";
 import { fetchAgentsConfig, type AgentsEnv } from "./agents-config";
 import {
+  agentKey,
   coordinateWebhook,
   coordinateReconcile,
   fireBudgetWait,
@@ -120,9 +122,9 @@ const REVIEW_LOOP_KEY = "reviewLoop"; // review-loop's own rounds on this PR (MA
 const RECONCILE_REPORTED_KEY = "reconcileReported";
 const COMPLETED_KEY = "completed";
 const APPLIED_OUTCOME_KEY = "appliedOutcome"; // per routine ("appliedOutcome:<run>"): the last outcome applied for its fire (outcome-dedupe.ts)
-const AGENT_RECORD_KEY = "agentRecord"; // per agent ("agentRecord:<id>"), on its home issue: its caps' counts and last outcome
-const TRIGGERED_KEY = "agentTriggered"; // per agent ("agentTriggered:<id>"), on its home issue: the PR numbers it was last fired for
-const HELD_KEY = "agentHeld"; // per agent ("agentHeld:<id>"), on its home issue: the triggers held back by the fire budget, oldest first
+const AGENT_RECORD_KEY = "agentRecord"; // per agent ("agentRecord:<id>"), in its own DO: its caps' counts and last outcome
+const TRIGGERED_KEY = "agentTriggered"; // per agent ("agentTriggered:<id>"), in its own DO: the PR numbers it was last fired for
+const HELD_KEY = "agentHeld"; // per agent ("agentHeld:<id>"), in its own DO: the triggers held back by the fire budget, oldest first
 const REVIEW_AGENT_KEY = "reviewAgent"; // the specialist agent that raised this issue, or whose issue this PR was built for
 const CLOSED_KEY = "closedOnGitHub"; // its status row stays gone until reopened
 const seenKeyFor = (deliveryId: string) => `seen:${deliveryId}`;
@@ -172,7 +174,7 @@ export class IssueCoordinator {
       return Response.json({ deferred: pending?.deferUntil !== undefined });
     }
 
-    // The Scheduler's pass asking the home issue to fire what the budget now allows of its held triggers.
+    // The Scheduler's pass asking an agent's DO to fire what the budget now allows of its held triggers.
     if (new URL(request.url).pathname === "/release-held") {
       let input: CoordinateInput;
       try {
@@ -358,7 +360,7 @@ export class IssueCoordinator {
       setAgentRecord: async (id: string, record: AgentRecord) => {
         await this.ctx.storage.put(`${AGENT_RECORD_KEY}:${id}`, record);
       },
-      fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number }) => {
+      fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number }, noNumber = false) => {
         // The run's log_token (work-log.ts), good for twice its watchdog. merge-flow gets none (routineGetsLogToken).
         const secret = this.env.ROUTINE_SIGNAL_SECRET;
         const token = secret && routineGetsLogToken(routine)
@@ -366,7 +368,7 @@ export class IssueCoordinator {
           : undefined;
         // merge-flow merges only the head a person approved (#594).
         const sha = routine === ROUTINES.MERGE_FLOW ? ((await this.ctx.storage.get<string>(APPROVED_HEAD_KEY)) ?? undefined) : undefined;
-        await fireRoutine(this.env, owner, repo, issueNumber, routine, token, sha, agent, trigger);
+        await fireRoutine(this.env, owner, repo, noNumber ? null : issueNumber, routine, token, sha, agent, trigger);
       },
       workLogFor: (owner: string, repo: string, items: number[]) => logEntries.forItems(this.env.DB, owner, repo, items),
       builtByLoop: (owner: string, repo: string, issues: number[]) => transitions.builtByLoop(this.env.DB, owner, repo, issues),
@@ -408,11 +410,12 @@ export class IssueCoordinator {
       setReviewReworks: async (rounds: number) => {
         await this.ctx.storage.put(REVIEW_REWORKS_KEY, rounds);
       },
-      forward: async (to, payload, deliveryId) => {
+      forward: async (to, payload, deliveryId, agent) => {
         const ns = this.env.ISSUE_COORDINATOR;
         if (!ns) throw new Error("no ISSUE_COORDINATOR binding to hand an event to another item");
-        const input: CoordinateInput = { deliveryId, owner: to.owner, repo: to.repo, issueNumber: to.issueNumber, payload };
-        const res = await ns.get(ns.idFromName(itemKey(to.owner, to.repo, to.issueNumber))).fetch("https://issue-coordinator/", {
+        const input: CoordinateInput = { deliveryId, owner: to.owner, repo: to.repo, issueNumber: to.issueNumber, payload, ...(agent ? { agent } : {}) };
+        const key = agent ? agentKey(to.owner, to.repo, agent) : itemKey(to.owner, to.repo, to.issueNumber);
+        const res = await ns.get(ns.idFromName(key)).fetch("https://issue-coordinator/", {
           method: "POST",
           body: JSON.stringify(input),
         });

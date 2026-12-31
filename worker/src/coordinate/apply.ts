@@ -45,7 +45,8 @@ export async function fireWatched(
   const alreadyDeferred = await deferredFor(deps, run);
   await deps.setPendingFire({ owner: ref.owner, repo: ref.repo, issueNumber: ref.issueNumber, run, ...extra });
   try {
-    await send(deps, ref, run, extra);
+    // A watched agent run is a raise: its fire names no issue (a discussion's, unwatched, does).
+    await send(deps, ref, run, extra, run === ROUTINES.AGENT);
   } catch (e) {
     if (e instanceof FireRateLimited && run !== ROUTINES.AGENT) return deferFire(deps, ref, run, e, extra, redeferral || alreadyDeferred);
     await deps.clearPendingFire();
@@ -55,8 +56,9 @@ export async function fireWatched(
 }
 
 /** The fire itself, naming the agent it is for (an agent's run, or a review's specialist) only when there is one. */
-function send(deps: Deps, { owner, repo, issueNumber }: IssueRef, run: string, { agent, reviewer, trigger }: Pick<PendingFire, "agent" | "reviewer" | "trigger">): Promise<void> {
+function send(deps: Deps, { owner, repo, issueNumber }: IssueRef, run: string, { agent, reviewer, trigger }: Pick<PendingFire, "agent" | "reviewer" | "trigger">, noNumber = false): Promise<void> {
   const named = agent ?? reviewer;
+  if (noNumber) return deps.fireRoutine(owner, repo, issueNumber, run, named, trigger, true);
   if (trigger) return deps.fireRoutine(owner, repo, issueNumber, run, named, trigger);
   return named ? deps.fireRoutine(owner, repo, issueNumber, run, named) : deps.fireRoutine(owner, repo, issueNumber, run);
 }

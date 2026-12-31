@@ -112,11 +112,16 @@ JSON="$(printf '%s' "$JSON" | jq -c . | sed 's/`/\\u0060/g')"
 # explicit transcript, the last run the hooks recorded (recent), then the
 # newest session transcripts.
 # A specialist agent's fire names the agent after the route (`route=agent agent=<id> repo=…`); the agent is dropped from the line, which keys the run.
-LINE_RE='route=[a-z-]+( agent=[a-z0-9-]+)? repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+'
+# Its raise run has no number: the agent stays, and the run is `agent <owner> <repo> 0 <id>`, as signal-lib.sh prints it.
+LINE_RE='route=[a-z-]+( agent=[a-z0-9-]+)? repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+|route=agent agent=[a-z0-9-]+ repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'
 CTX=""
 SOURCE=""
 parse_line() {
   local line="$1"
+  if [ "${line#* number=}" = "$line" ]; then
+    printf '%s\n' "$line" | sed -E 's/^route=(agent) agent=([a-z0-9-]+) repo=([^/]+)\/([^ ]+)$/\1 \3 \4 0 \2/'
+    return
+  fi
   printf '%s %s %s %s\n' \
     "$(printf '%s' "$line" | sed -E 's/route=([a-z-]+) .*/\1/')" \
     "$(printf '%s' "$line" | sed -E 's/.* repo=([^/]+)\/.*/\1/')" \
@@ -125,7 +130,7 @@ parse_line() {
 }
 # first_prompt_line <transcript>: the run line from the session's first user entry only.
 first_prompt_line() {
-  jq -c 'select(.type == "user")' "$1" 2>/dev/null | head -n1 | grep -o -m1 -E "$LINE_RE" | head -n1 | sed -E 's/ agent=[a-z0-9-]+//'
+  jq -c 'select(.type == "user")' "$1" 2>/dev/null | head -n1 | grep -o -m1 -E "$LINE_RE" | head -n1 | sed -E '/ number=/s/ agent=[a-z0-9-]+//'
 }
 if [ -n "${AGENT_OUTCOMES_TRANSCRIPT:-}" ] && [ -f "$AGENT_OUTCOMES_TRANSCRIPT" ]; then
   line="$(first_prompt_line "$AGENT_OUTCOMES_TRANSCRIPT")"
@@ -196,7 +201,7 @@ check_jev() {
 }
 
 if [ -n "$CTX" ]; then
-  read -r ROUTINE_CTX OWNER_CTX REPO_CTX ISSUE_CTX <<<"$CTX"
+  read -r ROUTINE_CTX OWNER_CTX REPO_CTX ISSUE_CTX _ <<<"$CTX"
   case "$OUTCOME" in
     build_succeeded|review_passed|review_findings) check_worklog; [ -z "$HAS_TOKEN" ] || check_jev ;;
     done) [ "$ROUTINE_CTX" = "rework-loop" ] && check_worklog ;;
@@ -241,6 +246,7 @@ ROUTINE="$(printf '%s' "$CTX" | awk '{print $1}')"
 OWNER="$(printf '%s' "$CTX" | awk '{print $2}')"
 REPO="$(printf '%s' "$CTX" | awk '{print $3}')"
 ISSUE="$(printf '%s' "$CTX" | awk '{print $4}')"
+AGENT="$(printf '%s' "$CTX" | awk '{print $5}')" # a run with no number (ISSUE is 0): whose it is
 case "$OUTCOME" in
   review_passed|review_findings)
     # Refuse on a context the session itself vouches for: its explicit transcript, or the run
@@ -265,8 +271,8 @@ printf '%s' "$CTX" >"$STATE/last-run" 2>/dev/null || true
 sent=0
 if [ -n "${AGENT_OUTCOMES_ENDPOINT:-}" ] && command -v curl >/dev/null 2>&1; then
   BODY="$(jq -cn --arg owner "$OWNER" --arg repo "$REPO" --arg routine "$ROUTINE" \
-    --argjson issue "$ISSUE" --argjson outcome "$JSON" \
-    '{owner:$owner, repo:$repo, signal:{kind:"outcome", routine:$routine, issue:$issue, outcome:$outcome}}')"
+    --arg agent "$AGENT" --argjson issue "$ISSUE" --argjson outcome "$JSON" \
+    '{owner:$owner, repo:$repo, signal:{kind:"outcome", routine:$routine, issue:$issue, outcome:$outcome}} + (if $agent == "" then {} else {agent:$agent} end)')"
   auth=()
   [ -n "${AGENT_OUTCOMES_TOKEN:-}" ] && auth=(-H "Authorization: Bearer ${AGENT_OUTCOMES_TOKEN}")
   # The Worker answers 200 for a refused outcome too (a bad field, no pending

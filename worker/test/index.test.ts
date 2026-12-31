@@ -422,6 +422,18 @@ describe("index.ts fetch() — POST /routine-signal", () => {
     expect(JSON.parse((init as RequestInit).body as string)).toEqual(heartbeat());
   });
 
+  it("a run with no issue number names its agent -> that agent's own DO on the repo; an invalid id -> 400", async () => {
+    const { env, get, stubFetch } = fakeEnv();
+    stubFetch.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    const idFromName = vi.spyOn(env.ISSUE_COORDINATOR, "idFromName");
+    const signal = { kind: "process", routine: "agent", issue: 0, step: "reading tests" };
+
+    expect((await worker.fetch(routineSignalRequest(heartbeat({ repo: "Forms-Test", agent: "made-up", signal })), env)).status).toBe(200);
+    expect(idFromName).toHaveBeenCalledWith("agent:made-up:hifi-phil/forms-test");
+    expect((await worker.fetch(routineSignalRequest(heartbeat({ agent: "a b", signal })), env)).status).toBe(400);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
   it("ROUTINE_SIGNAL_SECRET set, no/wrong Authorization header -> 401, never reaches the DO", async () => {
     const { env, get } = fakeEnv({ ROUTINE_SIGNAL_SECRET: "shh" });
 

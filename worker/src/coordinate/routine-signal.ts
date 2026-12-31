@@ -10,7 +10,8 @@ import { coordinateWebhook } from "./webhook";
 import { alreadyApplied, logDeduped } from "./outcome-dedupe";
 import { expirePendingFire, lastStepSentence, recoverOutcome, type WatchdogResult } from "./watchdog";
 
-export type RoutineSignalInput = { owner: string; repo: string; signal: RoutineSignal };
+/** `agent`: a specialist agent's raise run, which has no issue (signal.issue is 0): the signal is for its own DO (agentKey). */
+export type RoutineSignalInput = { owner: string; repo: string; agent?: string; signal: RoutineSignal };
 
 export type RoutineSignalResult =
   | { outcome: "invalid_signal" }
@@ -45,6 +46,9 @@ export async function coordinateRoutineSignal(
     if (input.signal?.kind === "outcome") await logInvalidOutcome(deps, input);
     return { outcome: "invalid_signal" };
   }
+
+  // A run with no issue: what is logged about it goes on its agent's home issue (0, the repo's own activity, before its first report).
+  if (input.agent) update.issue = (await deps.getAgentRecord(input.agent))?.homeIssue ?? 0;
 
   // Its comment got here first: the fire is already over.
   if (update.kind === "outcome") {
@@ -115,6 +119,7 @@ async function applyOutcome(
     repo: pending.repo,
     issueNumber: pending.issueNumber,
     actor: "routine-signal",
+    ...(pending.agent ? { agent: pending.agent } : {}),
     payload: {
       action: "issue_comment.created",
       sender: { login: "routine-signal", type: "Bot" },

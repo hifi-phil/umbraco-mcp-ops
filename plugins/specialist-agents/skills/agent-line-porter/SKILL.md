@@ -16,7 +16,7 @@ Carry a merged change from `dev` to the version lines that should have it, so no
 
 ## Shared rules
 
-The `specialist-agent` skill holds the rest: reading the fire, the raise steps and issue shape, evidence, trusted inputs, limits and outcomes. Follow it, with `agent` set to `line-porter`. The fire carries `pr=<n>`, the merged PR; the run is about that PR only. This agent has no `discuss` hook: a fire whose issue carries any label other than `ai-agent` is a quiet no-op, as `specialist-agent` says. If the PR isn't merged into `dev`, report `agent_noop`. If more lines qualify than one report can carry (5) or the caps allow, raise the highest-numbered lines first (the newest line is the likeliest to apply) and say in the noop or issue Evidence which were left out.
+The `specialist-agent` skill holds the rest: reading the fire, the raise steps and issue shape, evidence, trusted inputs, limits and outcomes. Follow it, with `agent` set to `line-porter`. The fire carries `pr=<n>`, the merged PR; the run is about that PR only. This agent has no `discuss` hook: a fire that names an issue with any label other than `ai-agent` is a quiet no-op, as `specialist-agent` says. If the PR isn't merged into `dev`, report `agent_noop`. If more lines qualify than one report can carry (5) or the caps allow, raise the highest-numbered lines first (the newest line is the likeliest to apply) and say in the noop or issue Evidence which were left out.
 
 ## What to read
 

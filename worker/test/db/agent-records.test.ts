@@ -24,7 +24,7 @@ describe("Scheduler /agent-records", () => {
   it("returns the home issue and the record the coordinator holds", async () => {
     const w = world([home()]);
     w.store.set(homeKey, HOME);
-    w.item(HOME).store.set(`agentRecord:${ID}`, record);
+    w.agent().store.set(`agentRecord:${ID}`, record);
     expect((await records(w, { owner: OWNER, repo: REPO, ids: [ID] })).json).toEqual({ records: { [ID]: { home: HOME, record } } });
   });
 

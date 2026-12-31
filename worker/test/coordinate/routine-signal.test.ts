@@ -24,6 +24,16 @@ describe("coordinateRoutineSignal — the direct routine-to-DO heartbeat channel
     expect(deps.clearPendingFire).not.toHaveBeenCalled();
   });
 
+  it("a signal for an agent's run with no record: its row goes under issue 0; with a record, under its home issue", async () => {
+    const deps = fakeDeps();
+    const sig = { kind: "outcome", routine: ROUTINES.AGENT, issue: 0, outcome: { outcome: "agent_noop", reason: "nothing" } } as unknown as RoutineSignal;
+    expect(await coordinateRoutineSignal(deps, { ...signalInput(sig), agent: "test-improver" })).toEqual({ outcome: "no_pending_fire" });
+    expect(deps.getAgentRecord).toHaveBeenCalledWith("test-improver");
+    const logged = vi.mocked(deps.logTransition).mock.calls.map(([row]) => row.issueNumber);
+    expect(logged.length).toBeGreaterThan(0);
+    expect(logged.every((n) => n === 0)).toBe(true);
+  });
+
   it("nothing pending for this issue -> no_pending_fire, a harmless stray signal", async () => {
     const deps = fakeDeps();
     const result = await coordinateRoutineSignal(

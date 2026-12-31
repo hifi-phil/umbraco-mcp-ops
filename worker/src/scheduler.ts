@@ -22,7 +22,7 @@
 import { agentControl, copenhagen, homeIssue, homeMarker, isDue, type Agent } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
-import { deriveState, fireBudgetWait, type HeldTrigger, resolveMode, TRIGGER_LABELS, type CoordinateInput, type CoordinateResult, type ReconcileResult } from "./coordinate";
+import { agentKey, deriveState, fireBudgetWait, type HeldTrigger, resolveMode, TRIGGER_LABELS, type CoordinateInput, type CoordinateResult, type ReconcileResult } from "./coordinate";
 import { createIssue, getIssue, issuesWithMarker, openWithLabel, type GitHubEnv } from "./github-client";
 import { reposWithControlOff, reposWithControlOn } from "./controls";
 import { agentsConfig, type AgentsEnv, type CachedAgents } from "./agents-config";
@@ -111,8 +111,8 @@ export class Scheduler {
       return Response.json({ agents: await this.agentList().catch(() => []) });
     }
     if (path === "/agent-records" && request.method === "POST") {
-      // What the dashboard shows per agent: each one's home issue (as remembered here) and its record on that
-      // issue's DO. One coordinator read per agent that has a home issue; no D1, no GitHub. An agent that can't
+      // What the dashboard shows per agent: each one's home issue (as remembered here) and its record in
+      // its own DO. One coordinator read per agent that has a home issue; no D1, no GitHub. An agent that can't
       // be read is marked `unavailable` (keeping its home issue when that was read), not an error.
       const { owner, repo, ids } = ((await request.json().catch(() => ({}))) ?? {}) as { owner?: string; repo?: string; ids?: string[] };
       if (!owner || !repo || !Array.isArray(ids)) return new Response("bad request", { status: 400 });
@@ -122,7 +122,7 @@ export class Scheduler {
           try {
             home = (await this.ctx.storage.get<number>(this.homeKey(owner, repo, id))) ?? null;
             if (home === null) return [id, { home: null, record: null }] as const;
-            const res = await this.coordinator(owner, repo, home).fetch("https://issue-coordinator/agent-record", { method: "POST", body: JSON.stringify({ agent: id }) });
+            const res = await this.agentCoordinator(owner, repo, id).fetch("https://issue-coordinator/agent-record", { method: "POST", body: JSON.stringify({ agent: id }) });
             if (!res.ok) throw new Error(`status ${res.status}`);
             return [id, { home, record: ((await res.json()) as { record: unknown }).record }] as const;
           } catch (e) {
@@ -183,6 +183,11 @@ export class Scheduler {
 
   private coordinator(owner: string, repo: string, issueNumber: number): DurableObjectStub {
     return this.env.ISSUE_COORDINATOR.get(this.env.ISSUE_COORDINATOR.idFromName(doKey(owner, repo, issueNumber)));
+  }
+
+  /** An agent's own DO on a repo: what it is fired from, and where its state is. */
+  private agentCoordinator(owner: string, repo: string, id: string): DurableObjectStub {
+    return this.env.ISSUE_COORDINATOR.get(this.env.ISSUE_COORDINATOR.idFromName(agentKey(owner, repo, id)));
   }
 
   private maxRefires(): number {
@@ -279,7 +284,7 @@ export class Scheduler {
   /**
    * The specialist agents' daily fires: each agent, on each repo that switched
    * it on, once its hour has passed and it hasn't run today (Copenhagen). The
-   * fire is the home issue's own (its DO applies the rule, fires and watches),
+   * fire is the agent's own DO's (it applies the rule, fires and watches),
    * and only an accepted one counts as today's: anything else (a rate limit
    * included) is tried again at the next alarm. `force` (e2e) ignores the hour
    * and today's run, nothing else.
@@ -334,9 +339,9 @@ export class Scheduler {
             await this.logAgentSkip(owner, repo, agent, ready.skip, today);
             continue;
           }
-          const held = await this.fireAgent(owner, repo, ready.home, agent.id, today);
+          const held = await this.fireAgent(owner, repo, ready.home, agent.id, force ? `${today}:forced:${now}` : today);
           if (held !== null) {
-            // An agent run is already out (the home issue says so): not an error, and not the day's run; the next pass tries again.
+            // An agent run is already out (its DO says so): not an error, and not the day's run; the next pass tries again.
             summary.skipped.push(`${full} ${agent.id}: ${held}`);
             await this.logAgentSkip(owner, repo, agent, held, today);
             continue;
@@ -401,7 +406,7 @@ export class Scheduler {
     );
   }
 
-  /** An event-triggered agent's held triggers (merged PRs the fire budget made wait): the home issue fires what the budget now allows, oldest first. The ones it fired. */
+  /** An event-triggered agent's held triggers (merged PRs the fire budget made wait): its DO fires what the budget now allows, oldest first. The ones it fired. */
   private async releaseHeld(owner: string, repo: string, agent: Agent): Promise<HeldTrigger[]> {
     // The home issue as remembered, else looked up: a merge can come before the agent's first daily pass has met it.
     let home = await this.ctx.storage.get<number>(this.homeKey(owner, repo, agent.id));
@@ -410,8 +415,8 @@ export class Scheduler {
       if (home === undefined) return [];
       await this.knowHome(owner, repo, agent.id, home);
     }
-    const input: CoordinateInput = { deliveryId: "", owner, repo, issueNumber: home, actor: "scheduler", payload: { action: "orchestrator.agent_held_release", agent: agent.id } };
-    const res = await this.coordinator(owner, repo, home).fetch("https://issue-coordinator/release-held", { method: "POST", body: JSON.stringify(input) });
+    const input: CoordinateInput = { deliveryId: "", owner, repo, issueNumber: home, agent: agent.id, actor: "scheduler", payload: { action: "orchestrator.agent_held_release", agent: agent.id } };
+    const res = await this.agentCoordinator(owner, repo, agent.id).fetch("https://issue-coordinator/release-held", { method: "POST", body: JSON.stringify(input) });
     if (!res.ok) throw new Error(`#${home}: releasing held triggers failed: ${res.status} ${await res.text()}`);
     return ((await res.json()) as { released: HeldTrigger[] }).released;
   }
@@ -452,19 +457,20 @@ export class Scheduler {
     return { home };
   }
 
-  /** Hands the home issue its agent's fire; throws unless it was accepted or held (the reason, when a run is already out). */
-  private async fireAgent(owner: string, repo: string, home: number, id: string, today: string): Promise<string | null> {
+  /** Hands the agent's DO its fire, once per `run` (the date, or a forced pass's own id); throws unless it was accepted or held (the reason, when a run is already out). */
+  private async fireAgent(owner: string, repo: string, home: number, id: string, run: string): Promise<string | null> {
     const input: CoordinateInput = {
       // One a day: if this pass dies before recording the run, the next one's
       // fire is a duplicate there. A refused fire releases the id.
-      deliveryId: `agent:${id}:${today}`,
+      deliveryId: `agent:${id}:${run}`,
       owner,
       repo,
       issueNumber: home,
+      agent: id,
       actor: "scheduler",
       payload: { action: "orchestrator.agent_scheduled", agent: id },
     };
-    const res = await this.coordinator(owner, repo, home).fetch("https://issue-coordinator/", { method: "POST", body: JSON.stringify(input) });
+    const res = await this.agentCoordinator(owner, repo, id).fetch("https://issue-coordinator/", { method: "POST", body: JSON.stringify(input) });
     const result = (await res.json().catch(() => null)) as CoordinateResult | { outcome: "error"; error: string } | null;
     if (res.ok && (result?.outcome === "applied" || result?.outcome === "deduped")) return null;
     if (res.ok && result?.outcome === "held") return result.reason;

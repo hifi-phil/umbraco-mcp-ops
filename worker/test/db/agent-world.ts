@@ -37,14 +37,14 @@ function fakeCtx() {
 
 /** A repo with `items` on GitHub; `fireStatus` is what the routines API answers. */
 export function world(items: Item[], env: Partial<IssueCoordinatorEnv & SchedulerEnv> = {}) {
-  const w = { items, agentsJson: AGENTS_JSON as string | null, agentsStatus: 200, agentsReply: null as object | null, agentsReads: [] as string[], fireStatus: 200, listStatus: 200, fires: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[], coordinatorSees: null as string[] | null, created: [] as { number: number; title: string; body: string; labels: string[] }[], failOnce: null as string | null, posted: [] as object[], green: false, pullReads: [] as string[] };
+  const w = { items, agentsJson: AGENTS_JSON as string | null, agentsStatus: 200, agentsReply: null as object | null, agentsReads: [] as string[], fireStatus: 200, listStatus: 200, fires: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[], coordinatorSees: null as string[] | null, created: [] as { number: number; title: string; body: string; labels: string[] }[], failOnce: null as string | null, posted: [] as object[], green: false, pullReads: [] as string[], agentSaid: null as { outcome: string } | null };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       if (url === FIRE_URL) {
         if (w.fireStatus !== 200) return new Response("Try again in 30m21s.", { status: w.fireStatus });
-        w.fires.push(/route=\S+( agent=\S+)? repo=\S+ number=\d+/.exec(JSON.parse(init!.body as string).text)![0]);
+        w.fires.push(/route=\S+( agent=\S+)? repo=\S+( number=\d+)?/.exec(JSON.parse(init!.body as string).text)![0]);
         return Response.json({});
       }
       const { pathname, searchParams } = new URL(url);
@@ -124,7 +124,14 @@ export function world(items: Item[], env: Partial<IssueCoordinatorEnv & Schedule
     WATCHDOG: "enforce",
     ISSUE_COORDINATOR: {
       idFromName: (name: string) => name,
-      get: (name: string) => ({ fetch: (url: string, init: RequestInit) => coordinator(name).it.fetch(new Request(url, init)) }),
+      get: (name: string) => ({
+        fetch: async (url: string, init: RequestInit) => {
+          const res = await coordinator(name).it.fetch(new Request(url, init));
+          // What an agent's own DO answered last: a home issue that hands it a report says only that it did.
+          if (name.startsWith("agent:") && res.ok) w.agentSaid = await res.clone().json();
+          return res;
+        },
+      }),
     } as unknown as DurableObjectNamespace,
     ...env,
   };
@@ -136,10 +143,13 @@ export function world(items: Item[], env: Partial<IssueCoordinatorEnv & Schedule
     return coordinators.get(name)!;
   };
   const item = (n: number) => coordinator(`${OWNER}/${REPO}#${n}`.toLowerCase());
+  /** An agent's own DO on the repo: where its runs, counts and held triggers are. */
+  const agent = (id = ID) => coordinator(`agent:${id}:${OWNER}/${REPO}`.toLowerCase());
   const { ctx, store } = fakeCtx();
   return Object.assign(w, {
     DB,
     item,
+    agent,
     store,
     scheduler: new Scheduler(ctx, full),
     control: (control: Control, on: boolean) => setControl(DB, OWNER, REPO, control, on, "octo"),

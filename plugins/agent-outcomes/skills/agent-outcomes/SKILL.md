@@ -32,7 +32,8 @@ bash ~/.claude/skills/agent-outcomes/scripts/post-outcome.sh <outcome> '<json>'
 
 For example `post-outcome.sh build_succeeded '{"outcome":"build_succeeded","pr":123}'`. The
 script:
-- reads the run (`route=… repo=… number=…`, from the fire text) and validates the JSON, and
+- reads the run (`route=… repo=… number=…`, from the fire text; a specialist agent's raise run has no
+  number, and is reported by its `agent=<id>`) and validates the JSON, and
   that its `outcome` is the one named. On bad JSON or a mismatch it exits non-zero
   with a message and sends nothing: fix the call, don't write the marker by hand. With no
   run found it sends nothing but still prints the body (the routine taken from the
