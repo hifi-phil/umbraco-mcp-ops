@@ -107,10 +107,11 @@ title. With two open, it uses the older. Nothing takes `ai-agent` off, and the i
 ## The daily fire
 
 The Scheduler's alarm (every 15 minutes, hourly when the repos are quiet) runs one agent pass after
-the sweep. For each agent in the config, and each repo with its switch on, once the agent's hour has passed in Copenhagen and it
-hasn't run that date, the Worker:
+the sweep. For each agent in the config, and each repo with its switch on, the Worker first makes the home issue if it
+has none (every pass, due or not, scheduled or not: a trigger-only agent such as line-porter gets its home issue the same way, so its merge triggers have one to reach). Then, once the agent's hour has passed in Copenhagen and it
+hasn't run that date (an agent with no schedule is never fired this way), it:
 
-1. looks up the home issue, or creates it;
+1. looks up the home issue (made above if it was missing);
 2. checks the fire budget (below);
 3. hands `agent_scheduled` (carrying `agent: <id>`) to the home issue, which fires `route=agent agent=<id>`.
 

@@ -306,6 +306,9 @@ export class Scheduler {
         const ranKey = `agentRan:${full.toLowerCase()}:${agent.id}`;
         // One failing repo is recorded and skipped, not the end of the pass.
         try {
+          // The home issue is made for every agent switched on, due or not, scheduled or not: a trigger-only agent
+          // (no schedule) would otherwise never get one, and its merge triggers would be dropped.
+          await this.ensureHome(full, agent.id);
           // Held triggers go first, every pass and whatever the agent's hour: they were merged already.
           if (agent.trigger) {
             const [o, r] = full.split("/") as [string, string];
@@ -339,6 +342,15 @@ export class Scheduler {
       }
     }
     return summary;
+  }
+
+  /** Makes the agent's home issue if it never had one (the same skips as makeHome); an existing one is only remembered. Never fires. */
+  private async ensureHome(full: string, id: string): Promise<void> {
+    const [owner, repo] = full.split("/") as [string, string];
+    const homes = await issuesWithMarker(this.env, owner, repo, LABELS.AI_AGENT, homeMarker(id));
+    const open = homes.find((h) => h.open);
+    if (open) await this.knowHome(owner, repo, id, open.number);
+    else if (homes.length === 0) await this.makeHome(owner, repo, id);
   }
 
   /** The agent's open home issue (made if it never had one), if the repo has room for a fire now; else why not. */
