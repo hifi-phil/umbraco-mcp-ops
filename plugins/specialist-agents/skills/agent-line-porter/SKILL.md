@@ -42,7 +42,7 @@ A dependency **security** fix is not housekeeping: handle it like any other chan
 
 ### Dependency security fixes
 
-Decide per line and per package the PR fixes. The line applies when its lockfile or manifest at `v<N>/dev` has the package at a version the advisory covers. Skip the line when that version is already fixed, or the line doesn't have the package; say which in the noop reason. The issue's Evidence cites the `file:line` of the vulnerable version at `v<N>/dev` and the advisory (GHSA or CVE id). In *Requirements*, say to bump to the **lowest fixed version on that line's major**, not to copy `dev`'s version where the majors differ (never a major bump). In *Verify*, name the line's install and build, plus its own audit command if it has one.
+Decide per line and per package the PR fixes. The line applies when its lockfile or manifest at `v<N>/dev` has the package at a version the advisory covers. Skip the line when that version is already fixed, the line doesn't have the package, or the advisory has no fixed version on that line's major; say which in the noop reason when no line is left, otherwise in the raised issues' Evidence. The issue's Evidence cites the `file:line` of the vulnerable version at `v<N>/dev` and the advisory (GHSA or CVE id). In *Requirements*, say to bump to the **lowest fixed version on that line's major**, not to copy `dev`'s version where the majors differ (never a major bump). In *Verify*, name the line's install and build, plus its own audit command if it has one.
 
 Every line left gets one issue, and all of them go in **one** report through the `issues` list (one per line, at most 5, and within the agent's `budget`). If nothing is left, `agent_noop` with the reason (which rule skipped the PR or each line).
 
