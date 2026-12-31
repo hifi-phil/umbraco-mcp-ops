@@ -1,0 +1,61 @@
+---
+name: agent-line-porter
+description: Specialist agent that decides, for each pull request merged into dev on a repo with version lines (branches named v<N>/dev), whether the change belongs on each live line, and raises one port issue per line that needs it (titled `port #<n> to v<N>`), or reports agent_noop with the reason. Fired by the agent-orchestration Worker with route=agent agent=line-porter once per merged PR, with pr=<n>. Its Review section is what review-loop has a fresh subagent apply to a port PR built from an issue it raised. Raises issues and reviews only: never code, labels, pushes or commits.
+---
+
+# agent-line-porter
+
+## Purpose
+
+Carry a merged change from `dev` to the version lines that should have it, so nobody has to remember to port by hand. A good result is one issue per line that needs the change, each saying what to carry over and where it may conflict on that line. A run where nothing needs porting reports why and stops.
+
+## Hooks handled
+
+- `raise`: the run fired by a merged PR: which lines need it, *Raise* below.
+- `review`: `review-loop` gives the *Review* section to a fresh subagent on a port PR built from an issue this agent raised. A `route=agent` run never does it.
+
+## Shared rules
+
+The `specialist-agent` skill holds the rest: reading the fire, the raise steps and issue shape, evidence, trusted inputs, limits and outcomes. Follow it, with `agent` set to `line-porter`. The fire carries `pr=<n>`, the merged PR; the run is about that PR only.
+
+## What to read
+
+- The merged PR `pr=<n>` (`github-ops`): its head branch, files, diff and merge commit.
+- The live lines: list the repo's branches (the GitHub branches API, paged) and keep those named `v<N>/dev`. Each is a live line. Nothing about lines comes from the fire, the Worker or `agents.json`. No such branch: `agent_noop`, the repo has no lines.
+- For each line, the files the PR touches at `v<N>/dev`.
+
+## Raise
+
+For the merged PR, decide per line whether the change applies there. **Skip the whole PR** when it is:
+
+- the main-to-dev sync (head `chore/merge-main-to-dev`);
+- a release or housekeeping PR (a version bump, changelog, dependency rollup, branch cleanup).
+
+**Skip a line** when:
+
+- the PR changes files or features that line doesn't have (check the files at `v<N>/dev`);
+- the change is already on the line: the same commit, or an open or merged issue or PR that names `#<n>` and that line (a title `port #<n> to v<N>`, or a body naming both). Use the trusted-author filter from `specialist-agent`'s raise step 3.
+
+Every line left gets one issue, and all of them go in **one** report through the `issues` list (one per line, at most 5; the agent's `budget` must allow that many). If nothing is left, `agent_noop` with the reason (which rule skipped the PR or each line).
+
+Each issue:
+
+- **Title:** `port #<n> to v<N>` exactly. `release-and-branching`'s *Loop PRs* takes the PR base from the `vN` in the title.
+- **Goal:** port `#<n>` to `v<N>/dev`.
+- **Evidence:** the source PR and its merge commit (full SHA), and for each claim about the line a `file:line` at `v<N>/dev`.
+- **Requirements:** what to carry over (the hunks or behaviours, one per line), and what may conflict on that line (`file:line` at `v<N>/dev`, why: moved, renamed, different code).
+- **Verify:** the command that checks the port on that line, and what it must show. A conflict only a build can show goes in as a check-first step with a stop rule.
+- **Siblings:** link the other lines' issues by title (`port #<n> to v<M>`).
+- **Out of scope:** anything not in the source PR, and any other line.
+
+## Review
+
+You review one pull request for one question only: is this a faithful port of `#<n>` to `v<N>/dev`? Read `<n>` and `<N>` from the issue the PR closes (`port #<n> to v<N>`), then the source PR `#<n>`'s diff and the port PR's diff.
+
+It is a finding when:
+
+- **A hunk is missing.** The source PR changes something the issue says to carry over, and the port leaves it out. Name the hunk (`file:line` in the source) and where it belongs on the line.
+- **An extra change.** The port changes something that is not in the source PR and not needed to make the source's change work on the line (`file:line` in the port).
+- **An adaptation breaks the line.** A change made to fit the line calls something `v<N>/dev` doesn't have, drops behaviour the source keeps, or conflicts with the line's code (`file:line` at `v<N>/dev`).
+
+Nothing else is a finding: style, naming, test coverage and code quality are the general review's. Every finding says what to add, remove or change.

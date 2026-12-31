@@ -1,7 +1,7 @@
 {
   "name": "specialist-agents",
   "version": "0.1.0",
-  "description": "Specialist agents: standard skills that each work one speciality on a repo on a schedule, and raise one well-evidenced issue a run. Bundles the agent skill template and the first agent, test-improver. Agents are listed in agents.json and fired by the agent-orchestration Worker.",
+  "description": "Specialist agents: standard skills that each work one speciality on a repo on a schedule, and raise one well-evidenced issue a run. Bundles the agent skill template and the first agents, test-improver and line-porter. Agents are listed in agents.json and fired by the agent-orchestration Worker.",
   "author": {
     "name": "Phil W",
     "email": "pjw@umbraco.com",

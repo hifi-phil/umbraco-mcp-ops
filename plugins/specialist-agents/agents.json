@@ -5,6 +5,12 @@
       "schedule": 6,
       "hooks": ["raise", "discuss", "review"],
       "budget": { "raisesPerDay": 1, "openIssues": 1 }
+    },
+    {
+      "id": "line-porter",
+      "trigger": { "event": "pr_merged", "base": "dev" },
+      "hooks": ["raise", "review"],
+      "budget": { "raisesPerDay": 6, "openIssues": 6 }
     }
   ]
 }
