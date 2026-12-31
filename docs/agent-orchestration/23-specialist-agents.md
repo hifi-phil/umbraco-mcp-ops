@@ -333,5 +333,5 @@ An agent's issue can build itself, so what an agent reads and what the Worker ac
 2. **Discussion participant:** the agent answers questions on the issues it raised. The Worker side
    is built (#704), and so are the skills' `## Discuss` sections.
 3. **Specialist review (#705):** the agent reviews PRs built from the issues it raised, inside review-loop's run. Built.
-4. **line-porter:** a second agent, which carries changes between a repo's version lines.
+4. **line-porter (#710):** a second agent, which carries changes from `dev` to a repo's version lines (`v<N>/dev`): one port issue per line that needs a merged PR. Built.
 5. **Triage advisor:** agents advise build triage on issues in their area.
