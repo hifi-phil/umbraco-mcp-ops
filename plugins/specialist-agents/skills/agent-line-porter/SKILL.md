@@ -42,7 +42,7 @@ A dependency **security** fix is not housekeeping: handle it like any other chan
 
 ### Dependency security fixes
 
-Decide per line and per package the PR fixes. The line applies when its lockfile or manifest at `v<N>/dev` has the package at a version the advisory covers. Drop a package from the line when that version is already fixed, the line doesn't have the package, or the advisory has no fixed version on the package's major on that line; skip the line when no package is left. Name each dropped package and why in that line's issue Evidence (or the noop reason when no line is left). The issue's Evidence cites the `file:line` of the vulnerable version at `v<N>/dev` and the advisory (GHSA or CVE id). In *Requirements*, say to bump to the **lowest fixed version on the package's major on that line**, not to copy `dev`'s version where the majors differ (never a major bump). In *Verify*, name the line's install and build, plus its own audit command if it has one.
+Decide per line and per package the PR fixes. The line applies when its lockfile or manifest at `v<N>/dev` has the package at a version the advisory covers. Drop a package from the line when that version is already fixed, the line doesn't have the package, or the advisory has no fixed version on the package's major on that line; skip the line when no package is left. Name each dropped package and why in that line's issue Evidence; for a line skipped because no package is left, say so in the other raised issues' Evidence (or in the noop reason when no line is left). The issue's Evidence cites the `file:line` of the vulnerable version at `v<N>/dev` and the advisory (GHSA or CVE id). In *Requirements*, say to bump to the **lowest fixed version on the package's major on that line**, not to copy `dev`'s version where the majors differ (never a major bump). In *Verify*, name the line's install and build, plus its own audit command if it has one.
 
 Every line left gets one issue, and all of them go in **one** report through the `issues` list (one per line, at most 5, and within the agent's `budget`). If nothing is left, `agent_noop` with the reason (which rule skipped the PR or each line).
 
@@ -50,7 +50,7 @@ Each issue:
 
 - **Title:** `port #<n> to v<N>` exactly. `release-and-branching`'s *Loop PRs* takes the PR base from the `vN` in the title.
 - **Goal:** port `#<n>` to `v<N>/dev`.
-- **Evidence:** the source PR and its merge commit (full SHA), and for each claim about the line a `file:line` at `v<N>/dev`.
+- **Evidence:** the source PR and its merge commit (full SHA), and for each claim about the line a `file:line` at `v<N>/dev`, plus any dropped packages (see *Dependency security fixes*).
 - **Requirements:** what to carry over (the hunks or behaviours, one per line), and what may conflict on that line (`file:line` at `v<N>/dev`, why: moved, renamed, different code).
 - **Verify:** the command that checks the port on that line, and what it must show. A conflict only a build can show goes in as a check-first step with a stop rule.
 - **Siblings:** link the other lines' issues by title (`port #<n> to v<M>`).
