@@ -135,6 +135,9 @@ async function deferFire(
   return "deferred";
 }
 
+/** Whose run this is, for a log row's effect, when it is in an agent's own DO. */
+const agentOf = (input: IssueRef & { agent?: string }): { agent?: string } => (input.agent ? { agent: input.agent } : {});
+
 /** The shared reduce() -> labelOps() -> fire/log tail, once an Event has
  * been decided (however it was decided) and the current labels are
  * already in hand. `detail` goes in the log row, beside the rule's effect;
@@ -151,6 +154,8 @@ export async function applyEvent(
   // Present when a webhook caused this; the watchdog passes its pending fire.
   const deliveryId = (input as Partial<CoordinateInput>).deliveryId || null;
   const actor = actorOf(input);
+  // Every agent's rows are under issue 0: say whose this one is.
+  const whose = agentOf(input);
   const justAdded = LABEL_JUST_ADDED_BY[event];
   const labelsBeforeThisEvent = justAdded
     ? currentLabels.filter((l) => l !== justAdded)
@@ -223,8 +228,8 @@ export async function applyEvent(
       // An agent's fire names which agent (the event's payload; translate() checked it).
       const agent = rule.run === ROUTINES.AGENT ? (input as Partial<CoordinateInput>).payload?.agent : undefined;
       const triggered = agent ? (input as Partial<CoordinateInput>).payload?.agentTrigger : undefined;
-      const whose = { ...(agent ? { agent } : {}), ...(triggered ? { trigger: { pr: triggered.pr } } : {}), ...reviewers };
-      fired = watched ? await fireWatched(deps, input, rule.run, whose) : await fireUnwatched(deps, input, rule.run, whose);
+      const extra = { ...(agent ? { agent } : {}), ...(triggered ? { trigger: { pr: triggered.pr } } : {}), ...reviewers };
+      fired = watched ? await fireWatched(deps, input, rule.run, extra) : await fireUnwatched(deps, input, rule.run, extra);
     } catch (e) {
       await reportRefusedFire(deps, input, { deliveryId, actor, mode, current, event, rule }, e);
       throw e;
@@ -241,7 +246,7 @@ export async function applyEvent(
     issueNumber: input.issueNumber,
     fromState: current,
     event,
-    toEffect: JSON.stringify({ ...rule.to, ...detail }),
+    toEffect: JSON.stringify({ ...rule.to, ...whose, ...detail }),
     run: rule.run ?? null,
     droppedReason: null,
     mode,
@@ -280,7 +285,7 @@ async function reportRefusedFire(
       issueNumber: input.issueNumber,
       fromState: at.current,
       event: at.event,
-      toEffect: JSON.stringify(at.rule.to),
+      toEffect: JSON.stringify({ ...at.rule.to, ...agentOf(input) }),
       run: at.rule.run ?? null,
       droppedReason: `fire refused: ${reason}`,
       mode: at.mode,
@@ -319,6 +324,12 @@ function statusAfter(current: State, rule: Rule, fired: FireOutcome): StatusUpda
   return { kind: "transition", state, run: rule.run ?? null, running };
 }
 
+
+/** The labels a run's state is read from: the issue's, read fresh. A specialist agent's own DO (agentKey)
+ * has no issue, so its state is always {@link LABELS.AI_AGENT}. */
+export async function labelsOf(deps: Deps, { owner, repo, issueNumber, agent }: IssueRef & { agent?: string }): Promise<string[]> {
+  return agent ? [LABELS.AI_AGENT] : deps.getLabels(owner, repo, issueNumber);
+}
 
 /**
  * The real label set (freshly read) -> our tracked State. "none" means no

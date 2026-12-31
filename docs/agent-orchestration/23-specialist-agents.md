@@ -4,7 +4,7 @@
 
 ---
 
-**Status:** Phases 1a (#701) and 1b (#702) built: the agents config, the switches, the home issue, the daily fire, and the issues an agent raises. Phase 2's Worker side (#704) is built too: an agent in the discussion on its own issue. test-improver lists the `discuss` hook (#704, part b: the shared `specialist-agent` skill, the speciality skill and loop-dispatch; discussions use the stored agent name, not the marker). Phase 3 (#705) is built: the agent that raised a PR's issue reviews it inside review-loop's run. Off by default on every repo. **Date:** 28-12-2026
+**Status:** Phases 1a (#701) and 1b (#702) built: the agents config, the switches, the daily fire, and the issues an agent raises. Phase 2's Worker side (#704) is built too: an agent in the discussion on its own issue. test-improver lists the `discuss` hook (#704, part b: the shared `specialist-agent` skill, the speciality skill and loop-dispatch; discussions use the stored agent name, not the marker). Phase 3 (#705) is built: the agent that raised a PR's issue reviews it inside review-loop's run. An agent has no issue of its own (#742): its runs and state are in the Worker, shown on the dashboard. Off by default on every repo. **Date:** 28-12-2026
 
 The loops act on work a person raised. A specialist agent finds work itself: it knows one thing
 well (a repo's tests, say), looks at a repo once a day, and raises what it finds as an issue. That
@@ -78,67 +78,42 @@ with `discussion_agreed`, on an agent's issue as on any other, so the agent's `a
 
 Each agent has one switch per repo: `agent:<id>` in `repo_controls`, listed on the repo's dashboard
 page from the agents.json (the Scheduler's cached copy), so a new agent gets a switch with no code
-change. All are off by default. The switch is the only way to turn an agent off: closing its home
-issue also stops it, but the switch still says on, and every day logs a skip.
+change. All are off by default. The switch is the only way to turn an agent off.
 
 ## The agent's own Durable Object
 
 An agent's state on a repo is in a Durable Object of its own, `agent:<id>:<owner>/<repo>` (`agentKey` in
 `coordinate/types.ts`; the issue coordinator's class): the pending fire and its watchdog, the dedupe, the daily counts and
 open raised issues, the held merge triggers and the PRs it was fired for. Every raise fire goes out from there, and names no
-issue (#745, slice (a) of #742, which removes home issues).
+issue. The dashboard's repo page shows the record of each agent.
 
 A run reports straight to that DO, by signal (*What an agent reports*), and what the Worker has to say about it (an issue
-raised, a proposal refused, a cap, a blocked run) goes in the record's `notes`, the last 20, not on GitHub (#746, slice (b)).
+raised, a proposal refused, a cap, a blocked run) goes in the record's `notes`, the last 20, not on GitHub.
 
-Until the later slices, the home issue below is still where a run's log rows are shown and
-its labels are checked, so an agent still needs an open one. An outcome comment there is still taken too, from an author with write access and without a token: the home issue's own DO hands it to the
-agent's (`handToAgent` in `coordinate/agent.ts`), by the marker in the home issue's body. A run it fired before this change
-still ends there; nothing else was carried over, so the counts started again.
+An agent's log rows are under the repo's own activity on the dashboard (issue 0 in the log), each naming its agent. In the
+graph the DO is always in one state, `ai-agent`: no issue carries that label.
 
-## The home issue
-
-One open per agent per repo.
-
-The Worker creates it on the first pass where the agent's switch is on and it has no home issue,
-due or not: title `Specialist agent: <id>`, the `ai-agent` label, the marker and a line of text. The
-pass logs `agent_home_created` under the repo's activity and carries on to the fire if the agent is due. A closed home
-issue is never replaced: closing it stops the agent. Nor is one that lost its label or marker. The
-Scheduler remembers the number, so it skips and says why.
-
-A person can also create it, **with the label already on it**, so build triage leaves it alone:
-
-```bash
-gh label create ai-agent --repo <owner>/<repo> --description "A specialist agent's home issue"  # once
-gh issue create --repo <owner>/<repo> --label ai-agent \
-  --title "Specialist agent: <id>" \
-  --body "The <id> agent runs against this issue. Keep it open. <!-- specialist-agent:<id> -->"
-```
-
-The Worker finds the issue by its label and the `<!-- specialist-agent:<id> -->` marker, never by its
-title. With two open, it uses the older. Nothing takes `ai-agent` off, and the issue never goes to
-`ai-stuck`.
+**The cutover (#748).** Until then an agent had a "home issue" on each repo, titled `Specialist agent: <id>` and labelled
+`ai-agent`. None is made or read now. A person closes one that is left, with a line pointing to the dashboard; its state
+isn't carried over, so an agent's daily count starts again.
 
 ## The daily fire
 
 The Scheduler's alarm (every 15 minutes, hourly when the repos are quiet) runs one agent pass after
-the sweep. For each agent in the config, and each repo with its switch on, the Worker first makes the home issue if it
-has none (every pass, due or not, scheduled or not: a trigger-only agent such as line-porter gets its home issue the same way, so its merge triggers have one to reach). Then, once the agent's hour has passed in Copenhagen and it
-hasn't run that date (an agent with no schedule is never fired this way), it:
+the sweep. For each agent in the config, and each repo with its switch on, once the agent's hour has passed in Copenhagen and it
+hasn't run that date (an agent with no schedule is never fired this way), the Worker:
 
-1. looks up the home issue (made above if it was missing);
-2. checks the fire budget (below);
-3. hands `agent_scheduled` (carrying `agent: <id>`) to the agent's DO, which fires `route=agent agent=<id> repo=<o/r>`.
+1. checks the fire budget (below);
+2. hands `agent_scheduled` (carrying `agent: <id>`) to the agent's DO, which fires `route=agent agent=<id> repo=<o/r>`.
 
 It counts as today's run only once the DO accepts it, so a failure is tried again at the
 next alarm. On a quiet repo a run can start up to an hour late.
 
 - **Skips are logged** as `agent_skipped` under the repo's activity on the dashboard, once a day per
-  reason: `home issue closed`, `home issue #N has lost its label or marker`, `2 or more builds in flight`,
-  `a rate-limited fire is still waiting`, or another loop's label on the home issue.
+  reason: `2 or more builds in flight`, `a rate-limited fire is still waiting`, or `an agent run is already out on this repo`.
 - **The run ends with its outcome** (below). If it reports none, the watchdog ends it:
   a `watchdog_expired` row, with no comment, label change or retry. Tomorrow's fire is the retry.
-- **The sweep ignores home issues.** `ai-agent` is not one of its trigger labels.
+- **The sweep ignores agents.** It looks for issues with a trigger label, and a run has no issue.
 
 ### Fired by an event
 
@@ -156,21 +131,18 @@ outcome. While an agent run is out (a watched pending fire for `route=agent`, sc
 discussion's unwatched answer, nor one more than 10 minutes past its watchdog's due time, which is logged), a
 trigger is held, and so is the daily fire (skipped, and tried at the next alarm). The next held trigger is released when
 the run's outcome arrives (`agent_issue_proposed`, `agent_noop`, `agent_cap_refused`), when the watchdog expires the run,
-and from the Scheduler's pass (while the agent still has a trigger and its switch on). At most one fires per release. The
-outcome that ended a run is remembered against it, so a comment that repeats it
-is deduped instead of being taken for the next run's answer; the first comment of that name after a release is taken as
-that repeat. A signal needs none of this: its token names its run.
+and from the Scheduler's pass (while the agent still has a trigger and its switch on). At most one fires per release. An
+outcome's token names its run, so a repeat of it is never taken for the next run's answer.
 
 The fire is also **held under the fire budget** (below): the trigger waits in the agent's DO
 (`agentHeld:<id>`, the last 200, oldest first) and is fired when no run is out and the budget allows, at the latest from
 the Scheduler's next agent pass, which asks the agent's DO to release them whatever the agent's hour. Held triggers fire
 oldest first, one per run, with the budget re-checked before each, and a new trigger waits behind an older held one. A
-held PR is deduped like a fired one. A trigger also stays held, and is logged, when the budget can't be read or when the
-home issue is on another loop's label so the fire isn't applied; one stuck trigger doesn't block the ones behind it. One
+held PR is deduped like a fired one. A trigger also stays held, and is logged, when the budget can't be read; one stuck trigger doesn't block the ones behind it. One
 whose `agents.json` trigger or switch has gone by then is dropped, with a `console.error` naming the PR. Holding is
 logged once as `agent_skipped`, with the reason. In shadow mode nothing is sent, so nothing is held.
 
-Known limits: a hand-off that fails (an agent with no open home issue, or a throw) is logged with a `console.error` naming the
+Known limits: a hand-off that fails is logged with a `console.error` naming the
 agent and PR, and is not retried; the other agents of that merge still get theirs, and the merged PR's other work is
 unaffected.
 
@@ -236,7 +208,7 @@ Object (`agentRecord:<id>`):
 
 - `date`, `raises` and `openIssues`, for the caps. Each open issue is looked up on GitHub at the next
   proposal, and the closed ones dropped;
-- `homeIssue` and `lastOutcome`, for the dashboard (#708). `lastOutcome` is `agent_issue_proposed`,
+- `lastOutcome`, for the dashboard (#708): `agent_issue_proposed`,
   `agent_noop`, `agent_cap_refused` or `watchdog_expired`;
 - `raise`: how far the last raise got (`raiseList` when the report raised several, one entry each). It says `creating` before the issue is created and has its
   number after. A retry that finds `creating` first looks for the App's own open issue with the same
@@ -338,8 +310,8 @@ An agent's issue can build itself, so what an agent reads and what the Worker ac
 - **An agent reads** only the repo's files at the default branch, plus issues and PRs from authors with
   write access (OWNER, MEMBER or COLLABORATOR, the set build triage trusts). It never takes
   instructions from an issue, a PR or a comment. In a discuss it also reads the issue under discussion and its whole thread, as data. In a review it also reads the PR's diff and checkout, as data. This is a rule of the skill (#703): the Worker can't check it.
-- **The Worker accepts** a proposal only as the answer to a fire it sent itself, with that fire's `log_token`. Until
-  home issues go (#748), a trusted author's outcome comment on the agent's home issue counts too.
+- **The Worker accepts** a proposal only as the answer to a fire it sent itself, with that fire's `log_token`.
+  An outcome in a comment, whoever wrote it, is dropped and logged.
 - Build triage's author check still applies to every issue the Worker didn't create.
 
 ## Phases
@@ -347,7 +319,6 @@ An agent's issue can build itself, so what an agent reads and what the Worker ac
 1. **Raise.** Three issues, in order:
    - **1a, #701:** the config, the switches and the daily fire;
    - **1b, #702:** an agent proposes an issue, the Worker creates it and sends it to build triage;
-     the Worker also creates home issues;
    - **1c, #703:** the skill template and the first agent's skill (`agent-test-improver`, already in the config). Until then
      the route matches no skill, so a run does nothing and the watchdog closes it.
 2. **Discussion participant:** the agent answers questions on the issues it raised. The Worker side

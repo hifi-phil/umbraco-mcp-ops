@@ -108,7 +108,7 @@ export async function forIssue(
   return results;
 }
 
-/** A repo's own rows (issue 0: control changes), newest first. */
+/** A repo's own rows (issue 0: control changes, the specialist agents' runs), newest first. */
 export async function forRepo(db: D1Database, owner: string, repo: string, limit = 50): Promise<LogRow[]> {
   return forIssue(db, owner, repo, 0, { newestFirst: true, limit });
 }

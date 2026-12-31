@@ -326,13 +326,12 @@ describe("a repo's settings and switches", () => {
       return db;
     };
 
-    it("shows home issue, last outcome, open issues and raises over the budget for an agent that is on", async () => {
+    it("shows last outcome, open issues and raises over the budget for an agent that is on", async () => {
       const calls: unknown[] = [];
-      const record = { date: today, raises: 2, openIssues: [41, 42], homeIssue: 40, lastOutcome: { outcome: "agent_noop", reason: "nothing to do", at: new Date().toISOString() } };
-      const SCHEDULER = sched({ "made-up": { home: 40, record } }, calls);
+      const record = { date: today, raises: 2, openIssues: [41, 42], lastOutcome: { outcome: "agent_noop", reason: "nothing to do", at: new Date().toISOString() } };
+      const SCHEDULER = sched({ "made-up": { record } }, calls);
       const html = await (await get(await withOn(["made-up"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
       expect(html).toContain("Specialist agents");
-      expect(html).toContain("issues/40");
       expect(html).toContain("agent_noop");
       expect(html).toContain("nothing to do");
       expect(html).toContain("Open issues, as of the last run");
@@ -343,15 +342,14 @@ describe("a repo's settings and switches", () => {
 
     it("shows an agent that is switched off as paused, with its record, and asks for every agent's record", async () => {
       const calls: unknown[] = [];
-      const record = { date: today, raises: 1, openIssues: [41], homeIssue: null, lastOutcome: { outcome: "agent_noop", reason: "paused later", at: new Date().toISOString() } };
-      const SCHEDULER = sched({ "made-up": { home: null, held: 2, record }, "other-one": { home: null, record: null } }, calls);
+      const record = { date: today, raises: 1, openIssues: [41], lastOutcome: { outcome: "agent_noop", reason: "paused later", at: new Date().toISOString() } };
+      const SCHEDULER = sched({ "made-up": { held: 2, record }, "other-one": { record: null } }, calls);
       const html = await (await get(await withOn(["other-one"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
       expect(html).toContain("Specialist agents");
       expect(html).toContain('<span class="tag quiet">Paused</span>');
       expect(html).toContain('<span class="tag positive">On</span>');
       expect(html).toContain("paused later");
       expect(html).toContain("Held triggers: 2");
-      expect(html).not.toContain("Home issue");
       expect(calls).toEqual([{ owner: "hifi-phil", repo: "umbraco-mcp-ops", ids: ["made-up", "other-one"] }]);
     });
 
@@ -366,11 +364,10 @@ describe("a repo's settings and switches", () => {
       expect(calls).toEqual([]);
     });
 
-    it("says no home issue when there is none, and 0 raises when the record's date isn't today", async () => {
-      const stale = { date: "2020-01-01", raises: 5, openIssues: [], homeIssue: 7, lastOutcome: null };
-      const SCHEDULER = sched({ "made-up": { home: null, record: null }, "other-one": { home: 7, record: stale } });
+    it("says 0 raises when the record's date isn't today", async () => {
+      const stale = { date: "2020-01-01", raises: 5, openIssues: [], lastOutcome: null };
+      const SCHEDULER = sched({ "made-up": { record: null }, "other-one": { record: stale } });
       const html = await (await get(await withOn(["made-up", "other-one"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
-      expect(html).not.toContain("Home issue: no");
       expect(html).toContain("Raises today: 0 of 1");
       expect(html).not.toContain("Raises today: 5");
     });
@@ -407,11 +404,10 @@ describe("a repo's settings and switches", () => {
       err.mockRestore();
     });
 
-    it("an agent whose record couldn't be read says status unavailable but keeps its home issue link", async () => {
-      const SCHEDULER = sched({ "made-up": { home: 40, record: null, unavailable: true } });
+    it("an agent whose record couldn't be read says status unavailable", async () => {
+      const SCHEDULER = sched({ "made-up": { record: null, unavailable: true } });
       const html = await (await get(await withOn(["made-up"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
       expect(html).toContain("Status unavailable");
-      expect(html).toContain("issues/40");
       expect(html).not.toContain("none yet");
     });
 
@@ -421,7 +417,7 @@ describe("a repo's settings and switches", () => {
         for (let i = 0; i < n; i++) await transitions.insert(db, { deliveryId: `d${i}`, owner: "hifi-phil", repo: "umbraco-mcp-ops", issueNumber: 0, fromState: "-", event: "e", toEffect: null, run: null, droppedReason: null, mode: "enforce", actor: null });
         const seen: string[] = [];
         const spy = new Proxy(db, { get: (t, k) => (k === "prepare" ? (q: string) => (seen.push(q), t.prepare(q)) : (t as never)[k]) }) as TestDb;
-        await get(spy, `/status/repo?repo=${OPS}`, KEY, { SCHEDULER: sched({ "made-up": { home: null, record: null } }) });
+        await get(spy, `/status/repo?repo=${OPS}`, KEY, { SCHEDULER: sched({ "made-up": { record: null } }) });
         return seen;
       };
       const few = await count(10);

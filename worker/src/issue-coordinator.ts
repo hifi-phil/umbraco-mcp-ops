@@ -29,6 +29,7 @@ import {
   coordinateWebhook,
   coordinateReconcile,
   fireBudgetWait,
+  labelsOf,
   releaseHeld,
   coordinateRoutineSignal,
   coordinateWatchdogExpired,
@@ -64,7 +65,6 @@ import { mintLogToken, newTokenId, routineGetsLogToken } from "./work-log";
 import * as logEntries from "./db/log-entries";
 import type { MergeGateFacts } from "@orchestrator/graph/github/merge-gate";
 import { LABELS } from "@orchestrator/graph/constants/labels";
-import { homeMarker } from "@orchestrator/graph/agents";
 
 export type IssueCoordinatorEnv = GitHubEnv &
   AgentsEnv &
@@ -187,10 +187,7 @@ export class IssueCoordinator {
       return this.serial(() =>
         respond(async () => {
           const deps = this.deps(input);
-          // Nothing held (the usual pass): no GitHub call.
-          if ((await deps.getHeld(agent)).length === 0) return { released: [] };
-          const labels = await deps.getLabels(input.owner, input.repo, input.issueNumber);
-          return { released: await releaseHeld(deps, input, labels, agent) };
+          return { released: await releaseHeld(deps, input, await labelsOf(deps, input), agent) };
         }),
       );
     }
@@ -325,11 +322,6 @@ export class IssueCoordinator {
       setReviewAgentOf: async (n: number, agent: string) => {
         if (ref) await this.reviewAgentCall(ref, n, agent);
       },
-      agentHome: async (id: string) => {
-        if (!ref) return null;
-        const homes = await githubClient.issuesWithMarker(this.env, ref.owner, ref.repo, LABELS.AI_AGENT, homeMarker(id));
-        return homes.find((h) => h.open)?.number ?? null;
-      },
       getTriggered: async (id: string) => (await this.ctx.storage.get<number[]>(`${TRIGGERED_KEY}:${id}`)) ?? [],
       setTriggered: async (id: string, prs: number[]) => {
         await this.ctx.storage.put(`${TRIGGERED_KEY}:${id}`, prs);
@@ -387,6 +379,8 @@ export class IssueCoordinator {
         await this.insertTransition(row);
       },
       recordStatus: async (ref: IssueRef, update: StatusUpdate) => {
+        // The table is one row per issue; an agent's run has none (its record and log rows show it).
+        if (ref.issueNumber === 0) return;
         // The dashboard's table is a side effect: never fail a transition on it.
         try {
           await this.writeStatus(ref, update);
@@ -430,7 +424,7 @@ export class IssueCoordinator {
           method: "POST",
           body: JSON.stringify(input),
         });
-        if (!res.ok) throw new Error(`hand-off to #${to.issueNumber} failed: ${res.status} ${await res.text()}`);
+        if (!res.ok) throw new Error(`hand-off to ${agent ? `agent ${agent}` : `#${to.issueNumber}`} failed: ${res.status} ${await res.text()}`);
       },
       openWithLabel: async (owner, repo, label) =>
         (await githubClient.openWithLabel(this.env, owner, repo, label)).map((i) => i.number),

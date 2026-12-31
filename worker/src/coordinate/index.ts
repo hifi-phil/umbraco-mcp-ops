@@ -19,7 +19,7 @@
 // The DO (issue-coordinator.ts) wires Deps to real storage, D1 and GitHub.
 
 export * from "./types";
-export { deriveState } from "./apply";
+export { deriveState, labelsOf } from "./apply";
 export { buildsInFlight } from "./build-triage";
 export { releaseHeld } from "./agent-trigger";
 export { fireBudgetWait, type BudgetDeps } from "./fire-budget";

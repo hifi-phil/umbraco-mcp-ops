@@ -59,8 +59,8 @@ export async function coordinateRoutineSignal(
     return { outcome: "invalid_signal" };
   }
 
-  // A run with no issue: what is logged about it goes on its agent's home issue (0, the repo's own activity, before its first report).
-  if (input.agent) update.issue = (await deps.getAgentRecord(input.agent))?.homeIssue ?? 0;
+  // A run with no issue: what is logged about it goes under 0, the repo's own activity.
+  if (input.agent) update.issue = 0;
 
   // Its comment got here first: the fire is already over. Not asked of an agent's token: its id says which run it is.
   if (update.kind === "outcome" && !input.token) {
@@ -81,13 +81,13 @@ export async function coordinateRoutineSignal(
       : ({ outcome: "no_pending_fire" } as const);
     // An authoritative report turned away: leave a row, not only a response.
     if (update.kind === "outcome") {
-      await logOutcomeRefused(deps, input.owner, input.repo, update, live ? `a different routine is running: ${live.run}` : "no pending fire");
+      await logOutcomeRefused(deps, input, update, live ? `a different routine is running: ${live.run}` : "no pending fire");
     }
     return refused;
   }
   // The run this token was issued for is over: a replay, or a report that came after the watchdog.
   if (update.kind === "outcome" && input.token && !isRunOf(live, input.token)) {
-    await logOutcomeRefused(deps, input.owner, input.repo, update, "no pending fire for this token's run");
+    await logOutcomeRefused(deps, input, update, "no pending fire for this token's run");
     return { outcome: "no_pending_fire" };
   }
 
@@ -174,7 +174,7 @@ async function noteBlocked(deps: Deps, pending: PendingFire, detail: string): Pr
   if (already) return { outcome: "blocked_already_noted" };
   // An agent's raise run has no issue to say it on: its record.
   if (pending.agent) {
-    await noteOnAgent(deps, pending, pending.agent, `⏸️ The run is waiting for a permission it can't get unattended: \`${quote(detail)}\`.`);
+    await noteOnAgent(deps, pending.agent, `⏸️ The run is waiting for a permission it can't get unattended: \`${quote(detail)}\`.`);
     return { outcome: "blocked_noted" };
   }
   try {
@@ -257,10 +257,10 @@ async function logAgentRefused(deps: Deps, input: RoutineSignalInput, reason: st
     actor: "routine-signal",
     owner: input.owner,
     repo: input.repo,
-    issueNumber: input.agent ? ((await deps.getAgentRecord(input.agent))?.homeIssue ?? 0) : 0,
+    issueNumber: 0,
     fromState: "none",
     event,
-    toEffect: null,
+    toEffect: input.agent ? JSON.stringify({ agent: input.agent }) : null,
     run: ROUTINES.AGENT,
     droppedReason: `outcome signal refused: ${reason}`,
     mode: depsFor(deps, event).mode,
@@ -270,8 +270,7 @@ async function logAgentRefused(deps: Deps, input: RoutineSignalInput, reason: st
 /** An explicit outcome turned away (no fire, or another routine's): a row. */
 async function logOutcomeRefused(
   deps: Deps,
-  owner: string,
-  repo: string,
+  { owner, repo, agent }: RoutineSignalInput,
   update: Extract<RoutineUpdate, { kind: "outcome" }>,
   reason: string,
 ): Promise<void> {
@@ -283,7 +282,7 @@ async function logOutcomeRefused(
     issueNumber: update.issue,
     fromState: "none",
     event: update.outcome.outcome,
-    toEffect: null,
+    toEffect: agent ? JSON.stringify({ agent }) : null,
     run: update.routine,
     droppedReason: `outcome signal refused: ${reason}`,
     mode: depsFor(deps, update.outcome.outcome as Event).mode,

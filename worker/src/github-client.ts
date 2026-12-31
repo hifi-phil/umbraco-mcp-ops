@@ -6,7 +6,6 @@
 // to fully replace with github-ops's actual dual-path mechanism later.
 
 import type { IssueComment } from "./coordinate/types";
-import { LABELS } from "@orchestrator/graph/constants/labels";
 import { appConfigured, forgetInstallationToken, installationToken, type GitHubAppEnv } from "./github-app";
 
 export type GitHubEnv = GitHubAppEnv & {
@@ -138,13 +137,13 @@ export async function getIssue(env: GitHubEnv, owner: string, repo: string, issu
   return (await res.json()) as Record<string, unknown>;
 }
 
-/** Creates an issue, with its labels already on it; its number. Not safe to
+/** Creates an issue with no labels; its number. Not safe to
  * repeat after a failure: GitHub may have made it (findRaisedIssue looks). */
 export async function createIssue(
   env: GitHubEnv,
   owner: string,
   repo: string,
-  issue: { title: string; body: string; labels?: string[] },
+  issue: { title: string; body: string },
 ): Promise<number> {
   const res = await gh(env, "POST", `/repos/${owner}/${repo}/issues`, issue);
   return ((await res.json()) as { number: number }).number;
@@ -152,8 +151,7 @@ export async function createIssue(
 
 /** The newest open issue with exactly this title and `marker` in its body,
  * among the 100 last opened; null if there is none. `author` (the App's bot)
- * must have opened it: anyone can copy a title and a marker. A home issue
- * (LABELS.AI_AGENT) carries the same marker and never counts. */
+ * must have opened it: anyone can copy a title and a marker. */
 export async function findRaisedIssue(
   env: GitHubEnv,
   owner: string,
@@ -167,7 +165,6 @@ export async function findRaisedIssue(
       !i.pull_request &&
       i.title === want.title &&
       i.body?.includes(want.marker) &&
-      !i.labels.some((l) => l.name === LABELS.AI_AGENT) &&
       (want.author === null || i.user?.login === want.author),
   );
   return found?.number ?? null;
@@ -437,13 +434,13 @@ export async function openPullBodies(env: GitHubEnv, owner: string, repo: string
 type ListedIssue = { number: number; updated_at: string; title: string; state: "open" | "closed"; body: string | null; labels: { name: string }[]; pull_request?: unknown };
 
 /** Every issue and PR carrying `label`, open ones only or closed too. */
-async function listWithLabel(env: GitHubEnv, owner: string, repo: string, label: string, state: "open" | "all"): Promise<ListedIssue[]> {
+async function listOpenWithLabel(env: GitHubEnv, owner: string, repo: string, label: string): Promise<ListedIssue[]> {
   const found: ListedIssue[] = [];
   for (let page = 1; ; page++) {
     const res = await gh(
       env,
       "GET",
-      `/repos/${owner}/${repo}/issues?state=${state}&per_page=100&page=${page}&labels=${encodeURIComponent(label)}`,
+      `/repos/${owner}/${repo}/issues?state=open&per_page=100&page=${page}&labels=${encodeURIComponent(label)}`,
     );
     const issues = (await res.json()) as ListedIssue[];
     found.push(...issues);
@@ -458,22 +455,7 @@ export async function openWithLabel(
   repo: string,
   label: string,
 ): Promise<{ number: number; updatedAt: string; title: string }[]> {
-  return (await listWithLabel(env, owner, repo, label, "open")).map((i) => ({ number: i.number, updatedAt: i.updated_at, title: i.title }));
-}
-
-/** The issues (not PRs), open or closed, carrying `label` with `marker` in
- * their body, oldest first: a specialist agent's home issue. */
-export async function issuesWithMarker(
-  env: GitHubEnv,
-  owner: string,
-  repo: string,
-  label: string,
-  marker: string,
-): Promise<{ number: number; open: boolean; labels: string[] }[]> {
-  return (await listWithLabel(env, owner, repo, label, "all"))
-    .filter((i) => !i.pull_request && i.body?.includes(marker))
-    .map((i) => ({ number: i.number, open: i.state === "open", labels: i.labels.map((l) => l.name) }))
-    .sort((a, b) => a.number - b.number);
+  return (await listOpenWithLabel(env, owner, repo, label)).map((i) => ({ number: i.number, updatedAt: i.updated_at, title: i.title }));
 }
 
 /** A text file's content on `ref` through the contents API; null if it isn't there (404). Throws if GitHub answers with anything else than a file (a directory, `encoding: "none"` for a file over 1 MB). */

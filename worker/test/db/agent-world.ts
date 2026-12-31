@@ -3,8 +3,7 @@
 // coordinators over a real (SQLite) database, with only GitHub and the
 // routines API faked.
 import { vi } from "vitest";
-import { agentControl, homeMarker } from "@orchestrator/graph/agents";
-import { LABELS } from "@orchestrator/graph/constants/labels";
+import { agentControl } from "@orchestrator/graph/agents";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { setControl, type Control } from "../../src/controls";
 import * as transitions from "../../src/db/transitions";
@@ -21,7 +20,6 @@ const SWITCH = agentControl(ID);
 export const AGENTS_JSON = JSON.stringify({ agents: [{ id: ID, schedule: 6, hooks: ["raise"], budget: { raisesPerDay: 1 } }] });
 
 export type Item = { number: number; labels: string[]; title?: string; body?: string; user?: { login: string }; state?: "open" | "closed"; pull_request?: object };
-export const home = (over: Partial<Item> = {}): Item => ({ number: 5, labels: [LABELS.AI_AGENT], body: `The agent's home.\n${homeMarker(ID)}`, ...over });
 
 function fakeCtx() {
   const store = new Map<string, unknown>();
@@ -39,7 +37,7 @@ function fakeCtx() {
 
 /** A repo with `items` on GitHub; `fireStatus` is what the routines API answers. */
 export function world(items: Item[], env: Partial<IssueCoordinatorEnv & SchedulerEnv> = {}) {
-  const w = { items, agentsJson: AGENTS_JSON as string | null, agentsStatus: 200, agentsReply: null as object | null, agentsReads: [] as string[], fireStatus: 200, listStatus: 200, fires: [] as string[], tokens: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[], coordinatorSees: null as string[] | null, created: [] as { number: number; title: string; body: string; labels: string[] }[], failOnce: null as string | null, posted: [] as object[], green: false, pullReads: [] as string[], agentSaid: null as { outcome: string } | null };
+  const w = { items, agentsJson: AGENTS_JSON as string | null, agentsStatus: 200, agentsReply: null as object | null, agentsReads: [] as string[], fireStatus: 200, listStatus: 200, fires: [] as string[], tokens: [] as string[], comments: [] as string[], labelWrites: [] as string[], listed: [] as string[], created: [] as { number: number; title: string; body: string; labels: string[] }[], failOnce: null as string | null, posted: [] as object[], green: false, pullReads: [] as string[] };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -100,7 +98,6 @@ export function world(items: Item[], env: Partial<IssueCoordinatorEnv & Schedule
         return Response.json({ head: { sha: "abc1234", ref: "claude/x" }, base: { ref: "dev", repo: { default_branch: "main" } }, state: "open", merged: false, mergeable: true });
       }
       const n = Number(/issues\/(\d+)/.exec(pathname)?.[1]);
-      if (method === "GET" && pathname.endsWith("/labels") && w.coordinatorSees) return Response.json(w.coordinatorSees.map((name) => ({ name })));
       if (method === "GET" && pathname.endsWith("/labels")) return Response.json(w.items.find((i) => i.number === n)!.labels.map((name) => ({ name })));
       if (method === "GET" && pathname.endsWith("/comments")) return Response.json(w.posted);
       if (method === "GET" && /\/issues\/\d+$/.test(pathname)) {
@@ -131,12 +128,7 @@ export function world(items: Item[], env: Partial<IssueCoordinatorEnv & Schedule
     ISSUE_COORDINATOR: {
       idFromName: (name: string) => name,
       get: (name: string) => ({
-        fetch: async (url: string, init: RequestInit) => {
-          const res = await coordinator(name).it.fetch(new Request(url, init));
-          // What an agent's own DO answered last: a home issue that hands it a report says only that it did.
-          if (name.startsWith("agent:") && res.ok) w.agentSaid = await res.clone().json();
-          return res;
-        },
+        fetch: (url: string, init: RequestInit) => coordinator(name).it.fetch(new Request(url, init)),
       }),
     } as unknown as DurableObjectNamespace,
     ...env,

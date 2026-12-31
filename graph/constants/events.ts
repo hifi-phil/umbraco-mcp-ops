@@ -113,13 +113,13 @@ export const EVENTS = {
   PR_MERGED: "pr_merged",
   RELEASED: "released",
   // A specialist agent's daily fire (graph/agents.ts). Not from GitHub: the
-  // Worker's Scheduler hands it to the agent's home issue.
+  // Worker's Scheduler hands it to the agent's own DO.
   AGENT_SCHEDULED: "agent_scheduled",
   // Or by an event on the repo (a `trigger` in agents.json): a PR merged into
   // the trigger's base. Not from GitHub as such: the merged PR's DO hands it to
-  // the home issue, once per merged PR.
+  // the agent's own DO, once per merged PR.
   AGENT_TRIGGERED: "agent_triggered",
-  // Its run's outcomes, on that home issue: an issue to raise, or nothing.
+  // Its run's outcomes, reported by signal: an issue to raise, or nothing.
   AGENT_ISSUE_PROPOSED: "agent_issue_proposed",
   AGENT_NOOP: "agent_noop",
   // The discussion on an issue an agent raised (coordinate/agent-discuss.ts).

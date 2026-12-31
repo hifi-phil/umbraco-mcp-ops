@@ -58,7 +58,6 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
     findRaisedIssue: vi.fn(async () => null),
     agentsConfig: vi.fn(async () => []),
     agentConfig: vi.fn(async () => null),
-    agentHome: vi.fn(async () => null),
     getTriggered: vi.fn(async (id: string) => triggered.get(id) ?? []),
     setTriggered: vi.fn(async (id: string, keys: number[]) => {
       triggered.set(id, keys);

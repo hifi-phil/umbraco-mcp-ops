@@ -9,15 +9,15 @@ import { deriveMergeGateOutcome, failedCheckNames, hardBlockReason } from "@orch
 import { EVENTS, type Event } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { actorOf, depsFor, type CoordinateInput, type CoordinateResult, type Deps, type PullDetails } from "./types";
-import { applyEvent, deriveState } from "./apply";
+import { applyEvent, deriveState, labelsOf } from "./apply";
 import { blockMerge, handToRework, settledGateFacts } from "./merge-gate";
 import { reviewFindings, reviewGate } from "./review-gate";
 import { exportWorkLog, handOffMerged, handOffRelease, handOffReview, prMerged, released } from "./stages";
 import { releaseApproved, retryReleasePublish, trustedAuthor } from "./release";
 import { mergeTriageTiered } from "./merge-triage";
 import { buildTriageAfterDiscussion, buildTriageRated, buildTriageRequest } from "./build-triage";
-import { agentReported, handToAgent } from "./agent";
-import { agentRunOut, agentTriggered, handOffAgentTriggers } from "./agent-trigger";
+import { agentReported } from "./agent";
+import { agentRunOut, agentTriggered, handOffAgentTriggers, RUN_OUT } from "./agent-trigger";
 import { agentDiscussRequest, agentDiscussRequested, agentNeedsPerson, agentPlanAgreed, discussionAgreed } from "./agent-discuss";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { alreadyApplied, logDeduped, rememberApplied, reportedOutcome } from "./outcome-dedupe";
@@ -68,9 +68,6 @@ export async function coordinateWebhook(
 }
 
 async function processWebhook(deps: Deps, input: CoordinateInput): Promise<CoordinateResult> {
-  // Before the dedupe below: an agent's report is deduped where its run is, in the agent's own DO.
-  const handed = await handToAgent(deps, input);
-  if (handed) return handed;
   // An outcome can come twice: its comment, and the routine's explicit
   // outcome signal (routine-signal.ts, which comes through here too). The
   // first to apply is remembered against the fire it ended; the second is a
@@ -184,7 +181,7 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   // Fresh, per §3.4/to-github.ts's "never cache" principle -- and the one
   // set labelOps() below must see in full (including a label this event
   // itself just added), even though deriveState() below needs it filtered.
-  let currentLabels = await deps.getLabels(input.owner, input.repo, input.issueNumber);
+  let currentLabels = await labelsOf(deps, input);
   // A comment is a reply only if it was made after LABELS.AI_DISCUSSING was last added:
   // the live labels already hold a label added straight after the comment, which
   // would start a second round alongside the label's own (umbraco-mcp-ops#649).
@@ -467,7 +464,7 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   if (event === EVENTS.AGENT_TRIGGERED) return agentTriggered(deps, input, currentLabels);
   // An agent's runs on a repo are one at a time (agent-trigger.ts): the daily fire waits for a triggered run, and the other way round.
   if (event === EVENTS.AGENT_SCHEDULED && (await agentRunOut(deps))) {
-    return { outcome: "held", reason: "an agent run is already out on this home issue" };
+    return { outcome: "held", reason: RUN_OUT };
   }
   if (event === EVENTS.AGENT_DISCUSS_REQUESTED) return agentDiscussRequested(deps, input, currentLabels);
   if (event === EVENTS.DISCUSSION_AGREED) return discussionAgreed(deps, input, currentLabels);

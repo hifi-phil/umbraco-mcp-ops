@@ -217,26 +217,25 @@ describe("openWithLabel", () => {
 });
 
 describe("createIssue / findRaisedIssue / getIssue", () => {
-  it("creates an issue with its labels and returns its number; a failure isn't repeated", async () => {
+  it("creates an issue and returns its number; a failure isn't repeated", async () => {
     const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ number: 77 }, { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
-    expect(await createIssue(env, "o", "r", { title: "T", body: "B", labels: [LABELS.AI_AGENT] })).toBe(77);
+    expect(await createIssue(env, "o", "r", { title: "T", body: "B" })).toBe(77);
     const [url, init] = fetchMock.mock.calls[0]!;
     expect([init!.method, url]).toEqual(["POST", "https://api.github.com/repos/o/r/issues"]);
-    expect(JSON.parse(init!.body as string)).toEqual({ title: "T", body: "B", labels: [LABELS.AI_AGENT] });
+    expect(JSON.parse(init!.body as string)).toEqual({ title: "T", body: "B" });
     const failing = vi.fn(async () => new Response("bad gateway", { status: 502 }));
     vi.stubGlobal("fetch", failing);
     await expect(createIssue(env, "o", "r", { title: "T", body: "B" })).rejects.toThrow(/502/);
     expect(failing).toHaveBeenCalledTimes(1);
   });
 
-  it("finds only the author's own open issue with the exact title and marker, never a PR or a home issue", async () => {
+  it("finds only the author's own open issue with the exact title and marker, never a PR", async () => {
     const issue = (number: number, over: object = {}) => ({ number, title: "T", body: "x <m>", labels: [], user: { login: "app[bot]" }, ...over });
     const list = [
       issue(1, { title: "T 2" }),
       issue(2, { body: null }),
       issue(3, { pull_request: {} }),
-      issue(4, { labels: [{ name: LABELS.AI_AGENT }] }),
       issue(5, { user: { login: "someone-else" } }),
       issue(6),
     ];

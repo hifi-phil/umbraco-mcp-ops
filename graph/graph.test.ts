@@ -358,7 +358,7 @@ describe("reduce — the specialist agents", () => {
     expect(reduce("none", EVENTS.AGENT_SCHEDULED)).toBeNull();
   });
 
-  it("its run's outcomes end it from the home issue, and mean nothing anywhere else", () => {
+  it("its run's outcomes end it from the agent's own DO, and mean nothing anywhere else", () => {
     for (const event of [EVENTS.AGENT_ISSUE_PROPOSED, EVENTS.AGENT_NOOP]) {
       const rule = reduce(LABELS.AI_AGENT, event);
       expect(rule?.to, event).toEqual(noop);

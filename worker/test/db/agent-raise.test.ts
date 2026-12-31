@@ -1,16 +1,18 @@
-// What a specialist agent reports on its home issue, end to end inside the
+// What a specialist agent's raise run reports, end to end inside the
 // Worker (agent-world.ts): its proposal becomes one issue, within its caps and
 // sent to build triage, or it ends the run. See 23-specialist-agents.md.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { homeMarker } from "@orchestrator/graph/agents";
+import { agentMarker } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import type { AgentRecord } from "../../src/coordinate";
 import worker, { type Env } from "../../src/index";
 import { mintLogToken, newTokenId } from "../../src/work-log";
-import { home, ID, OWNER, REPO, SIGNAL_SECRET, world, type Item } from "./agent-world";
+import { ID, OWNER, REPO, SIGNAL_SECRET, world, type Item } from "./agent-world";
 
-const HOME = 5;
+/** An issue an earlier version made for the agent, with its label and marker: nothing uses it now. */
+const LEFTOVER = 5;
+const leftover = (over: Partial<Item> = {}): Item => ({ number: LEFTOVER, labels: [LABELS.AI_AGENT], body: agentMarker(ID), ...over });
 const RAISED = 100;
 const TITLE = "Test the error branch";
 const BODY = "## Goal\nOne thing.";
@@ -22,7 +24,7 @@ type World = ReturnType<typeof world>;
 
 /** A repo whose agent was fired today and is out, with build triage on or off. */
 async function running({ triage = true, items = [] as Item[], budget = undefined as object | undefined, env = {} } = {}): Promise<World> {
-  const w = world([home(), ...items], env);
+  const w = world([...items], env);
   if (budget) w.agentsJson = JSON.stringify([{ id: ID, schedule: 6, budget }]);
   await w.turn(true);
   await w.control("build_triage", triage);
@@ -31,7 +33,7 @@ async function running({ triage = true, items = [] as Item[], budget = undefined
   w.fires.length = 0;
   return w;
 }
-const post = async (w: World, path: string, body: object, to = w.item(HOME)) =>
+const post = async (w: World, path: string, body: object, to = w.agent()) =>
   (await (await to.it.fetch(new Request(`https://issue-coordinator${path}`, { method: "POST", body: JSON.stringify(body) }))).json()) as {
     outcome: string;
     error?: string;
@@ -53,7 +55,7 @@ const signal = async (w: World, outcome: object, { bearer = w.tokens.at(-1) ?? "
 /** Another run of the agent is out, as if fired just now. */
 const rerun = async (w: World) => {
   const jti = newTokenId();
-  w.agent().store.set("pendingFire", { owner: OWNER, repo: REPO, issueNumber: HOME, run: ROUTINES.AGENT, agent: ID, firedAt: Date.now() + 1, jti });
+  w.agent().store.set("pendingFire", { owner: OWNER, repo: REPO, issueNumber: 0, run: ROUTINES.AGENT, agent: ID, firedAt: Date.now() + 1, jti });
   w.tokens.push(await mintLogToken(SIGNAL_SECRET, { owner: OWNER, repo: REPO, agent: ID, routine: ROUTINES.AGENT }, 60, Date.now(), jti));
 };
 /** The agent's DO dies once, just before it records that the raise is done. */
@@ -66,29 +68,28 @@ const crashBeforeRecorded = (w: World) => {
     throw new Error("scripted crash");
   };
 };
-/** The outcome's comment on the home issue, as its webhook (the home issue hands it to the agent's DO); the answer of the one that took it; `marker` is what the comment names. */
-const comment = async (w: World, outcome: object, { id = "d-1", marker = ROUTINES.AGENT as string, association = "MEMBER", createdAt = new Date().toISOString(), issue = HOME } = {}) => {
-  const body = `<!-- agent-outcome:${marker} -->\n\`\`\`json\n${JSON.stringify(outcome).replace(/`/g, "\\u0060")}\n\`\`\``;
-  const answer = await post(w, "/", {
-    deliveryId: id,
+/** An outcome's comment on an issue, as its webhook. */
+const comment = async (w: World, outcome: object, { association = "MEMBER", issue = LEFTOVER } = {}) => {
+  const body = `<!-- agent-outcome:${ROUTINES.AGENT} -->\n\`\`\`json\n${JSON.stringify(outcome).replace(/`/g, "\\u0060")}\n\`\`\``;
+  return post(w, "/", {
+    deliveryId: `d-${association}`,
     owner: OWNER,
     repo: REPO,
     issueNumber: issue,
     payload: {
       action: "issue_comment.created",
       sender: { login: "octo", type: "User" },
-      comment: { body, author_association: association, user_type: "User", created_at: createdAt },
+      comment: { body, author_association: association, user_type: "User", created_at: new Date().toISOString() },
       issue: { state: "open", is_pr: false },
     },
-  });
-  return answer.outcome === "handed_to_agent" ? w.agentSaid! : answer;
+  }, w.item(issue));
 };
 const record = (w: World) => w.agent().store.get(`agentRecord:${ID}`) as AgentRecord;
 /** What the Worker said of the agent's runs, on its record. */
 const notes = (w: World) => (record(w)?.notes ?? []).map((n) => n.text);
 const pending = (w: World) => w.agent().store.has("pendingFire");
 const last = async (w: World) => {
-  const row = (await w.log(HOME)).at(-1)!;
+  const row = (await w.log(0)).at(-1)!;
   return { event: row.event, effect: JSON.parse(row.to_effect ?? "null") as unknown, dropped: row.dropped_reason };
 };
 const mute = () => vi.spyOn(console, "error").mockImplementation(() => {});
@@ -111,7 +112,7 @@ describe("a valid proposal", () => {
       {
         number: RAISED,
         title: TITLE,
-        body: `${BODY}\n\n${homeMarker(ID)}\nRaised by the \`${ID}\` specialist agent (Automatic, from the orchestrator.)`,
+        body: `${BODY}\n\n${agentMarker(ID)}\nRaised by the \`${ID}\` specialist agent (Automatic, from the orchestrator.)`,
         labels: [],
       },
     ]);
@@ -125,7 +126,6 @@ describe("a valid proposal", () => {
       date: "2026-12-28",
       raises: 1,
       openIssues: [RAISED],
-      homeIssue: HOME,
       lastOutcome: { outcome: "agent_issue_proposed", at: "2026-12-28T05:10:00.000Z" },
     });
   });
@@ -135,7 +135,6 @@ describe("a valid proposal", () => {
       const w = await running({ triage });
       await signal(w, proposal());
       expect(w.item(RAISED).store.get("reviewAgent")).toBe(ID);
-      expect(w.item(HOME).store.has("reviewAgent"), "not the home issue's").toBe(false);
     }
   });
 
@@ -171,16 +170,11 @@ describe("a valid proposal", () => {
     expect(pending(w)).toBe(false);
   });
 
-  it.each([ROUTINES.AGENT, `${ROUTINES.AGENT}-${ID}`])("the comment alone, naming %s, is enough", async (marker) => {
-    const w = await running();
-    expect(await comment(w, proposal(), { marker })).toMatchObject({ outcome: "applied" });
-    expect(w.created).toHaveLength(1);
-  });
 
   it("in shadow nothing is raised", async () => {
     const w = await running({ env: { MODE: "shadow" } }).catch(() => null);
     expect(w, "a shadow fire never goes out").toBeNull();
-    const s = world([home()], { MODE: "shadow" });
+    const s = world([], { MODE: "shadow" });
     await rerun(s);
     await signal(s, proposal());
     expect([s.created, s.comments, record(s)]).toEqual([[], [], undefined]);
@@ -188,11 +182,9 @@ describe("a valid proposal", () => {
 });
 
 describe("one proposal, one issue", () => {
-  it("the signal and its comment, whichever marker it names, and a resent signal", async () => {
+  it("a resent signal", async () => {
     const w = await running();
     await signal(w, proposal());
-    expect(await comment(w, proposal())).toMatchObject({ outcome: "deduped" });
-    expect(await comment(w, proposal(), { id: "d-2", marker: `${ROUTINES.AGENT}-${ID}` })).toMatchObject({ outcome: "deduped" });
     expect(await signal(w, proposal()), "a replay").toEqual({ outcome: "no_pending_fire" });
     expect(w.created).toHaveLength(1);
     expect(notes(w)).toHaveLength(1);
@@ -206,7 +198,7 @@ describe("one proposal, one issue", () => {
     expect(await signal(w, proposal())).toMatchObject({ outcome: "error" });
     expect(record(w).raise).toMatchObject({ state: "creating", title: TITLE, proposalId: expect.stringContaining("routine-signal:agent:") });
     expect(pending(w), "still to be answered").toBe(true);
-    expect(await comment(w, proposal())).toMatchObject({ outcome: "applied" });
+    expect(await signal(w, proposal())).toMatchObject({ result: { outcome: "applied" } });
     expect(w.created).toHaveLength(1);
     expect(w.fires).toEqual([TRIAGE]);
     expect(record(w)).toMatchObject({ raises: 1, openIssues: [RAISED], raise: { state: "recorded", issueNumber: RAISED } });
@@ -274,15 +266,13 @@ describe("several issues in one report", () => {
     const w = await running({ budget: ROOMY });
     expect(await signal(w, two)).toMatchObject({ result: { outcome: "applied" } });
     expect(titles(w)).toEqual([item(18).title, item(17).title]);
-    expect(w.created.every((i) => i.body.includes(homeMarker(ID)))).toBe(true);
+    expect(w.created.every((i) => i.body.includes(agentMarker(ID)))).toBe(true);
     for (const n of [100, 101]) expect(w.item(n).store.get("reviewAgent")).toBe(ID);
     expect(w.fires).toEqual([triageOf(100), triageOf(101)]);
     expect(notes(w)).toEqual(["🤖 Raised #100, and sent it to build triage.\n🤖 Raised #101, and sent it to build triage."]);
     expect(pending(w)).toBe(false);
     expect(await last(w)).toEqual({ event: "agent_issue_proposed", effect: { kind: "noop", agent: ID, issues: [100, 101] }, dropped: null });
     expect(record(w)).toMatchObject({ raises: 2, openIssues: [100, 101], lastOutcome: { outcome: "agent_issue_proposed" } });
-    expect(await comment(w, two), "its other carrier").toMatchObject({ outcome: "deduped" });
-    expect(w.created).toHaveLength(2);
   });
 
   it("an issue GitHub doesn't serve yet still counts as open: a three-item report with openIssues 5 raises all three", async () => {
@@ -375,10 +365,9 @@ describe("several issues in one report", () => {
     await signal(w, two);
     // As if the last step had been lost; and the cap has room by now.
     w.agent().store.set("pendingFire", run);
-    w.agent().store.delete(`appliedOutcome:${ROUTINES.AGENT}`);
     w.agentsJson = JSON.stringify([{ id: ID, schedule: 6, budget: ROOMY }]);
     at("2026-12-28T07:10:00Z");
-    await comment(w, two);
+    await signal(w, two);
     expect(w.created).toHaveLength(1);
     expect(notes(w)).toHaveLength(1);
     expect(await last(w)).toMatchObject({ effect: { issues: [100], refused: expect.stringContaining("raisesPerDay") } });
@@ -480,8 +469,6 @@ describe("a proposal that isn't valid ends the run as agent_noop: logged, nothin
 
   it.each([
     ["gone from agents.json", (w: World) => void (w.agentsJson = "[]"), "isn't in agents.json"],
-    ["whose home issue was closed", (w: World) => void (w.items[0]!.state = "closed"), "home issue is closed"],
-    ["whose home issue lost its marker", (w: World) => void (w.items[0]!.body = "x"), "doesn't carry"],
   ])("an agent %s", async (_n, change, why) => {
     const w = await running();
     change(w);
@@ -490,29 +477,6 @@ describe("a proposal that isn't valid ends the run as agent_noop: logged, nothin
     expect(await last(w)).toMatchObject({ event: "agent_noop", effect: { reason: expect.stringContaining(why) } });
   });
 
-  it("a report on a home issue that lost its marker is not handed over, even if it names an agent", async () => {
-    const w = await running();
-    w.items[0]!.body = "x";
-    const answer = await post(w, "/", {
-      deliveryId: "d-nomarker",
-      owner: OWNER,
-      repo: REPO,
-      issueNumber: HOME,
-      payload: {
-        action: "issue_comment.created",
-        sender: { login: "octo", type: "User" },
-        comment: {
-          body: `<!-- agent-outcome:${ROUTINES.AGENT} -->\n\`\`\`json\n${JSON.stringify(proposal())}\n\`\`\``,
-          author_association: "NONE",
-          user_type: "User",
-          created_at: new Date().toISOString(),
-        },
-        issue: { state: "open", is_pr: false },
-      },
-    });
-    expect(answer.outcome).not.toBe("handed_to_agent");
-    expect(w.created).toEqual([]);
-  });
 
   it("agents.json can't be read: an error, and the report can be sent again", async () => {
     const w = await running();
@@ -532,38 +496,38 @@ describe("agent_noop", () => {
     expect(pending(w)).toBe(false);
     expect(w.comments).toEqual([]);
     expect(await last(w)).toEqual({ event: "agent_noop", effect: { kind: "noop", agent: ID, reason: "r".repeat(500) }, dropped: null });
-    expect(record(w)).toMatchObject({ homeIssue: HOME, raises: 0, openIssues: [], lastOutcome: { outcome: "agent_noop", reason: "r".repeat(500) } });
+    expect(record(w)).toMatchObject({ raises: 0, openIssues: [], lastOutcome: { outcome: "agent_noop", reason: "r".repeat(500) } });
   });
 });
 
-describe("only the answer to the Worker's own fire counts", () => {
-  it("no run out: dropped and logged", async () => {
-    const w = world([home()]);
-    await w.turn(true);
-    expect(await comment(w, proposal())).toMatchObject({ outcome: "dropped_no_rule" });
-    expect(w.created).toEqual([]);
-    expect(await last(w)).toMatchObject({ event: "agent_issue_proposed", dropped: expect.stringContaining("not the answer to a fire") });
+describe("a report in a comment never counts", () => {
+  it.each([
+    ["an issue left with the agent's label and marker", LEFTOVER],
+    ["any other issue", 8],
+  ])("on %s: dropped and logged there, and the run is still out", async (_n, issue) => {
+    const w = await running({ items: [leftover(), { number: 8, labels: [LABELS.AI_BLOCKED] }] });
+    for (const outcome of [proposal(), { outcome: "agent_noop", agent: ID, reason: "x" }]) {
+      w.item(issue).store.clear(); // each its own delivery
+      expect(await comment(w, outcome, { issue })).toMatchObject({ outcome: "dropped_no_rule" });
+    }
+    expect((await w.log(issue)).map((r) => [r.event, r.dropped_reason !== null])).toEqual([["agent_issue_proposed", true], ["agent_noop", true]]);
+    expect([w.created, w.comments, notes(w)]).toEqual([[], [], []]);
+    expect(pending(w)).toBe(true);
   });
 
-  it("a comment from before this fire (an earlier run's, delivered late): dropped, and the run is still out", async () => {
-    const w = await running();
-    expect(await comment(w, proposal(), { createdAt: "2026-12-27T05:20:00Z" })).toMatchObject({ outcome: "dropped_no_rule" });
+  it("not even where an earlier version's run is still tracked on that issue", async () => {
+    const w = world([leftover()]);
+    await w.turn(true);
+    w.item(LEFTOVER).store.set("pendingFire", { owner: OWNER, repo: REPO, issueNumber: LEFTOVER, run: ROUTINES.AGENT, agent: ID, firedAt: Date.now() });
+    expect(await comment(w, proposal())).toMatchObject({ outcome: "dropped_no_rule" });
     expect(w.created).toEqual([]);
-    expect(pending(w)).toBe(true);
   });
 
   it("an author without write access: ignored", async () => {
-    const w = await running();
-    for (const association of ["NONE", "CONTRIBUTOR"]) expect(await comment(w, proposal(), { id: association, association })).toMatchObject({ outcome: "no_event" });
+    const w = await running({ items: [leftover()] });
+    for (const association of ["NONE", "CONTRIBUTOR"]) expect(await comment(w, proposal(), { association })).toMatchObject({ outcome: "no_event" });
     expect(w.created).toEqual([]);
     expect(pending(w)).toBe(true);
-  });
-
-  it("an issue that isn't a home issue: no rule", async () => {
-    const w = await running();
-    w.items[0]!.labels = [LABELS.AI_READY];
-    expect(await comment(w, proposal())).toMatchObject({ outcome: "dropped_no_rule" });
-    expect(w.created).toEqual([]);
   });
 });
 
@@ -576,12 +540,12 @@ describe("a report counts only with its own run's log_token", () => {
     mintLogToken(SIGNAL_SECRET, { owner: OWNER, repo: REPO, agent: ID, routine: ROUTINES.AGENT, ...over }, 60, Date.now(), jti);
   const runId = (w: World) => (w.agent().store.get("pendingFire") as { jti: string }).jti;
 
-  it("the shared token alone is refused, on the agent's DO and on the home issue's, and logged", async () => {
+  it("the shared token alone is refused, on the agent's DO and on an issue's, and logged", async () => {
     const w = await running();
     const refused = { outcome: "agent_token_refused", reason: "an agent's outcome needs its run's log_token" };
     for (const outcome of [proposal(), { outcome: "agent_noop", agent: ID, reason: "x" }]) {
       expect(await signal(w, outcome, { bearer: SIGNAL_SECRET })).toEqual(refused);
-      expect(await signal(w, outcome, { bearer: SIGNAL_SECRET, agent: "", issue: HOME })).toEqual(refused);
+      expect(await signal(w, outcome, { bearer: SIGNAL_SECRET, agent: "", issue: LEFTOVER })).toEqual(refused);
     }
     nothingHappened(w);
     expect((await w.log(0)).at(-1)).toMatchObject({ event: "agent_noop", dropped_reason: expect.stringContaining("needs its run's log_token") });
@@ -667,43 +631,18 @@ describe("a report counts only with its own run's log_token", () => {
 });
 
 describe("the agent's own DO", () => {
-  it("holds the run and the record; the home issue's DO holds neither, whichever way the report comes", async () => {
+  it("holds the run and the record, with no issue number", async () => {
     const w = await running();
-    expect(w.item(HOME).store.has("pendingFire")).toBe(false);
-    expect(w.agent().store.get("pendingFire")).toMatchObject({ run: ROUTINES.AGENT, agent: ID, issueNumber: HOME });
-    await comment(w, proposal());
+    expect(w.agent().store.get("pendingFire")).toMatchObject({ run: ROUTINES.AGENT, agent: ID, issueNumber: 0 });
+    await signal(w, proposal());
     expect(record(w)).toMatchObject({ raises: 1, openIssues: [RAISED] });
-    expect([...w.item(HOME).store.keys()].filter((k) => !k.startsWith("seen:"))).toEqual([]);
-  });
-
-  it("an outcome the home issue's DO applied before agents had their own doesn't dedupe a new run's", async () => {
-    const w = await running();
-    w.item(HOME).store.set(`appliedOutcome:${ROUTINES.AGENT}`, { run: ROUTINES.AGENT, firedAt: 1, outcome: "agent_noop" });
-    expect(await comment(w, { outcome: "agent_noop", agent: ID, reason: "nothing" })).toMatchObject({ outcome: "applied" });
     expect(pending(w)).toBe(false);
-  });
-
-  it("a run the home issue's DO fired before that still ends there", async () => {
-    const w = world([home()]);
-    await w.turn(true);
-    w.item(HOME).store.set("pendingFire", { owner: OWNER, repo: REPO, issueNumber: HOME, run: ROUTINES.AGENT, agent: ID, firedAt: Date.now() });
-    expect(await comment(w, { outcome: "agent_noop", agent: ID, reason: "nothing" })).toMatchObject({ outcome: "applied" });
-    expect(w.item(HOME).store.has("pendingFire")).toBe(false);
-    expect(w.agentSaid, "not handed over").toBeNull();
-  });
-
-  it("a report naming another agent goes to the agent whose home issue it is, which refuses it", async () => {
-    const w = await running();
-    await comment(w, proposal({ agent: "other" }));
-    expect(w.created).toEqual([]);
-    expect(record(w).lastOutcome).toMatchObject({ outcome: "agent_noop", reason: expect.stringContaining("it is for the agent other") });
-    expect(w.agent("other").store.size).toBe(0);
   });
 
   it("CAP_OVERRIDES_JSON's agentRaisesPerDay (the e2e sandbox) replaces the agent's own cap, on that repo only", async () => {
     for (const [repo, raised] of [[`${OWNER}/${REPO}`, 1], [`${OWNER}/other`, 0]] as const) {
       const w = await running({ env: { CAP_OVERRIDES_JSON: JSON.stringify({ [repo]: { agentRaisesPerDay: 9 } }) } });
-      w.agent().store.set(`agentRecord:${ID}`, { date: "2026-12-28", raises: 1, openIssues: [], homeIssue: HOME, lastOutcome: null });
+      w.agent().store.set(`agentRecord:${ID}`, { date: "2026-12-28", raises: 1, openIssues: [], lastOutcome: null });
       await signal(w, proposal());
       expect(w.created, repo).toHaveLength(raised);
     }
@@ -715,33 +654,26 @@ describe("the watchdog", () => {
     const w = await running();
     at("2026-12-28T05:45:00Z");
     await w.agent().it.alarm();
-    expect(record(w)).toMatchObject({ homeIssue: HOME, lastOutcome: { outcome: "watchdog_expired", at: "2026-12-28T05:45:00.000Z" } });
+    expect(record(w)).toMatchObject({ lastOutcome: { outcome: "watchdog_expired", at: "2026-12-28T05:45:00.000Z" } });
   });
 
-  it("raises the issue from the comment, if only its webhook was lost", async () => {
+  it("looks for no comment: the run has no issue to have posted one on", async () => {
     const w = await running();
-    w.posted = [
-      {
-        body: `<!-- agent-outcome:${ROUTINES.AGENT}-${ID} -->\n\`\`\`json\n${JSON.stringify(proposal())}\n\`\`\``,
-        created_at: "2026-12-28T05:20:00Z",
-        author_association: "MEMBER",
-        user: { login: "octo", type: "User" },
-      },
-    ];
+    w.posted = [{ body: `<!-- agent-outcome:${ROUTINES.AGENT} -->\n\`\`\`json\n${JSON.stringify(proposal())}\n\`\`\``, created_at: "2026-12-28T05:20:00Z", author_association: "MEMBER", user: { login: "octo", type: "User" } }];
     at("2026-12-28T05:45:00Z");
     await w.agent().it.alarm();
-    expect(w.created).toHaveLength(1);
-    expect(record(w).lastOutcome).toMatchObject({ outcome: "agent_issue_proposed" });
+    expect(w.created).toEqual([]);
+    expect(record(w).lastOutcome).toMatchObject({ outcome: "watchdog_expired" });
   });
 });
 
-describe("triggered runs are one at a time on a home issue", () => {
+describe("triggered runs are one at a time per agent and repo", () => {
   const FIRE = `route=${ROUTINES.AGENT} agent=${ID} repo=${OWNER}/${REPO}`;
   /** The PR the run that is out was fired for. */
   const outFor = (w: World) => (w.agent().store.get("pendingFire") as { trigger?: { pr: number } } | undefined)?.trigger?.pr;
   /** A scheduled run is out, and the agent also has a pr_merged trigger. */
   async function busy(): Promise<World> {
-    const w = world([home()]);
+    const w = world([]);
     w.agentsJson = JSON.stringify([{ id: ID, schedule: 6, trigger: { event: "pr_merged", base: "dev" } }]);
     await w.turn(true);
     await w.scheduler.alarm();
@@ -754,7 +686,7 @@ describe("triggered runs are one at a time on a home issue", () => {
   beforeEach(() => void (minute = 10));
   const tick = () => at(`2026-12-28T05:${String(++minute).padStart(2, "0")}:00Z`);
   const merged = (w: World, pr: number) =>
-    post(w, "/", { deliveryId: `d-${pr}:agent:${ID}`, owner: OWNER, repo: REPO, issueNumber: HOME, agent: ID, payload: { action: "orchestrator.agent_triggered", agent: ID, agentTrigger: { pr, title: "t" } } }, w.agent());
+    post(w, "/", { deliveryId: `d-${pr}:agent:${ID}`, owner: OWNER, repo: REPO, issueNumber: 0, agent: ID, payload: { action: "orchestrator.agent_triggered", agent: ID, agentTrigger: { pr, title: "t" } } }, w.agent());
 
   it("a trigger while a run is out is held, not fired; the run's outcome fires it", async () => {
     const w = await busy();
@@ -774,8 +706,6 @@ describe("triggered runs are one at a time on a home issue", () => {
     await signal(w, { outcome: "agent_noop", agent: ID, reason: "scheduled run done" });
     expect(w.fires).toEqual([FIRE]);
     expect(outFor(w)).toBe(50);
-    tick();
-    await comment(w, { outcome: "agent_noop", agent: ID, reason: "scheduled run done" }); // the first run's other carrier
     tick();
     await signal(w, { outcome: "agent_noop", agent: ID, reason: "PR 50 done" });
     expect(w.fires).toEqual([FIRE, FIRE]);
@@ -799,28 +729,15 @@ describe("triggered runs are one at a time on a home issue", () => {
     mute();
     w.fireStatus = 403;
     await merged(w, 50);
-    expect((await w.log(HOME)).some((r) => r.dropped_reason?.startsWith("fire refused"))).toBe(true);
+    expect((await w.log(0)).some((r) => r.dropped_reason?.startsWith("fire refused"))).toBe(true);
     expect(w.comments).toEqual([]);
   });
 
-  it("the run's other carrier (its comment, after the signal) is that run's: it doesn't end the run released after it", async () => {
-    const w = await busy();
-    await merged(w, 50);
-    tick();
-    await signal(w, { outcome: "agent_noop", agent: ID, reason: "scheduled run done" });
-    expect(outFor(w)).toBe(50);
-    tick();
-    expect(await comment(w, { outcome: "agent_noop", agent: ID, reason: "scheduled run done" })).toMatchObject({ outcome: "deduped" });
-    expect(outFor(w), "run 50 is still out").toBe(50);
-    tick();
-    await signal(w, { outcome: "agent_noop", agent: ID, reason: "PR 50 done" });
-    expect(pending(w)).toBe(false);
-  });
 
   it("an outcome over a cap releases the next held trigger too", async () => {
     const w = await busy();
     await merged(w, 50);
-    w.agent().store.set(`agentRecord:${ID}`, { date: "2026-12-28", raises: 99, openIssues: [], homeIssue: HOME, lastOutcome: null });
+    w.agent().store.set(`agentRecord:${ID}`, { date: "2026-12-28", raises: 99, openIssues: [], lastOutcome: null });
     tick();
     await signal(w, proposal());
     expect(record(w).lastOutcome).toMatchObject({ outcome: "agent_cap_refused" });
@@ -851,7 +768,7 @@ describe("triggered runs are one at a time on a home issue", () => {
     expect(w.fires).toEqual([]);
     expect(res.errors).toEqual([]);
     expect(res.skipped).toEqual([expect.stringContaining("an agent run is already out")]);
-    expect((await w.log(0)).map((r) => [r.event, r.dropped_reason])).toContainEqual(["agent_skipped", "an agent run is already out on this home issue"]);
+    expect((await w.log(0)).map((r) => [r.event, r.dropped_reason])).toContainEqual(["agent_skipped", "an agent run is already out on this repo"]);
     // The day wasn't used up: once the run ends, the next pass fires it.
     at("2026-12-29T05:15:00Z");
     await signal(w, { outcome: "agent_noop", agent: ID, reason: "PR 50 done" });

@@ -6,7 +6,7 @@
 // a repeat or a crash raises each issue once; only a crash mid-create looks on GitHub (finishCreating).
 // What the Worker has to say about a run goes there too (AgentRecord's `notes`): only the raised issue is written to GitHub.
 
-import { capsOf, copenhagen, homeMarker, raisedBody, raisedBy, type Agent } from "@orchestrator/graph/agents";
+import { agentMarker, capsOf, copenhagen, raisedBody, type Agent } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
@@ -22,61 +22,34 @@ import {
   type CoordinateInput,
   type CoordinateResult,
   type Deps,
-  type IssueRef,
   type PendingFire,
 } from "./types";
 import { applyEvent, deriveState } from "./apply";
 import { triageRaisedIssue } from "./build-triage";
 import { trustedAuthor } from "./release";
 import { releaseAfterRun } from "./agent-trigger";
-import { reportedOutcome } from "./outcome-dedupe";
 
 type Proposal = Extract<Outcome, { outcome: "agent_issue_proposed" }>;
 type AgentEvent = typeof EVENTS.AGENT_ISSUE_PROPOSED | typeof EVENTS.AGENT_NOOP;
 /** One accepted report: the run it ends, and the agent the Worker fired it for. */
 type Report = { deps: Deps; input: CoordinateInput; labels: string[]; agent: string; pending: PendingFire; reported: string };
 
-/** A raise run's report arrives on the agent's home issue, but the run is in the agent's own DO: hands it over there, and
- * says whose it was. Null when it is for this DO: any other event, one that is in the agent's DO already, or the answer to
- * a run this issue's own DO still tracks (fired before agents had their own). */
-export async function handToAgent(deps: Deps, input: CoordinateInput): Promise<CoordinateResult | null> {
-  if (input.agent) return null;
-  const reported = reportedOutcome(input.payload)?.outcome;
-  if (reported !== "agent_issue_proposed" && reported !== "agent_noop") return null;
-  if (!(await deps.getLabels(input.owner, input.repo, input.issueNumber)).includes(LABELS.AI_AGENT)) return null;
-  if ((await deps.getPendingFire())?.run === ROUTINES.AGENT) return null;
-  // Whose home it is, by its marker only: the report's own agent field is the commenter's word, and this runs before trustedAuthor.
-  const home = await deps.getIssue(input.owner, input.repo, input.issueNumber);
-  const agent = raisedBy(home?.body ?? "");
-  if (!agent) return null;
-  await deps.forward({ owner: input.owner, repo: input.repo, issueNumber: input.issueNumber }, input.payload, input.deliveryId, agent);
-  return { outcome: "handed_to_agent", agent };
-}
-
-/** agent_issue_proposed or agent_noop: accepted only on the home issue, from a trusted author, as the answer to the Worker's own fire. */
+/** agent_issue_proposed or agent_noop: accepted only in the agent's own DO, where its run's signal comes (routine-signal.ts), as the answer to the Worker's own fire. On an issue, a comment that reports one is dropped. */
 export async function agentReported(deps: Deps, input: CoordinateInput, event: AgentEvent, labels: string[]): Promise<CoordinateResult> {
   const outcome = parseOutcomeArtifact(input.payload.comment?.body);
   if (outcome?.outcome !== "agent_issue_proposed" && outcome?.outcome !== "agent_noop") return { outcome: "no_event" };
   if (!(await trustedAuthor(deps, input))) return { outcome: "no_event" };
-  // Anywhere but a home issue the table has no rule: dropped and logged. In
-  // shadow nothing is raised, and the row says what came.
+  // On an issue the table has no rule: dropped and logged. In shadow nothing
+  // is raised, and the row says what came.
   if (deriveState(labels) !== LABELS.AI_AGENT || depsFor(deps, event).mode === "shadow") return applyEvent(deps, input, event, labels);
 
-  const pending = await deps.getPendingFire();
-  if (!pending?.agent || !answers(input, pending)) return dropUnasked(deps, input, event);
+  // Only the agent's own DO: an issue left with the label by an earlier version is no longer where its runs report.
+  const pending = input.agent ? await deps.getPendingFire() : null;
+  if (!pending?.agent || pending.run !== ROUTINES.AGENT || pending.deferUntil !== undefined) return dropUnasked(deps, input, event);
   const report: Report = { deps, input, labels, agent: pending.agent, pending, reported: outcome.outcome };
 
   if (outcome.outcome === "agent_noop") return noop(report, outcome.reason);
   return proposed(report, outcome);
-}
-
-/** Whether a report can be the answer to this fire: an agent's run is out, and a
- * comment was made since it was fired (GitHub's times are whole seconds), not
- * a late redelivery of an earlier run's. */
-function answers(input: CoordinateInput, pending: PendingFire): boolean {
-  if (pending.run !== ROUTINES.AGENT || pending.deferUntil !== undefined) return false;
-  const madeAt = Date.parse(input.payload.comment?.created_at ?? "");
-  return Number.isNaN(madeAt) || pending.firedAt === undefined || madeAt + 1000 > pending.firedAt;
 }
 
 async function dropUnasked(deps: Deps, input: CoordinateInput, event: AgentEvent): Promise<CoordinateResult> {
@@ -90,22 +63,19 @@ async function dropUnasked(deps: Deps, input: CoordinateInput, event: AgentEvent
     event,
     toEffect: null,
     run: ROUTINES.AGENT,
-    droppedReason: "not the answer to a fire: no agent run is out on this home issue",
+    droppedReason: "not the answer to a fire: an agent's outcome counts only as its own run's signal",
     mode: "enforce",
   });
   return { outcome: "dropped_no_rule", from: LABELS.AI_AGENT, event };
 }
 
 async function proposed(report: Report, proposal: Proposal): Promise<CoordinateResult> {
-  const { deps, input, agent } = report;
+  const { deps, agent } = report;
   if (proposal.agent !== agent) return noop(report, `proposal refused: it is for the agent ${proposal.agent}, and this run is ${agent}'s`);
   const config = await deps.agentConfig(agent);
   if (!config) return noop(report, `proposal refused: ${agent} isn't in agents.json`);
-  const home = await deps.getIssue(input.owner, input.repo, input.issueNumber);
-  if (home?.state !== "open") return noop(report, "proposal refused: the home issue is closed");
-  if (!home.body.includes(homeMarker(agent))) return noop(report, `proposal refused: the home issue doesn't carry ${agent}'s marker`);
 
-  const record = await finishCreating(report, await recordOf(deps, input, agent));
+  const record = await finishCreating(report, await recordOf(deps, agent));
   return raiseAll(report, record, config, "issues" in proposal ? proposal.issues : [proposal]);
 }
 
@@ -210,7 +180,7 @@ async function finishCreating({ deps, input, agent }: Report, record: AgentRecor
   const raises = raisesOf(record);
   const raise = raises.find((r) => r.state === "creating"); // at most one: nothing is created after it
   if (!raise) return record;
-  const found = await deps.findRaisedIssue(input.owner, input.repo, raise.title, homeMarker(agent));
+  const found = await deps.findRaisedIssue(input.owner, input.repo, raise.title, agentMarker(agent));
   if (found === null) return record;
   const created = withRaises(counted(record, found), raises.map((r) => (r === raise ? { ...r, state: "created", issueNumber: found } : r)));
   await deps.setAgentRecord(agent, created);
@@ -260,14 +230,14 @@ async function startTriage({ deps, input }: Report, issue: number): Promise<stri
 
 /** Nothing to raise (a malformed proposal reads as that too): logged. A proposal refused here is also noted. */
 async function noop(report: Report, reason: string): Promise<CoordinateResult> {
-  const kept = await recordOf(report.deps, report.input, report.agent);
+  const kept = await recordOf(report.deps, report.agent);
   const record = report.reported === "agent_issue_proposed" ? noted(kept, `🛑 The \`${report.agent}\` agent's report raised nothing: ${reason}.`) : kept;
   return end(report, EVENTS.AGENT_NOOP, record, { outcome: "agent_noop", reason }, { reason });
 }
 
 /** The run is over: its outcome on the record, then the rule, which clears the pending fire and logs `detail`. */
 async function end(
-  { deps, input, labels, agent, pending, reported }: Report,
+  { deps, input, labels, agent }: Report,
   event: AgentEvent,
   record: AgentRecord,
   last: Omit<AgentLastOutcome, "at">,
@@ -275,12 +245,8 @@ async function end(
 ): Promise<CoordinateResult> {
   await deps.setAgentRecord(agent, { ...record, lastOutcome: { ...last, at: new Date().toISOString() } });
   const result = await applyEvent(deps, input, event, labels, { agent, ...detail });
-  // The run is over: the next held trigger (a PR merged while it ran) may fire now. The outcome's other carrier is
-  // still to come; remembered against the fire it came from, it isn't taken for the next run's answer.
-  if (result.outcome === "applied") {
-    const next = await releaseAfterRun(deps, input, labels, agent);
-    if (next !== null) await deps.setAppliedOutcome(ROUTINES.AGENT, { run: ROUTINES.AGENT, firedAt: pending.firedAt ?? null, outcome: reported, releasedFire: next });
-  }
+  // The run is over: the next held trigger (a PR merged while it ran) may fire now.
+  if (result.outcome === "applied") await releaseAfterRun(deps, input, labels, agent);
   return result;
 }
 
@@ -291,26 +257,25 @@ const noted = (record: AgentRecord, text: string): AgentRecord => ({
 });
 
 /** A note on the agent's record about its run: what an issue's own run gets as a comment (routine-signal.ts's blocked). */
-export async function noteOnAgent(deps: Deps, home: IssueRef, agent: string, text: string): Promise<void> {
-  await deps.setAgentRecord(agent, noted(await recordOf(deps, home, agent), text));
+export async function noteOnAgent(deps: Deps, agent: string, text: string): Promise<void> {
+  await deps.setAgentRecord(agent, noted(await recordOf(deps, agent), text));
 }
 
 /** The agent's record for today: a new Copenhagen date starts its raises at 0. */
-async function recordOf(deps: Deps, home: IssueRef, agent: string): Promise<AgentRecord> {
+async function recordOf(deps: Deps, agent: string): Promise<AgentRecord> {
   const { date } = copenhagen(Date.now());
   const kept = await deps.getAgentRecord(agent);
   return {
     openIssues: [],
     lastOutcome: null,
     ...kept,
-    homeIssue: home.issueNumber,
     date,
     raises: kept?.date === date ? kept.raises : 0,
   };
 }
 
 /** The watchdog ended the agent's run (watchdog.ts): it reported nothing. */
-export async function recordAgentExpired(deps: Deps, home: IssueRef, agent: string): Promise<void> {
-  const record = await recordOf(deps, home, agent);
+export async function recordAgentExpired(deps: Deps, agent: string): Promise<void> {
+  const record = await recordOf(deps, agent);
   await deps.setAgentRecord(agent, { ...record, lastOutcome: { outcome: "watchdog_expired", at: new Date().toISOString() } });
 }

@@ -8,11 +8,10 @@
 
 import { expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { agentControl, homeMarker, parseAgents } from "@orchestrator/graph/agents";
+import { agentControl, parseAgents } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
-import { agentLine, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, outcomeComment } from "../stub/src/loops";
+import { agentLine, agentScript, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, outcomeComment } from "../stub/src/loops";
 import { runHook } from "./hook";
-import { progress } from "./progress";
 import type { Outcome } from "@orchestrator/graph/outcomes";
 import {
   addLabel,
@@ -66,9 +65,8 @@ const CAP = Number(process.env.E2E_REWORK_CAP ?? 1);
 
 /** For the audit (run.e2e.test.ts): an issue whose label delivery to redeliver, and the two PRs sharing a head. */
 // sweepIssues: every attempt's issue (a retried scenario leaves its first
-// attempt's scripted refusal behind); sweepIssue: the latest. agentHomes: the
-// home issues opened with their label on, which the Worker logs as a person's edit.
-export const runLog: { redeliverIssue?: number; sharedHead?: number[]; manualOverrideIssue?: number; sweepIssue?: number; sweepIssues?: number[]; agentHomes?: number[] } = {};
+// attempt's scripted refusal behind); sweepIssue: the latest.
+export const runLog: { redeliverIssue?: number; sharedHead?: number[]; manualOverrideIssue?: number; sweepIssue?: number; sweepIssues?: number[] } = {};
 
 /** Every issue and PR this run's scenarios created (each registers its own,
  * see scoped()), so the audit judges only the run's items, not whatever
@@ -114,15 +112,20 @@ async function expectStuck(n: number, trigger: string): Promise<Snapshot> {
  * between), each enforced and actually applied. `effect` optionally names
  * a label the row's effect must mention.
  */
-async function expectLogged(n: number, ...want: (string | { event: string; effect?: string; run?: string })[]): Promise<LogRow[]> {
+const expectLogged = (n: number, ...want: Wanted[]): Promise<LogRow[]> => expectRows(`#${n}`, () => transitions(n), want);
+
+type Wanted = string | { event: string; effect?: string; run?: string };
+
+/** The same, over the rows `read` gives; `what` names them in a failure. */
+async function expectRows(what: string, read: () => Promise<LogRow[]>, want: Wanted[]): Promise<LogRow[]> {
   // GitHub can show the outcome a moment before the webhook that logs it has
   // run (found on #251: merged on GitHub, its row a second behind), so give
   // the log a few seconds to catch up before checking it.
   const last = typeof want.at(-1) === "string" ? (want.at(-1) as string) : (want.at(-1) as { event: string }).event;
-  let rows = await transitions(n);
+  let rows = await read();
   for (let tries = 0; tries < 6 && !rows.some((r) => r.event === last); tries++) {
     await sleep(5000);
-    rows = await transitions(n);
+    rows = await read();
   }
   let i = 0;
   for (const w of want) {
@@ -137,9 +140,9 @@ async function expectLogged(n: number, ...want: (string | { event: string; effec
     ) {
       i++;
     }
-    expect(i < rows.length, `#${n} log has ${JSON.stringify(spec)} (in order) — rows: ${rows.map((r) => r.event).join(", ")}`).toBe(true);
-    expect(rows[i]!.mode, `#${n} ${spec.event} row mode`).toBe("enforce");
-    expect(rows[i]!.dropped_reason, `#${n} ${spec.event} row applied`).toBeNull();
+    expect(i < rows.length, `${what} log has ${JSON.stringify(spec)} (in order) — rows: ${rows.map((r) => r.event).join(", ")}`).toBe(true);
+    expect(rows[i]!.mode, `${what} ${spec.event} row mode`).toBe("enforce");
+    expect(rows[i]!.dropped_reason, `${what} ${spec.event} row applied`).toBeNull();
     i++;
   }
   return rows;
@@ -155,118 +158,54 @@ const discussAgent = shippedAgents().find((a) => a.hooks.includes("discuss"))?.i
 /** The agent firedAgent raises issues for, when it also has the review hook. */
 const reviewAgent = shippedAgents()[0]?.hooks.includes("review") ? shippedAgents()[0]!.id : undefined;
 
-/** How long firedAgent and agentHome each wait: two attempts of a failing agent scenario stay well inside the deploy step's timeout. */
+/** How long firedAgent waits: two attempts of a failing agent scenario stay well inside the deploy step's timeout. */
 const AGENT_FIRE_WAIT = 4 * MIN;
 
-type HomeIssue = { number: number; state: string; body: string | null; pull_request?: unknown };
+/** One fire of an agent: whose, the issue that scripts the stub's run, and the log's last row before it. */
+type AgentRun = { id: string; script: number; since: number };
 
-/** Every issue (open or closed) carrying the agent's home marker, oldest first: what the Worker's own lookup sees. */
-async function homesOf(id: string): Promise<HomeIssue[]> {
-  const all: HomeIssue[] = [];
-  // Page until a short page, so no home drops out past the first 100 LABELS.AI_AGENT issues.
-  for (let page = 1; ; page++) {
-    const batch = await gh<HomeIssue[]>(
-      "GET",
-      `/repos/${REPO}/issues?labels=${encodeURIComponent(LABELS.AI_AGENT)}&state=all&sort=created&direction=asc&per_page=100&page=${page}`,
-    );
-    all.push(...batch);
-    if (batch.length < 100) break;
-  }
-  return all.filter((i) => !i.pull_request && i.body?.includes(homeMarker(id))).sort((a, b) => a.number - b.number);
+/** What the log holds of this agent's runs since `since`, oldest first: they have no issue, so their rows are under 0, the repo's own activity. */
+async function agentRows({ id, since }: Pick<AgentRun, "id" | "since">): Promise<LogRow[]> {
+  return (await transitions(0)).filter((r) => r.id > since && (JSON.parse(r.to_effect ?? "{}") as { agent?: string }).agent === id);
 }
 
-/**
- * The agent's home issue, the Worker's own: the first open one (as its lookup
- * picks it). The driver never makes one by hand, since that raced the Worker's
- * own and left it holding every later fire. With none open, the newest closed
- * one (an earlier run's cleanup) is reopened, because the Worker makes none while one
- * exists; with none at all, a forced agent pass makes it.
- */
-async function agentHome(id: string): Promise<number> {
-  const deadline = Date.now() + AGENT_FIRE_WAIT;
-  let last = "no pass ran";
-  for (;;) {
-    const homes = await homesOf(id);
-    const open = homes.find((h) => h.state === "open");
-    if (open) return open.number;
-    if (homes.length > 0) {
-      const closed = homes[homes.length - 1]!;
-      await gh("PATCH", `/repos/${REPO}/issues/${closed.number}`, { state: "open" }).catch((e) => {
-        throw new Error(`could not reopen #${closed.number}, the home of ${id}: ${e instanceof Error ? e.message : e}`);
-      });
-      progress(`#${closed.number} reopened (the agent's home)`);
-      return closed.number;
-    }
-    if (Date.now() >= deadline) throw new Error(`no home issue for ${id} within ${AGENT_FIRE_WAIT / MIN} min; last agent pass: ${last}`);
-    const pass = await forceAgents();
-    last = `fired [${pass.fired.join(", ")}], skipped [${pass.skipped.join(", ")}], errors [${pass.errors.join(", ")}]`;
-    await sleep(5000);
-  }
+const applied = (rows: LogRow[], event: string) => rows.filter((r) => r.event === event && r.dropped_reason === null);
+
+const expectAgentLogged = (run: AgentRun, ...want: Wanted[]): Promise<LogRow[]> => expectRows(`agent ${run.id}`, () => agentRows(run), want);
+
+/** The one issue this run raised, from the log. */
+async function raisedBy(run: AgentRun): Promise<number> {
+  const said = applied(await agentRows(run), "agent_issue_proposed").flatMap((r) => (JSON.parse(r.to_effect ?? "{}") as { issue?: number }).issue ?? []);
+  expect(said, `agent ${run.id}: one issue raised`).toHaveLength(1);
+  return said[0]!;
 }
 
-/** Closes every open home issue of the agents this release ships, the Worker's own included, so none carries over to the next run. */
-export async function closeAgentHomes(): Promise<void> {
-  const failed: string[] = [];
-  for (const { id } of shippedAgents()) {
-    for (const h of (await homesOf(id)).filter((i) => i.state === "open")) {
-      try {
-        await gh("PATCH", `/repos/${REPO}/issues/${h.number}`, { state: "closed", state_reason: "not_planned" });
-        progress(`#${h.number} closed (the agent's home)`);
-      } catch (e) {
-        failed.push(`#${h.number}: ${e instanceof Error ? e.message.split("\n")[0] : e}`); // keep closing the rest
-      }
-    }
-  }
-  if (failed.length) throw new Error(`could not close home issues: ${failed.join("; ")}`);
+/** No home issue is made for an agent (#748): none carrying {@link LABELS.AI_AGENT} was created since `from`. One an earlier version made is older. */
+async function expectNoHomeIssue(from: string): Promise<void> {
+  const labelled = await gh<{ number: number; created_at: string }[]>(
+    "GET",
+    `/repos/${REPO}/issues?labels=${encodeURIComponent(LABELS.AI_AGENT)}&state=all&sort=created&direction=desc&per_page=100`,
+  );
+  expect(labelled.filter((i) => i.created_at >= from).map((i) => `#${i.number}`), "home issues created").toEqual([]);
 }
-
-/** What a home's log and comments held just before firedAgent's fire, so a scenario reads only what this fire added. */
-const beforeFire = new Map<number, { comments: number; watchdogs: number; proposals: number }>();
-const watchdogRows = async (home: number) => (await transitions(home)).filter((r) => r.event === "watchdog_expired").length;
-
-const proposalRows = async (home: number) => (await transitions(home)).filter((r) => r.event === "agent_issue_proposed" && r.dropped_reason === null);
-
-/** The issues the log says were raised since firedAgent's baseline, in order. */
-async function raisedSince(home: number): Promise<number[]> {
-  const baseline = beforeFire.get(home);
-  if (!baseline) throw new Error(`no baseline for #${home}: firedAgent must run first`);
-  return (await proposalRows(home)).slice(baseline.proposals).flatMap((r) => {
-    const { issue } = JSON.parse(r.to_effect ?? "{}") as { issue?: number };
-    return issue ? [issue] : [];
-  });
-}
-
-/** Nothing about a raise run is written to GitHub but the raised issue itself (#746). */
-async function expectNoNewComments(home: number): Promise<void> {
-  expect((await snapshot(home)).comments.slice(beforeFire.get(home)!.comments), `#${home}: no comment about the run`).toEqual([]);
-}
-
-const agentFires = async (home: number) => (await transitions(home)).filter((r) => r.event === "agent_scheduled" && r.dropped_reason === null).length;
 
 /**
  * The first agent in plugins/specialist-agents/agents.json, switched on and
- * fired once on its home issue, which is the Worker's (see agentHome). The hint
- * that scripts the stub's agent is set on the home before the fire that counts,
- * not at the issue's creation: a fire the Worker made on its own (when it made
- * the home) ran without one and is not counted. Gives the home's number.
+ * fired once. The issue that scripts the stub's run is opened before the switch
+ * goes on, so no fire goes out without it (with build triage on, the stub's triage holds that issue too: harmless).
  */
-async function firedAgent(t: Track, hint: string, agentId = shippedAgents()[0]?.id): Promise<number> {
+async function firedAgent(t: Track, hint: string, agentId = shippedAgents()[0]?.id): Promise<AgentRun> {
   const id = agentId;
   if (!id) throw new Error("plugins/specialist-agents/agents.json lists no agent");
+  const from = new Date(Date.now() - 5_000).toISOString().replace(/\.\d+Z$/, "Z");
+  const script = t.n(await openIssue("agent script", `What the stub's ${id} agent does in this scenario.\n\n${agentScript(id)}`, hint));
+  const run: AgentRun = { id, script, since: Math.max(0, ...(await transitions(0)).map((r) => r.id)) };
   await setControl(agentControl(id), true);
   try {
-    const home = await agentHome(id);
-    runItems.add(home);
-    (runLog.agentHomes ??= []).push(home);
-    const current = (await gh("GET", `/repos/${REPO}/issues/${home}`)) as { body: string | null };
-    const body = (current.body ?? "").replace(/\n*<!--\s*e2e:\s*[\w-]+\s*-->/g, "");
-    await gh("PATCH", `/repos/${REPO}/issues/${home}`, { body: `${body}\n\n<!-- e2e: ${hint} -->` });
-    const before = await agentFires(home);
-    beforeFire.set(home, { comments: (await snapshot(home)).comments.length, watchdogs: await watchdogRows(home), proposals: (await proposalRows(home)).length });
     // The other scenarios' builds and the sandbox's shared routine come
     // first, so ask until there's room. The deployed alarm may get there
-    // before this does: a fire it makes after the `before` count above still counts.
-    const fired = async () => (await agentFires(home)) > before;
+    // before this does: a fire it makes counts as well.
+    const fired = async () => applied(await agentRows(run), "agent_scheduled").length > 0;
     // Short: a fault here must not use the deploy step's 45 minutes, even with the retry.
     const deadline = Date.now() + AGENT_FIRE_WAIT;
     let last = "no pass ran";
@@ -275,12 +214,13 @@ async function firedAgent(t: Track, hint: string, agentId = shippedAgents()[0]?.
       last = `fired [${pass.fired.join(", ")}], skipped [${pass.skipped.join(", ")}], errors [${pass.errors.join(", ")}]`;
       if (!(await fired())) await sleep(10_000);
     }
-    // The last pass says why a home issue wasn't fired (a skip reason, an error), which the bare log row doesn't.
-    if (!(await fired())) throw new Error(`#${home}: no agent_scheduled row within ${AGENT_FIRE_WAIT / MIN} min; last agent pass: ${last}`);
-    await expectLogged(home, { event: "agent_scheduled", run: "agent" });
+    // The last pass says why an agent wasn't fired (a skip reason, an error), which the bare log row doesn't.
+    if (!(await fired())) throw new Error(`${id}: no agent_scheduled row within ${AGENT_FIRE_WAIT / MIN} min; last agent pass: ${last}`);
+    await expectAgentLogged(run, { event: "agent_scheduled", run: "agent" });
     // The switch is one of the caps a proposal is checked against, so it stays on until the agent has reported.
-    if (hint === "agent_propose") await expectLogged(home, "agent_scheduled", "agent_issue_proposed");
-    return home;
+    if (hint === "agent_propose") await expectAgentLogged(run, "agent_scheduled", "agent_issue_proposed");
+    await expectNoHomeIssue(from);
+    return run;
   } finally {
     await setControl(agentControl(id), false);
   }
@@ -931,21 +871,15 @@ export const scenarios: Scenario[] = [
   },
   // --- The specialist agents (23-specialist-agents.md) ------------------------
   {
-    name: "agents: switched on -> fired on its home issue, and the watchdog just ends the run",
-    timeoutMs: 10 * MIN + STUCK_WAIT,
+    name: "agents: switched on -> fired with no home issue made, and the watchdog just ends the run",
+    timeoutMs: 6 * MIN + STUCK_WAIT,
     run: () =>
       scoped(async (t) => {
-        const home = await firedAgent(t, "silent");
-        const fires = await agentFires(home);
-        const seen = beforeFire.get(home)!.watchdogs; // an earlier run's row must not end the wait
+        const run = await firedAgent(t, "silent");
         const deadline = Date.now() + STUCK_WAIT;
-        while ((await watchdogRows(home)) <= seen && Date.now() < deadline) await sleep(10_000);
-        expect(await watchdogRows(home), "a new watchdog_expired row").toBeGreaterThan(seen);
-        const rows = await expectLogged(home, "agent_scheduled", "watchdog_expired");
-        expect(rows.filter((r) => r.event === "agent_scheduled" && r.dropped_reason === null), "no fire after the one waited for").toHaveLength(fires);
-        const s = await snapshot(home);
-        expectLabels(s, home, LABELS.AI_AGENT);
-        expect(s.state).toBe("open");
+        while (applied(await agentRows(run), "watchdog_expired").length === 0 && Date.now() < deadline) await sleep(10_000);
+        const rows = await expectAgentLogged(run, "agent_scheduled", "watchdog_expired");
+        expect(applied(rows, "agent_scheduled"), "one fire").toHaveLength(1);
       }),
   },
   {
@@ -955,14 +889,11 @@ export const scenarios: Scenario[] = [
     alone: true,
     run: () =>
       scoped(async (t) => {
-        const home = await firedAgent(t, "agent_noop");
-        const lastApplied = async () => (await transitions(home)).filter((r) => r.dropped_reason === null).at(-1)?.event;
-        const deadline = Date.now() + MIN;
-        while ((await lastApplied()) !== "agent_noop" && Date.now() < deadline) await sleep(5000);
-        expect(await lastApplied(), `#${home}: the report reached the agent's run and ended it`).toBe("agent_noop");
+        const run = await firedAgent(t, "agent_noop");
         // Reported by signal: the stub does so only for a fire that named no issue.
-        await expectNoNewComments(home);
-        expectLabels(await snapshot(home), home, LABELS.AI_AGENT);
+        const rows = await expectAgentLogged(run, "agent_scheduled", "agent_noop");
+        expect(rows.filter((r) => r.dropped_reason === null).at(-1)?.event, "the report ended the run").toBe("agent_noop");
+        expect((await snapshot(run.script)).comments, "nothing about the run on GitHub").toEqual([]);
       }),
   },
   {
@@ -974,19 +905,15 @@ export const scenarios: Scenario[] = [
       scoped(async (t) => {
         await setControl("build_triage", true);
         try {
-          const home = await firedAgent(t, "agent_propose");
-          const said = await raisedSince(home);
-          expect(said, `#${home}: one issue raised`).toHaveLength(1);
-          await expectNoNewComments(home);
-          const raised = t.n(said[0]!);
+          const run = await firedAgent(t, "agent_propose");
+          const raised = t.n(await raisedBy(run));
           // The stub's build-triage holds everything for a person.
           await waitFor(raised, labelsAre(LABELS.AI_BLOCKED), 3 * MIN);
           expect(await labelHistory(raised)).toContain(`+${LABELS.AI_BUILD_TRIAGING}`);
           await expectLogged(raised, { event: "build_triage_requested", run: "build-triage" }, "build_triage_rated");
           const { title, body } = await gh<{ title: string; body: string }>("GET", `/repos/${REPO}/issues/${raised}`);
-          expect(title).toBe(`e2e: proposed from #${home}`);
+          expect(title).toBe(`e2e: proposed from #${run.script}`);
           expect(body).toContain("<!-- specialist-agent:");
-          expectLabels(await snapshot(home), home, LABELS.AI_AGENT);
         } finally {
           await setControl("build_triage", false);
         }
@@ -1012,10 +939,7 @@ export const scenarios: Scenario[] = [
         // Raised the way it happens live: the agent proposes, so the Worker raises the issue and stores the agent's name
         // (since #729 the discussing agent comes from that, not from the body marker). build_triage stays off here, so
         // the raised issue is left as it is for the discussion.
-        const home = await firedAgent(t, "agent_propose", id);
-        const said = await raisedSince(home);
-        expect(said, `#${home}: one issue raised`).toHaveLength(1);
-        const issue = t.n(said[0]!);
+        const issue = t.n(await raisedBy(await firedAgent(t, "agent_propose", id)));
         await setControl(agentControl(id), true);
         try {
           // The stub's proposal body has no hint, and its discuss() says nothing without `discuss`.
@@ -1062,10 +986,7 @@ export const scenarios: Scenario[] = [
     run: () =>
       scoped(async (t) => {
         const id = reviewAgent!;
-        const home = await firedAgent(t, "agent_propose");
-        const said = await raisedSince(home);
-        expect(said, `#${home}: one issue raised`).toHaveLength(1);
-        const raised = t.n(said[0]!);
+        const raised = t.n(await raisedBy(await firedAgent(t, "agent_propose")));
         await setControl(agentControl(id), true);
         try {
           const pr = await trackedPr(t, { title: "review with agent", hint: "review_findings_once", closes: raised, files: { [`notes/${Date.now()}.txt`]: "draft\n" } });

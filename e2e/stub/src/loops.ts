@@ -296,7 +296,10 @@ async function buildTriage(gh: Gh, f: Fire): Promise<Action> {
   return "build_triage_rated";
 }
 
-/** A specialist agent's raise run (its fire named no issue): with its home issue's hint agent_propose it proposes
+/** Marks the issue a scenario opens to script an agent's raise run, which has no issue of its own (index.ts's findScript). */
+export const agentScript = (agent: string): string => `<!-- e2e-agent: ${agent} -->`;
+
+/** A specialist agent's raise run (its fire named no issue): with its script issue's hint agent_propose it proposes
  * one issue, with agent_noop it says there is nothing to raise. Reported by signal only, as post-outcome.sh does for a
  * raise; with any other hint it says nothing, and the watchdog ends the run. */
 async function specialistAgent(f: Fire, hint: string | null, signal?: Signal): Promise<Action> {

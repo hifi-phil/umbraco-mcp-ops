@@ -322,6 +322,15 @@ describe("index.ts fetch() — GET /transitions (the sandbox's log read)", () =>
     expect(bind).toHaveBeenCalledWith("hifi-phil", "mcp-ops-e2e-testing", 7, 1000);
   });
 
+  it("issue 0, the repo's own rows (the agents' runs): the newest ones, oldest first", async () => {
+    const { env, bind, prepare } = logEnv();
+    bind.mockReturnValue({ all: vi.fn(async () => ({ results: [{ id: 9 }, { id: 8 }] as unknown as typeof rows })) });
+    const res = await worker.fetch(get("owner=hifi-phil&repo=mcp-ops-e2e-testing&issue=0"), env);
+    expect(await res.json()).toEqual({ rows: [{ id: 8 }, { id: 9 }] });
+    expect(prepare).toHaveBeenCalledWith(expect.stringContaining("DESC"));
+    for (const bad of ["", "-1", "x"]) expect((await worker.fetch(get(`owner=hifi-phil&repo=mcp-ops-e2e-testing&issue=${bad}`), env)).status, bad).toBe(400);
+  });
+
   it("any repo not in LOG_READ_REPOS -> 403, the DB never read", async () => {
     const { env, prepare } = logEnv();
     const res = await worker.fetch(get("owner=hifi-phil&repo=umbraco-mcp-ops&issue=7"), env);

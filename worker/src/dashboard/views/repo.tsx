@@ -9,12 +9,11 @@ import { Layout } from "./layout";
 
 export type RepoControl = { control: Control; enabled: boolean; row: { updated_by: string; updated_at: string } | null };
 
-/** One agent's record and held triggers (and a home issue while one still exists), as the Scheduler reads them (coordinate/types AgentRecord). */
+/** One agent's record and held triggers, as the Scheduler reads them (coordinate/types AgentRecord). */
 export type AgentStatus = {
-  home: number | null;
   held?: number; // triggers held back by the fire budget
   record: Omit<AgentRecord, "raise"> | null;
-  unavailable?: boolean; // the read failed or the Scheduler had no entry: the record can't be trusted (a known home issue is still linked)
+  unavailable?: boolean; // the read failed or the Scheduler had no entry: the record can't be trusted
 };
 export type AgentRow = { id: string; paused: boolean; status: AgentStatus | null; raisesPerDay: number };
 
@@ -91,7 +90,6 @@ export function RepoPage({
             {agents.map(({ id, paused, status, raisesPerDay }) => {
               const unavailable = status?.unavailable === true;
               const record = status?.record ?? null;
-              const home = record?.homeIssue ?? status?.home ?? null;
               const last = record?.lastOutcome ?? null;
               const raises = record && record.date === today ? record.raises : 0;
               const open = record?.openIssues ?? [];
@@ -102,7 +100,6 @@ export function RepoPage({
                     <div class="control-name">
                       {id} <span class={`tag ${paused ? "quiet" : "positive"}`}>{paused ? "Paused" : "On"}</span>
                     </div>
-                    {home !== null && <div class="sub">Home issue: {link(home)}</div>}
                     {unavailable ? (
                       <div class="sub">Status unavailable: the last read failed, try again shortly.</div>
                     ) : (
