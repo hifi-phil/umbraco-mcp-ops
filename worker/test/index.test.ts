@@ -6,6 +6,7 @@
 // pattern coordinate/*.test.ts already established for this codebase.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mintLogToken } from "../src/work-log";
 import worker, { ANSWER_WITHIN_MS, type Env } from "../src/index";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 
@@ -321,6 +322,15 @@ describe("index.ts fetch() — GET /transitions (the sandbox's log read)", () =>
     expect(bind).toHaveBeenCalledWith("hifi-phil", "mcp-ops-e2e-testing", 7, 1000);
   });
 
+  it("issue 0, the repo's own rows (the agents' runs): the newest ones, oldest first", async () => {
+    const { env, bind, prepare } = logEnv();
+    bind.mockReturnValue({ all: vi.fn(async () => ({ results: [{ id: 9 }, { id: 8 }] as unknown as typeof rows })) });
+    const res = await worker.fetch(get("owner=hifi-phil&repo=mcp-ops-e2e-testing&issue=0"), env);
+    expect(await res.json()).toEqual({ rows: [{ id: 8 }, { id: 9 }] });
+    expect(prepare).toHaveBeenCalledWith(expect.stringContaining("DESC"));
+    for (const bad of ["", "-1", "x"]) expect((await worker.fetch(get(`owner=hifi-phil&repo=mcp-ops-e2e-testing&issue=${bad}`), env)).status, bad).toBe(400);
+  });
+
   it("any repo not in LOG_READ_REPOS -> 403, the DB never read", async () => {
     const { env, prepare } = logEnv();
     const res = await worker.fetch(get("owner=hifi-phil&repo=umbraco-mcp-ops&issue=7"), env);
@@ -422,6 +432,18 @@ describe("index.ts fetch() — POST /routine-signal", () => {
     expect(JSON.parse((init as RequestInit).body as string)).toEqual(heartbeat());
   });
 
+  it("a run with no issue number names its agent -> that agent's own DO on the repo; an invalid id -> 400", async () => {
+    const { env, get, stubFetch } = fakeEnv();
+    stubFetch.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    const idFromName = vi.spyOn(env.ISSUE_COORDINATOR, "idFromName");
+    const signal = { kind: "process", routine: "agent", issue: 0, step: "reading tests" };
+
+    expect((await worker.fetch(routineSignalRequest(heartbeat({ repo: "Forms-Test", agent: "made-up", signal })), env)).status).toBe(200);
+    expect(idFromName).toHaveBeenCalledWith("agent:made-up:hifi-phil/forms-test");
+    expect((await worker.fetch(routineSignalRequest(heartbeat({ agent: "a b", signal })), env)).status).toBe(400);
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
   it("ROUTINE_SIGNAL_SECRET set, no/wrong Authorization header -> 401, never reaches the DO", async () => {
     const { env, get } = fakeEnv({ ROUTINE_SIGNAL_SECRET: "shh" });
 
@@ -444,6 +466,20 @@ describe("index.ts fetch() — POST /routine-signal", () => {
     );
     expect(res.status).toBe(200);
     expect(stubFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("a log_token as the bearer: an agent's reaches the DO for an outcome only; an issue's never does", async () => {
+    const { env, get, stubFetch } = fakeEnv({ ROUTINE_SIGNAL_SECRET: "shh" });
+    const on = { owner: "hifi-phil", repo: "umbraco-mcp-ops", routine: "agent" };
+    const bearer = async (claims: object) => ({ Authorization: `Bearer ${await mintLogToken("shh", claims as never, 60, Date.now(), "id-1")}` });
+    const outcome = { kind: "outcome", routine: "agent", issue: 0, outcome: { outcome: "agent_noop", agent: "made-up", reason: "x" } };
+    const agent = await bearer({ ...on, agent: "made-up" });
+
+    expect((await worker.fetch(routineSignalRequest(heartbeat({ agent: "made-up" }), agent), env)).status).toBe(401);
+    expect((await worker.fetch(routineSignalRequest(heartbeat({ agent: "made-up", signal: outcome }), await bearer({ ...on, item: 412 })), env)).status).toBe(401);
+    expect(get).not.toHaveBeenCalled();
+    expect((await worker.fetch(routineSignalRequest(heartbeat({ agent: "made-up", signal: outcome }), agent), env)).status).toBe(200);
+    expect(JSON.parse((stubFetch.mock.calls[0]![1] as RequestInit).body as string).token).toEqual({ owner: "hifi-phil", repo: "umbraco-mcp-ops", agent: "made-up", jti: "id-1" });
   });
 
   it("no ROUTINE_SIGNAL_SECRET configured -> outcome, blocked and ended are 401, never reach the DO", async () => {

@@ -39,6 +39,10 @@ export const LABEL_JUST_ADDED_BY: Partial<Record<Event, Label>> = {
   [EVENTS.LABELLED_AI_REVIEWING]: LABELS.AI_REVIEWING,
 };
 
+/** The key of a specialist agent's own Durable Object on a repo (the same class as an issue's): its record, pending fire,
+ * held triggers and fired PRs. Lowercased like an issue's key, since GitHub's names are case-insensitive. */
+export const agentKey = (owner: string, repo: string, agent: string): string => `agent:${agent}:${owner}/${repo}`.toLowerCase();
+
 /** A merged PR an event-triggered agent is waiting to be fired for. */
 export type HeldTrigger = { pr: number; title: string };
 
@@ -93,6 +97,9 @@ export type PendingFire = {
   run: string;
   // Which specialist agent an agent fire is for (graph/agents.ts): the fire text names it.
   agent?: string;
+  // The id of the log_token an agent's raise run was fired with (work-log.ts), set by the DO's fireRoutine: only a
+  // report carrying that token is this run's (routine-signal.ts).
+  jti?: string;
   // The merged PR an event-triggered agent fire is for (agent-trigger.ts): the fire text names it as `pr=`.
   trigger?: { pr: number };
   // The specialist agent a review-loop fire asks for a review (agent-review.ts): the fire text names it as `agent=`.
@@ -169,8 +176,9 @@ export const MAX_REVIEW_REWORKS = 3;
 export const MAX_BOT_REVIEW_REWORKS = 3;
 
 /** The loop caps in force for one repo (Deps.caps): the defaults above,
- * unless CAP_OVERRIDES_JSON sets them for it (capsFor). */
-export type Caps = { ciFixAttempts: number; reviewReworks: number; botReviewReworks: number };
+ * unless CAP_OVERRIDES_JSON sets them for it (capsFor). agentRaisesPerDay, only
+ * ever an override, replaces every agent's own raisesPerDay budget there. */
+export type Caps = { ciFixAttempts: number; reviewReworks: number; botReviewReworks: number; agentRaisesPerDay?: number };
 
 export const DEFAULT_CAPS: Caps = {
   ciFixAttempts: MAX_CI_FIX_ATTEMPTS,
@@ -195,10 +203,13 @@ export function capsFor(raw: string | undefined, owner: string, repo: string): C
   const want = `${owner}/${repo}`.toLowerCase();
   const override = Object.entries(map).find(([key]) => key.toLowerCase() === want)?.[1] ?? {};
   const pick = (v: unknown, fallback: number) => (Number.isInteger(v) && (v as number) >= 1 ? (v as number) : fallback);
+  // Not a whole number >= 1: left out, so the agent's own raisesPerDay applies.
+  const raises = Number.isInteger(override.agentRaisesPerDay) && (override.agentRaisesPerDay as number) >= 1 ? (override.agentRaisesPerDay as number) : undefined;
   return {
     ciFixAttempts: pick(override.ciFixAttempts, DEFAULT_CAPS.ciFixAttempts),
     reviewReworks: pick(override.reviewReworks, DEFAULT_CAPS.reviewReworks),
     botReviewReworks: pick(override.botReviewReworks, DEFAULT_CAPS.botReviewReworks),
+    ...(raises === undefined ? {} : { agentRaisesPerDay: raises }),
   };
 }
 
@@ -212,9 +223,6 @@ export type AppliedOutcome = {
   run: string;
   firedAt: number | null;
   outcome: string;
-  // An agent run's outcome applied and the next held trigger was fired at once (agent-trigger.ts): that fire's firedAt.
-  // The outcome's other carrier is still to come, and is this run's, not the next one's.
-  releasedFire?: number;
 };
 
 /** How an agent's last run ended: an outcome it reported, its proposal
@@ -232,24 +240,28 @@ export type AgentRaise = {
   firedAt: number | null; // the fire it answered: one issue per fire and `index`
   index?: number; // its place in the report's `issues`; absent (a record from before lists): 0
   title: string;
-  // triaged: triage asked for, the home-issue line kept in `note`; recorded: that line posted
+  // triaged: triage asked for, its line kept in `note`; recorded: that line is in the record's `notes`
   state: "creating" | "created" | "triaged" | "recorded";
   issueNumber?: number; // from "created" on
-  note?: string; // the home-issue line, from "triaged" on
+  note?: string; // what became of it, from "triaged" on
 };
 
-/** What the Worker keeps per specialist agent, on its home issue's DO: its
+/** What the Worker says about a raise run (raised, refused, over a cap, blocked): kept here, not on GitHub. */
+export type AgentNote = { text: string; at: string };
+export const MAX_AGENT_NOTES = 20;
+
+/** What the Worker keeps per specialist agent and repo, in its own DO (agentKey): its
  * caps' counts and what the dashboard shows. */
 export type AgentRecord = {
   date: string; // the Copenhagen date `raises` counts
   raises: number;
   openIssues: number[]; // the issues it raised, open when last checked (at a proposal)
-  homeIssue: number | null;
   lastOutcome: AgentLastOutcome | null;
   // How far the last report's raises got: `raise` when there is one, `raiseList` when there are more. Read and
   // written through raisesOf and withRaises (agent.ts).
   raise?: AgentRaise;
   raiseList?: AgentRaise[];
+  notes?: AgentNote[]; // newest last, the last MAX_AGENT_NOTES
 };
 
 export type Deps = {
@@ -287,22 +299,21 @@ export type Deps = {
   // that is itself waiting on a hand-off can be asked (as the dashboard's /agent-record is).
   reviewAgentOf(issueNumber: number): Promise<string | null>;
   setReviewAgentOf(issueNumber: number, agent: string): Promise<void>;
-  // The agent's open home issue in this item's repo, or null if it has none (GitHub: its label and marker).
-  agentHome(id: string): Promise<number | null>;
-  // The PR numbers an event-triggered agent was last fired for, newest last, on its home issue (DO storage): the last MAX_TRIGGERED.
+  // The PR numbers an event-triggered agent was last fired for, newest last, in the agent's own DO: the last MAX_TRIGGERED.
   getTriggered(id: string): Promise<number[]>;
   setTriggered(id: string, prs: number[]): Promise<void>;
-  // The triggers held back (by the fire budget, a run already out, or a fire the rules rejected), oldest first, on the agent's home issue (DO storage): the last MAX_TRIGGERED.
+  // The triggers held back (by the fire budget, a run already out, or a fire the rules rejected), oldest first, in the agent's own DO: the last MAX_TRIGGERED.
   getHeld(id: string): Promise<HeldTrigger[]>;
   setHeld(id: string, held: HeldTrigger[]): Promise<void>;
   // Why the repo has no room for an agent fire now (fire-budget.ts), or null when it has. Throws if it can't be read.
   fireBudget(): Promise<string | null>;
-  // The agent's record, on its home issue (DO storage).
+  // The agent's record, in its own DO.
   getAgentRecord(id: string): Promise<AgentRecord | null>;
   setAgentRecord(id: string, record: AgentRecord): Promise<void>;
   // Fires the repo's loop-dispatch routine with this route (routines-client.ts). `agent`: whose run it is, or the specialist that also reviews the PR.
-  // `trigger`: the merged PR an event-triggered agent run is for.
-  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number }): Promise<void>;
+  // `trigger`: the merged PR an event-triggered agent run is for. `noNumber`: an agent's raise run, whose fire text names no
+  // issue, and whose log_token names the agent instead of `issueNumber` (0).
+  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number }, noNumber?: boolean): Promise<void>;
   logTransition(row: TransitionRow): Promise<void>;
   hasSeenDelivery(deliveryId: string): Promise<boolean>;
   markSeenDelivery(deliveryId: string): Promise<void>;
@@ -331,8 +342,9 @@ export type Deps = {
   setReviewReworks(rounds: number): Promise<void>;
   // Hands an event to another item's coordinator (a merged PR to the issues
   // it closes; a release to the issues waiting for one). It runs there, as
-  // that item's own event, deduped on `deliveryId`.
-  forward(ref: IssueRef, payload: WebhookPayload, deliveryId: string): Promise<void>;
+  // that item's own event, deduped on `deliveryId`. With `agent`, it runs in that
+  // agent's own DO instead (agentKey), and `ref`'s issueNumber is 0.
+  forward(ref: IssueRef, payload: WebhookPayload, deliveryId: string, agent?: string): Promise<void>;
   // The open issues or PRs carrying `label` in a repo.
   openWithLabel(owner: string, repo: string, label: string): Promise<number[]>;
   // The open PRs of a repo with their descriptions, for finding whether
@@ -545,6 +557,9 @@ export type CoordinateInput = {
   // What the Worker was doing, when that is what caused this: the watchdog
   // replaying a lost outcome sets it alongside a webhook-shaped payload.
   actor?: Acting["actor"];
+  // Set when this runs in a specialist agent's own DO (agentKey): whose. It has no issue: issueNumber is
+  // then 0, so its rows are logged under the repo's own activity.
+  agent?: string;
 };
 
 export type IssueRef = Pick<CoordinateInput, "owner" | "repo" | "issueNumber">;

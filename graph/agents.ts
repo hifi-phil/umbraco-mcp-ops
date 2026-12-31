@@ -2,8 +2,8 @@
 // know them: one generic thing, "an agent", never a named one. Which agents
 // exist is data: plugins/specialist-agents/agents.json, read by the Worker at
 // run time (worker/src/agents-config.ts) and checked here. An agent works one
-// speciality on a repo that switches it on, fired on a schedule against its
-// own home issue (LABELS.AI_AGENT).
+// speciality on a repo that switches it on, fired on a schedule or by an event;
+// its state is in the Worker, per agent and repo (coordinate/types.ts's agentKey).
 
 export type AgentHook = "raise" | "discuss" | "review";
 /** The caps the Worker keeps an agent to. */
@@ -95,8 +95,8 @@ export const capsOf = (agent: Pick<Agent, "budget">): AgentCaps => ({
   openIssues: agent.budget.openIssues ?? 1,
 });
 
-/** Whose an issue is: carried by an agent's home issue (with LABELS.AI_AGENT) and by every issue it raised. */
-export const homeMarker = (id: string): string => `<!-- specialist-agent:${id} -->`;
+/** Whose an issue is: carried by every issue an agent raised. */
+export const agentMarker = (id: string): string => `<!-- specialist-agent:${id} -->`;
 /** Any agent's marker, however it is spaced: a proposal may not carry one, since the Worker adds the only valid one. */
 export const ANY_AGENT_MARKER = /<!--\s*specialist-agent/i;
 
@@ -111,15 +111,9 @@ export const raisedBy = (body: string): string | null => {
  * don't raise it past that cap, or lower that cap below it. */
 export const MAX_AGENT_REPLIES = 3;
 
-/** The home issue the Worker makes for an agent that has none. */
-export const homeIssue = (id: string): { title: string; body: string } => ({
-  title: `Specialist agent: ${id}`,
-  body: `The \`${id}\` specialist agent runs against this issue, and what it raises is recorded here. Keep it open. (Automatic, from the orchestrator.)\n\n${homeMarker(id)}`,
-});
-
 /** The body of an issue the Worker raises for an agent: the proposed one, and whose it is. */
 export const raisedBody = (id: string, body: string): string =>
-  `${body}\n\n${homeMarker(id)}\nRaised by the \`${id}\` specialist agent (Automatic, from the orchestrator.)`;
+  `${body}\n\n${agentMarker(id)}\nRaised by the \`${id}\` specialist agent (Automatic, from the orchestrator.)`;
 
 const COPENHAGEN = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Copenhagen",

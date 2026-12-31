@@ -118,6 +118,8 @@ describe("formatting", () => {
     expect(effectText('{"kind":"close"}')).toBe("closed");
     expect(effectText('{"kind":"unlabel"}')).toBe("label removed");
     expect(effectText('{"kind":"noop"}')).toBe("no change");
+    expect(effectText('{"kind":"noop","agent":"made-up"}')).toBe("agent made-up");
+    expect(effectText('{"kind":"noop","agent":"made-up","pr":50}')).toBe("agent made-up for PR #50");
     expect(effectText('{"kind":"noop","held":"mode_shadow"}')).toBe("nothing (held: mode_shadow)");
     expect(effectText(`{"kind":"manual","change":"-${LABELS.AI_BLOCKED}"}`)).toBe(`by hand: -${LABELS.AI_BLOCKED}`);
     expect(effectText('{"control":"sweep","enabled":false,"by":"octo"}')).toBe("sweep turned off by octo");

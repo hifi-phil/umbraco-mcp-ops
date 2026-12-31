@@ -17,7 +17,7 @@ export type Signal = (signal: Record<string, unknown>) => Promise<string>;
  * the loop's comments (so only a human's reply starts the next round). */
 export const DISCUSS_SIGNATURE = "<!-- issue-discuss-loop -->";
 
-export type Fire = { route: string; agent?: string; owner: string; repo: string; number: number; logToken?: string };
+export type Fire = { route: string; agent?: string; owner: string; repo: string; number: number; noNumber?: true; logToken?: string };
 
 /** Adds one work-log entry with the fire's log_token, as log-entry.sh would. */
 export type LogEntry = { kind: "journal" | "decision" | "build"; category?: string; refs?: number[]; body: string };
@@ -41,6 +41,7 @@ export type Action =
   | "merge_triage_tiered"
   | "build_triage_rated"
   | "agent_issue_proposed"
+  | "agent_noop"
   | "heartbeat"
   | "completion"
   | "blocked"
@@ -138,7 +139,7 @@ export async function act(gh: Gh, fire: Fire, hint: string | null, signal?: Sign
     case "build-triage":
       return buildTriage(gh, fire);
     case "agent":
-      return specialistAgent(gh, fire, hint);
+      return specialistAgent(fire, hint, signal);
     default:
       return "none";
   }
@@ -295,13 +296,23 @@ async function buildTriage(gh: Gh, f: Fire): Promise<Action> {
   return "build_triage_rated";
 }
 
-/** A specialist agent on its home issue: with the hint agent_propose it proposes
- * one issue; with any other it says nothing, and the watchdog ends the run. */
-async function specialistAgent(gh: Gh, f: Fire, hint: string | null): Promise<Action> {
-  if (hint !== "agent_propose" || !f.agent) return "none";
-  const title = `e2e: proposed from #${f.number}`;
-  await comment(gh, f, outcomeComment("agent", { outcome: "agent_issue_proposed", agent: f.agent, title, body: "An issue the stub agent proposed." }));
-  return "agent_issue_proposed";
+/** Marks the issue a scenario opens to script an agent's raise run, which has no issue of its own (index.ts's findScript). */
+export const agentScript = (agent: string): string => `<!-- e2e-agent: ${agent} -->`;
+
+/** A specialist agent's raise run (its fire named no issue): with its script issue's hint agent_propose it proposes
+ * one issue, with agent_noop it says there is nothing to raise. Reported by signal only, as post-outcome.sh does for a
+ * raise; with any other hint it says nothing, and the watchdog ends the run. */
+async function specialistAgent(f: Fire, hint: string | null, signal?: Signal): Promise<Action> {
+  if (!f.noNumber || !f.agent || !signal) return "none";
+  const report = async (outcome: Outcome) => {
+    const answer = await signal({ kind: "outcome", routine: f.route, issue: 0, outcome });
+    // A refused report still answers 200.
+    if (!answer.includes('"applied"')) throw new Error(`${outcome.outcome} refused: ${answer}`);
+    return outcome.outcome as Action;
+  };
+  if (hint === "agent_noop") return report({ outcome: "agent_noop", agent: f.agent, reason: "e2e stub: nothing to raise" });
+  if (hint !== "agent_propose") return "none";
+  return report({ outcome: "agent_issue_proposed", agent: f.agent, title: `e2e: proposed from #${f.number}`, body: "An issue the stub agent proposed." });
 }
 
 /** merge-triage on a repo with triage switched on: rates every PR tier b, so

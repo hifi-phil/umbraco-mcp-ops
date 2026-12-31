@@ -1,7 +1,7 @@
 // A specialist agent fired by an event on the repo (23-specialist-agents.md),
 // not its schedule: today, a PR merged into the branch its `trigger` names
 // (agents.json: {"event": "pr_merged", "base": "dev"}). The merged PR's item
-// hands each such agent's home issue one `agent_triggered`; the home issue fires
+// hands each such agent's own DO (types.ts's agentKey) one `agent_triggered`, which fires
 // the agent for that PR, once. Which agents exist and what they do on a PR
 // (including which ones need no work) is data and the skill's: nothing here names one.
 
@@ -11,10 +11,10 @@ import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { applyEvent } from "./apply";
 import type { CoordinateInput, CoordinateResult, Deps, HeldTrigger } from "./types";
 
-/** How many fired PR numbers, and how many held triggers, a home issue remembers. */
+/** How many fired PR numbers, and how many held triggers, an agent's DO remembers. */
 export const MAX_TRIGGERED = 200;
 
-/** A PR merged: each agent it triggers has its home issue handed one fire. The home issue dedupes a repeat. One agent's failure is logged and doesn't stop the next; the caller contains the rest (it must not fail the merged PR's other work). */
+/** A PR merged: each agent it triggers has its own DO handed one fire, which dedupes a repeat. One agent's failure is logged and doesn't stop the next; the caller contains the rest (it must not fail the merged PR's other work). */
 export async function handOffAgentTriggers(deps: Deps, input: CoordinateInput): Promise<void> {
   const pr = input.payload.pull_request;
   const base = pr?.base_ref;
@@ -24,15 +24,11 @@ export async function handOffAgentTriggers(deps: Deps, input: CoordinateInput): 
   for (const agent of await triggeredBy(deps, base)) {
     try {
       if (!(await deps.agentSwitchedOn(agent.id))) continue;
-      const home = await deps.agentHome(agent.id);
-      if (home === null) {
-        console.error(`${input.owner}/${input.repo}: ${agent.id} is triggered by PR #${number} but has no open home issue; not fired`);
-        continue;
-      }
       await deps.forward(
-        { owner: input.owner, repo: input.repo, issueNumber: home },
+        { owner: input.owner, repo: input.repo, issueNumber: 0 },
         { action: "orchestrator.agent_triggered", agent: agent.id, agentTrigger: { pr: number, title: pr.title ?? "" } },
         `${input.deliveryId || "worker"}:agent:${agent.id}`,
+        agent.id,
       );
     } catch (e) {
       console.error(`${input.owner}/${input.repo}: handing PR #${number} to ${agent.id} failed; not retried`, e);
@@ -45,7 +41,7 @@ async function triggeredBy(deps: Deps, base: string): Promise<Agent[]> {
   return (await deps.agentsConfig()).filter((a) => a.trigger?.event === "pr_merged" && a.trigger.base === base);
 }
 
-/** The home issue got an agent_triggered: fires the agent for that PR, unless it already was (the last MAX_TRIGGERED are kept), or the agent's trigger or switch has gone. The fire waits (held, behind any older held one) when an agent run is already out on the home issue, the fire budget has no room, or the home issue can't take it now; the end of the run out or the Scheduler's pass fires it. */
+/** The agent's DO got an agent_triggered: fires the agent for that PR, unless it already was (the last MAX_TRIGGERED are kept), or the agent's trigger or switch has gone. The fire waits (held, behind any older held one) when a run of the agent is already out on the repo or the fire budget has no room; the end of the run out or the Scheduler's pass fires it. */
 export async function agentTriggered(deps: Deps, input: CoordinateInput, labels: string[]): Promise<CoordinateResult> {
   const agent = input.payload.agent;
   const trigger = input.payload.agentTrigger;
@@ -62,7 +58,7 @@ export async function agentTriggered(deps: Deps, input: CoordinateInput, labels:
   return fireHeld(deps, input, labels, agent, [...held, next], next);
 }
 
-/** The Scheduler's pass (via the home issue's DO), and the end of a run: fires the next of the agent's held triggers if no run is out and the budget allows. The ones it fired. */
+/** The Scheduler's pass (via the agent's DO), and the end of a run: fires the next of the agent's held triggers if no run is out and the budget allows. The ones it fired. */
 export async function releaseHeld(deps: Deps, input: CoordinateInput, labels: string[], agent: string): Promise<HeldTrigger[]> {
   const held = await deps.getHeld(agent);
   if (held.length === 0 || !deps.enforced(EVENTS.AGENT_TRIGGERED)) return [];
@@ -79,8 +75,8 @@ async function stillTriggers(deps: Deps, agent: string): Promise<boolean> {
 
 /**
  * Fires at most one of `queue` (the held triggers, oldest first, with a new one last): once one is fired its run is out,
- * and the rest stay held until its end. A trigger stays held, in order, while an agent run is out on the home issue, when the budget has no room (or can't be read: unknown is not "none") and when the rules
- * didn't apply the fire (the home issue carries another loop's label); the rest of the queue still gets its turn, so one
+ * and the rest stay held until its end. A trigger stays held, in order, while a run of the agent is out, when the budget has no room (or can't be read: unknown is not "none") and when the rules
+ * didn't apply the fire; the rest of the queue still gets its turn, so one
  * stuck trigger blocks none. One whose agent trigger or switch has gone is dropped, with a log line. Held ones are
  * bounded to MAX_TRIGGERED, oldest dropped with a log line. `fresh` is the trigger this call was made for: the result is
  * its own, and its holding is logged once, here.
@@ -157,13 +153,14 @@ async function fireHeld(deps: Deps, input: CoordinateInput, labels: string[], ag
 }
 
 const BUDGET_UNREADABLE = "fire budget unreadable";
-const RUN_OUT = "an agent run is already out on this home issue";
+/** Why an agent's fire waits while another of its runs on the repo is out. */
+export const RUN_OUT = "an agent run is already out on this repo";
 
 /** How long past its watchdog's due time a pending fire still counts as a run that is out: a watchdog that never came is not a run. */
 const OVERDUE_MS = 10 * 60_000;
 
 /**
- * Whether a watched agent run is out on this home issue. A home issue tracks one pending fire, so a second fire would
+ * Whether a watched run of this agent is out on the repo. The agent's DO tracks one pending fire, so a second fire would
  * replace the first run's and drop its outcome. Not a run: an unwatched fire (a discussion's answer, which nothing
  * expires), and one long past its watchdog's due time (logged, so it doesn't block the agent for good).
  */
@@ -171,7 +168,7 @@ export async function agentRunOut(deps: Deps): Promise<boolean> {
   const pending = await deps.getPendingFire();
   if (pending?.run !== ROUTINES.AGENT || pending.unwatched) return false;
   if (pending.dueAt !== undefined && Date.now() > pending.dueAt + OVERDUE_MS) {
-    console.error(`${pending.owner}/${pending.repo}#${pending.issueNumber}: ${pending.agent ?? "an agent"}'s run is long past its watchdog; not waiting for it`);
+    console.error(`${pending.owner}/${pending.repo}: ${pending.agent ?? "an agent"}'s run is long past its watchdog; not waiting for it`);
     return false;
   }
   return true;
@@ -181,22 +178,12 @@ async function runOutWait(deps: Deps): Promise<string | null> {
   return (await agentRunOut(deps)) ? RUN_OUT : null;
 }
 
-/** An agent run on this home issue has ended (its outcome applied, or the watchdog expired it): fires the next held trigger, if any. Returns the `firedAt` of the run now pending, or null when none is: nothing was held, nothing fired, the fire carries no `firedAt`, or the release failed before any fire went out. A release that throws after its fire went out still returns that fire's `firedAt` (re-read from the pending fire), so the caller records it. Contained: the Scheduler's pass releases it otherwise (while the agent still has a trigger and a switch on). */
-export async function releaseAfterRun(deps: Deps, input: CoordinateInput, labels: string[], agent: string): Promise<number | null> {
+/** The agent's run has ended (its outcome applied, or the watchdog expired it): fires the next held trigger, if any. Contained: the Scheduler's pass releases it otherwise (while the agent still has a trigger and a switch on). */
+export async function releaseAfterRun(deps: Deps, input: CoordinateInput, labels: string[], agent: string): Promise<void> {
   try {
-    if ((await deps.getHeld(agent)).length === 0) return null;
     await releaseHeld(deps, input, labels, agent);
-    const next = await deps.getPendingFire();
-    return next?.run === ROUTINES.AGENT ? (next.firedAt ?? null) : null;
   } catch (e) {
     console.error(`${input.owner}/${input.repo}: releasing ${agent}'s held triggers after its run failed; the Scheduler's pass retries`, e instanceof Error ? e.message : e);
-    // The throw may have come after the fire went out. The ended run's pending fire is already cleared, so an agent fire pending now is the new run's.
-    try {
-      const next = await deps.getPendingFire();
-      return next?.run === ROUTINES.AGENT ? (next.firedAt ?? null) : null;
-    } catch {
-      return null;
-    }
   }
 }
 

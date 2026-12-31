@@ -21,6 +21,15 @@ describe("the log_token", () => {
     });
   });
 
+  it("an agent's raise run names the agent instead of an item; both, or neither, is refused", async () => {
+    const { item: _item, ...rest } = claims;
+    const read = async (c: object) => verifyLogToken(SECRET, await mintLogToken(SECRET, c as never, 60, now, "id-1"), now);
+    const got = await read({ ...rest, agent: "made-up", routine: "agent" });
+    expect(got).toEqual({ owner: "hifi-phil", repo: "umbraco-mcp-ops", agent: "made-up", routine: "agent", exp: now + 60 * 60_000, jti: "id-1" });
+    expect(await read({ ...claims, agent: "made-up" })).toBeNull();
+    expect(await read(rest)).toBeNull();
+  });
+
   it("each fire's token has its own id (its 50-entry cap is its own)", async () => {
     const a = await verifyLogToken(SECRET, await mintLogToken(SECRET, claims, 60, now), now);
     const b = await verifyLogToken(SECRET, await mintLogToken(SECRET, claims, 60, now), now);

@@ -5,7 +5,8 @@
 # run_context: prints "routine owner repo number", or nothing. Which run this
 # is comes from the session itself: the Worker's fire text, the routine's first
 # prompt, carries `route=<routine> [agent=<id>] repo=<owner>/<repo> number=<n>`
-# (routines-client.ts's dispatchText). Found once in the transcript and cached
+# (routines-client.ts's dispatchText). A specialist agent's raise run has no number: it prints
+# "agent owner repo 0 <id>", and its signals name the agent (send). Found once in the transcript and cached
 # per session (from the first user entry only); the last run found is a fallback for a subagent's transcript,
 # which may not carry the line (a routine container runs one fire). A session
 # without one (an interactive session, say) never sends anything.
@@ -24,7 +25,12 @@ run_context() {
     # Only the session's first prompt: a later tool result that quotes a route line
     # (a nested analyzer reading the loop's transcript) isn't this session's run.
     line="$(jq -c 'select(.type == "user")' "$transcript" 2>/dev/null | head -n1 \
-      | grep -o -m1 -E 'route=[a-z-]+( agent=[a-z0-9-]+)? repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+' | head -n1)"
+      | grep -o -m1 -E 'route=[a-z-]+( agent=[a-z0-9-]+)? repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ number=[0-9]+|route=agent agent=[a-z0-9-]+ repo=[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' | head -n1)"
+  fi
+  if [ -n "$line" ] && [ "${line#* number=}" = "$line" ]; then
+    mkdir -p "$STATE" 2>/dev/null || true
+    printf '%s\n' "$line" | sed -E 's/^route=(agent) agent=([a-z0-9-]+) repo=([^/]+)\/([^ ]+)$/\1 \3 \4 0 \2/' | tee "$cache" "$STATE/last-run" 2>/dev/null
+    return
   fi
   if [ -n "$line" ]; then
     local routine owner repo number
@@ -45,14 +51,15 @@ run_context() {
 # run_key <ctx>: the run's name in state-file names.
 run_key() { printf '%s' "$1" | tr -c 'A-Za-z0-9_-' '_'; }
 
-# send <signal-json> <what> <ctx>: POST {owner, repo, signal} to the Worker.
+# send <signal-json> <what> <ctx>: POST {owner, repo, signal} to the Worker, with `agent` for a run with no number.
 # Returns non-zero when it was not sent.
 send() {
-  local signal="$1" what="$2" ctx owner repo body
+  local signal="$1" what="$2" ctx owner repo agent body
   ctx="$3"
   owner="$(printf '%s' "$ctx" | awk '{print $2}')"
   repo="$(printf '%s' "$ctx" | awk '{print $3}')"
-  body="$(jq -cn --arg owner "$owner" --arg repo "$repo" --argjson signal "$signal" '{owner:$owner, repo:$repo, signal:$signal}' 2>/dev/null)"
+  agent="$(printf '%s' "$ctx" | awk '{print $5}')"
+  body="$(jq -cn --arg owner "$owner" --arg repo "$repo" --arg agent "$agent" --argjson signal "$signal" '{owner:$owner, repo:$repo, signal:$signal} + (if $agent == "" then {} else {agent:$agent} end)' 2>/dev/null)"
   [ -n "$body" ] || { log "failed to assemble $what payload — skipping"; return 1; }
   command -v curl >/dev/null 2>&1 || { log "curl not available — cannot send $what"; return 1; }
   local auth=()

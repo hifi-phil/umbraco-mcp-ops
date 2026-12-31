@@ -94,7 +94,6 @@ describe("issue-discuss-loop's comment on an agent's issue", () => {
     ["an agent without the discuss hook", { hooks: ["raise"] }],
     ["an agent that isn't in agents.json", { hooks: null }],
     ["an issue not under discussion", { labels: [LABELS.AI_READY] }],
-    ["an agent's home issue", { labels: [LABELS.AI_AGENT] }],
   ])("not on %s", async (_name, options) => {
     const { d, say, fires } = discussion(options);
     expect(await say(ROUND)).toEqual({ outcome: "no_event" });

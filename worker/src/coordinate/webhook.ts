@@ -9,7 +9,7 @@ import { deriveMergeGateOutcome, failedCheckNames, hardBlockReason } from "@orch
 import { EVENTS, type Event } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { actorOf, depsFor, type CoordinateInput, type CoordinateResult, type Deps, type PullDetails } from "./types";
-import { applyEvent, deriveState } from "./apply";
+import { applyEvent, deriveState, labelsOf } from "./apply";
 import { blockMerge, handToRework, settledGateFacts } from "./merge-gate";
 import { reviewFindings, reviewGate } from "./review-gate";
 import { exportWorkLog, handOffMerged, handOffRelease, handOffReview, prMerged, released } from "./stages";
@@ -17,7 +17,7 @@ import { releaseApproved, retryReleasePublish, trustedAuthor } from "./release";
 import { mergeTriageTiered } from "./merge-triage";
 import { buildTriageAfterDiscussion, buildTriageRated, buildTriageRequest } from "./build-triage";
 import { agentReported } from "./agent";
-import { agentRunOut, agentTriggered, handOffAgentTriggers } from "./agent-trigger";
+import { agentRunOut, agentTriggered, handOffAgentTriggers, RUN_OUT } from "./agent-trigger";
 import { agentDiscussRequest, agentDiscussRequested, agentNeedsPerson, agentPlanAgreed, discussionAgreed } from "./agent-discuss";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { alreadyApplied, logDeduped, rememberApplied, reportedOutcome } from "./outcome-dedupe";
@@ -73,7 +73,10 @@ async function processWebhook(deps: Deps, input: CoordinateInput): Promise<Coord
   // first to apply is remembered against the fire it ended; the second is a
   // logged no-op.
   const reported = reportedOutcome(input.payload);
-  if (reported && (await alreadyApplied(deps, reported))) return logDeduped(deps, input, reported);
+  // An agent's own signal was matched to its run by the token's id already (routine-signal.ts), so it is never the
+  // other carrier: that check could take it for the comment of the run before.
+  const bound = input.actor === "routine-signal" && input.agent !== undefined;
+  if (reported && !bound && (await alreadyApplied(deps, reported))) return logDeduped(deps, input, reported);
   const pending = reported ? await deps.getPendingFire() : null;
   const result = await processEvent(deps, input);
   if (reported && result.outcome === "applied") {
@@ -178,7 +181,7 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   // Fresh, per §3.4/to-github.ts's "never cache" principle -- and the one
   // set labelOps() below must see in full (including a label this event
   // itself just added), even though deriveState() below needs it filtered.
-  let currentLabels = await deps.getLabels(input.owner, input.repo, input.issueNumber);
+  let currentLabels = await labelsOf(deps, input);
   // A comment is a reply only if it was made after LABELS.AI_DISCUSSING was last added:
   // the live labels already hold a label added straight after the comment, which
   // would start a second round alongside the label's own (umbraco-mcp-ops#649).
@@ -459,9 +462,9 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   if (event === EVENTS.MERGE_TRIAGE_TIERED) return mergeTriageTiered(deps, input, currentLabels);
   if (event === EVENTS.AGENT_ISSUE_PROPOSED || event === EVENTS.AGENT_NOOP) return agentReported(deps, input, event, currentLabels);
   if (event === EVENTS.AGENT_TRIGGERED) return agentTriggered(deps, input, currentLabels);
-  // Runs on a home issue are one at a time (agent-trigger.ts): the daily fire waits for a triggered run, and the other way round.
+  // An agent's runs on a repo are one at a time (agent-trigger.ts): the daily fire waits for a triggered run, and the other way round.
   if (event === EVENTS.AGENT_SCHEDULED && (await agentRunOut(deps))) {
-    return { outcome: "held", reason: "an agent run is already out on this home issue" };
+    return { outcome: "held", reason: RUN_OUT };
   }
   if (event === EVENTS.AGENT_DISCUSS_REQUESTED) return agentDiscussRequested(deps, input, currentLabels);
   if (event === EVENTS.DISCUSSION_AGREED) return discussionAgreed(deps, input, currentLabels);

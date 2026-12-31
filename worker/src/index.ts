@@ -13,14 +13,15 @@ import { required } from "./required";
 import { IssueCoordinator } from "./issue-coordinator";
 import { extractItemMeta, extractRoutingInfo, toWebhookPayload, verifySignature, type RoutingInfo } from "./webhook-parse";
 import { openPullsForCommit } from "./github-client";
-import type { CoordinateInput, RoutineSignalInput } from "./coordinate";
+import { isAgentId } from "@orchestrator/graph/agents";
+import { agentKey, type CoordinateInput, type RoutineSignalInput } from "./coordinate";
 
 import { Scheduler } from "./scheduler";
 import { Hono } from "hono";
 import { dashboard } from "./dashboard/app";
 import { upsertMeta } from "./db/items";
 import * as transitions from "./db/transitions";
-import { handleLogAdd, handleLogRead } from "./work-log";
+import { handleLogAdd, handleLogRead, verifyLogToken, type LogClaims } from "./work-log";
 
 export { IssueCoordinator, Scheduler };
 
@@ -169,8 +170,9 @@ async function handleTransitions(request: Request, env: Env, url: URL): Promise<
   }
   const owner = url.searchParams.get("owner") ?? "";
   const repo = url.searchParams.get("repo") ?? "";
-  const issue = Number(url.searchParams.get("issue"));
-  if (!owner || !repo || !Number.isInteger(issue) || issue <= 0) {
+  // 0: the repo's own activity, where a specialist agent's runs are logged.
+  const issue = Number(url.searchParams.get("issue") || NaN);
+  if (!owner || !repo || !Number.isInteger(issue) || issue < 0) {
     return new Response("owner, repo and issue are required", { status: 400 });
   }
   const allowed = (env.LOG_READ_REPOS ?? "")
@@ -180,7 +182,9 @@ async function handleTransitions(request: Request, env: Env, url: URL): Promise<
   if (!allowed.includes(`${owner}/${repo}`.toLowerCase())) {
     return new Response(`the log isn't readable for ${owner}/${repo}`, { status: 403 });
   }
-  return Response.json({ rows: await transitions.forIssue(env.DB, owner, repo, issue) });
+  // Issue 0 only grows: its newest 1,000, not its first.
+  const rows = issue === 0 ? (await transitions.forRepo(env.DB, owner, repo, 1000)).reverse() : await transitions.forIssue(env.DB, owner, repo, issue);
+  return Response.json({ rows });
 }
 
 /** The dashboard's items table (migrations/0006): an issue or PR's kind,
@@ -249,13 +253,18 @@ const STATEFUL_SIGNALS: readonly string[] = ["outcome", "blocked", "ended"];
  * The direct routine-to-DO channel (see coordinate/routine-signal.ts's
  * coordinateRoutineSignal). Not a GitHub webhook — no X-GitHub-Event, no
  * HMAC signature; a bearer secret instead, since this is a routine
- * calling in directly, not GitHub delivering a signed payload.
+ * calling in directly, not GitHub delivering a signed payload. The bearer is
+ * the shared secret or, for a specialist agent's raise outcome, that run's own
+ * log_token (work-log.ts): the DO checks what it was issued for.
  */
 async function handleRoutineSignal(request: Request, env: Env): Promise<Response> {
+  let token: LogClaims | null = null;
   if (env.ROUTINE_SIGNAL_SECRET) {
     const auth = request.headers.get("Authorization");
     if (auth !== `Bearer ${env.ROUTINE_SIGNAL_SECRET}`) {
-      return new Response("unauthorized", { status: 401 });
+      token = auth?.startsWith("Bearer ") ? await verifyLogToken(env.ROUTINE_SIGNAL_SECRET, auth.slice(7)) : null;
+      // An issue's or PR's token is for the work log only.
+      if (!token?.agent) return new Response("unauthorized", { status: 401 });
     }
   }
 
@@ -272,10 +281,16 @@ async function handleRoutineSignal(request: Request, env: Env): Promise<Response
     return new Response("unauthorized", { status: 401 });
   }
 
-  const id = env.ISSUE_COORDINATOR.idFromName(doKey(input.owner, input.repo, input.signal.issue));
+  if (token && input.signal.kind !== "outcome") return new Response("an agent's log_token reports its outcome only", { status: 401 });
+  if (input.agent !== undefined && !isAgentId(input.agent)) return new Response("agent must be an agent id", { status: 400 });
+
+  // An agent's raise run has no issue: its signals go to the agent's own DO.
+  const key = input.agent === undefined ? doKey(input.owner, input.repo, input.signal.issue) : agentKey(input.owner, input.repo, input.agent);
+  const id = env.ISSUE_COORDINATOR.idFromName(key);
   const stub = env.ISSUE_COORDINATOR.get(id);
   return stub.fetch("https://issue-coordinator/routine-signal", {
     method: "POST",
-    body: JSON.stringify(input),
+    // `token` is what was verified here, never what the body says.
+    body: JSON.stringify({ ...input, token: token?.agent ? { owner: token.owner, repo: token.repo, agent: token.agent, jti: token.jti } : undefined }),
   });
 }

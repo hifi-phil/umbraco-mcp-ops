@@ -104,6 +104,13 @@ describe("capsFor — per-repo caps (CAP_OVERRIDES_JSON)", () => {
     }
   });
 
+  it("agentRaisesPerDay: a whole number >= 1 is kept, anything else is left out, and another repo's is ignored", () => {
+    const caps = (v: unknown, repo = "b") => capsFor(JSON.stringify({ "a/b": { agentRaisesPerDay: v } }), "a", repo);
+    expect(caps(100).agentRaisesPerDay).toBe(100);
+    for (const bad of [0, -1, 1.5, "5", null]) expect(caps(bad), String(bad)).not.toHaveProperty("agentRaisesPerDay");
+    expect(caps(100, "other")).not.toHaveProperty("agentRaisesPerDay");
+  });
+
   it("invalid JSON throws, naming the setting", () => {
     expect(() => capsFor("{", "a", "b")).toThrow(/CAP_OVERRIDES_JSON/);
   });

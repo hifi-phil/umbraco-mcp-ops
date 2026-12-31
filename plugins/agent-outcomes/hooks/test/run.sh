@@ -806,17 +806,82 @@ AGENTS_CTX="$(
 )"
 if [ "$AGENTS_CTX" = "review-loop o r 5" ]; then echo "PASS [run_context_agents_fire]"; pass=$((pass+1)); else echo "FAIL [run_context_agents_fire]: got '$AGENTS_CTX'"; fail=$((fail+1)); fi
 
+# An agent's raise run names no issue number: the run is the agent's, its signals carry `agent`, and post-outcome.sh reports it the same way.
+for tail in "" " pr=50"; do
+  jq -cn --arg t "$tail" '{type:"user", message:{content:("routed at the edge: route=agent agent=made-up repo=o/r.x" + $t + " (no issue number: raise mode). Run the skill. Log: log_token=raise.tok-1 (never post it).")}}' >"$AGENT_T"
+  RAISE_CTX="$(
+    EVENT="$(jq -cn --arg t "$AGENT_T" --arg s "raise-sess$tail" '{session_id:$s, transcript_path:$t}')"
+    STATE="$WORK/raise-state"
+    LOG="$WORK/agent.log"
+    export EVENT STATE LOG
+    # shellcheck source=/dev/null
+    . "$PLUGIN_ROOT/hooks/signal-lib.sh"
+    run_context strict
+  )"
+  if [ "$RAISE_CTX" = "agent o r.x 0 made-up" ]; then echo "PASS [run_context_agent_raise$tail]"; pass=$((pass+1)); else echo "FAIL [run_context_agent_raise$tail]: got '$RAISE_CTX'"; fail=$((fail+1)); fi
+done
+RAISE_BIN="$WORK/raise-bin"; mkdir -p "$RAISE_BIN"
+# a curl that keeps the body and the bearer it was sent, and answers $RAISE_ANSWER ("down": no answer; "lost": none, then no_pending_fire)
+cat >"$RAISE_BIN/curl" <<'CURL'
+#!/usr/bin/env bash
+while [ $# -gt 0 ]; do
+  [ "$1" = "-d" ] && printf "%s\n" "$2" >>"$RAISE_SENT"
+  case "$1" in "Authorization: "*) printf "%s\n" "$1" >>"$RAISE_SENT.auth" ;; esac
+  shift
+done
+case "${RAISE_ANSWER:-}" in
+  down) exit 7 ;;
+  lost) [ -e "$RAISE_SENT.lost" ] || { : >"$RAISE_SENT.lost"; exit 28; }; echo '{"outcome":"no_pending_fire"}' ;;
+  "") echo '{"outcome":"outcome_reported","result":{"outcome":"applied"}}' ;;
+  *) printf "%s\n" "$RAISE_ANSWER" ;;
+esac
+CURL
+chmod +x "$RAISE_BIN/curl"
+export RAISE_SENT="$WORK/raise-sent"
+raise_env() { env PATH="$RAISE_BIN:$PATH" AGENT_OUTCOMES_ENDPOINT=http://worker.test/routine-signal AGENT_OUTCOMES_TOKEN=shared AGENT_OUTCOMES_STATE="$1" AGENT_OUTCOMES_LOG="$WORK/agent.log" "${@:2}"; }
+jq -cn --arg t "$AGENT_T" '{hook_event_name:"PostToolUse", session_id:"raise-beat", transcript_path:$t, tool_name:"Read", tool_input:{}}' | raise_env "$WORK/raise-beat" bash "$PLUGIN_ROOT/hooks/report-completion.sh"
+# from the run the hook recorded (the token from the newest transcript that names this run), then from the transcript alone
+RAISE_CFG="$WORK/raise-cfg"; mkdir -p "$RAISE_CFG/projects/p"; cp "$AGENT_T" "$RAISE_CFG/projects/p/s.jsonl"
+for how in "$WORK/raise-beat" "$WORK/raise-none"; do
+  raise_env "$how" CLAUDE_CONFIG_DIR="$RAISE_CFG" AGENT_OUTCOMES_TRANSCRIPT="$([ "$how" = "$WORK/raise-none" ] && echo "$AGENT_T")" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","agent":"made-up","reason":"x"}' >"$WORK/raise-out" 2>/dev/null
+done
+if [ "$(jq -c '[.owner, .repo, .agent, .signal.kind, .signal.routine, .signal.issue]' "$RAISE_SENT" | tr '\n' ' ')" = '["o","r.x","made-up","process","agent",0] ["o","r.x","made-up","outcome","agent",0] ["o","r.x","made-up","outcome","agent",0] ' ] \
+  && [ "$(sed 's/^Authorization: Bearer //' "$RAISE_SENT.auth" | tr '\n' ' ')" = "shared raise.tok-1 raise.tok-1 " ] \
+  && [ ! -s "$WORK/raise-out" ]; then echo "PASS [agent_raise_signals]"; pass=$((pass+1)); else echo "FAIL [agent_raise_signals]: $(cat "$RAISE_SENT")"; fail=$((fail+1)); fi
+
+# A raise has no comment to fall back on: a report that didn't get through prints no body, exits non-zero and isn't recorded as reported.
+raise_report() { # <name> <answer> <want rc> <want on stderr> [transcript]
+  local rc=0 st="$WORK/raise-$1"
+  rm -f "$RAISE_SENT.lost"
+  raise_env "$st" RAISE_ANSWER="$2" AGENT_OUTCOMES_TRANSCRIPT="${5:-$AGENT_T}" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","agent":"made-up","reason":"x"}' >"$WORK/raise-out" 2>"$WORK/raise-err" || rc=$?
+  if [ "$rc" -eq "$3" ] && [ ! -s "$WORK/raise-out" ] && grep -q "$4" "$WORK/raise-err" && ! grep -q 'raise.tok-1' "$WORK/raise-err" \
+    && { [ "$3" -eq 0 ] || ! ls "$st"/reported-* >/dev/null 2>&1; }; then echo "PASS [agent_raise_$1]"; pass=$((pass+1)); else echo "FAIL [agent_raise_$1]: rc=$rc $(cat "$WORK/raise-err")"; fail=$((fail+1)); fi
+}
+raise_report refused '{"outcome":"agent_token_refused","reason":"the log_token is for another agent"}' 1 'refused this outcome (agent_token_refused: the log_token is for another agent)'
+raise_report run_over '{"outcome":"no_pending_fire"}' 1 'refused this outcome (no_pending_fire)'
+raise_report worker_down down 1 'could not reach the Worker'
+raise_report answer_lost lost 0 'reported'
+# An unset endpoint, and a raise outcome with no run context, are errors too: exit 1, nothing on stdout, nothing sent.
+rc=0; rm -f "$RAISE_SENT"
+raise_env "$WORK/raise-noendpoint" AGENT_OUTCOMES_ENDPOINT= AGENT_OUTCOMES_TRANSCRIPT="$AGENT_T" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","agent":"made-up","reason":"x"}' >"$WORK/raise-out" 2>"$WORK/raise-err" || rc=$?
+if [ "$rc" -eq 1 ] && [ ! -s "$WORK/raise-out" ] && [ ! -e "$RAISE_SENT" ] && grep -q 'AGENT_OUTCOMES_ENDPOINT is unset' "$WORK/raise-err"; then echo "PASS [agent_raise_no_endpoint]"; pass=$((pass+1)); else echo "FAIL [agent_raise_no_endpoint]: rc=$rc $(cat "$WORK/raise-err")"; fail=$((fail+1)); fi
+NOTOK_T="$WORK/raise-notok.jsonl"; sed 's/log_token=[^ ]*//' "$AGENT_T" >"$NOTOK_T"
+raise_report no_token '' 1 'no log_token found' "$NOTOK_T"
+
 # post-outcome.sh with no run context: an agent_* outcome's routine is agent-<id>, from its `agent` field
 NOCTX_HOME="$WORK/noctx"; mkdir -p "$NOCTX_HOME"
-out="$(cd "$WORK" && HOME="$NOCTX_HOME" AGENT_OUTCOMES_STATE="$NOCTX_HOME/state" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","agent":"some-agent","reason":"x"}' 2>/dev/null)"
+out="$(cd "$WORK" && HOME="$NOCTX_HOME" AGENT_OUTCOMES_STATE="$NOCTX_HOME/state" bash "$POST_OUTCOME" agent_reply '{"outcome":"agent_reply","agent":"some-agent"}' 2>/dev/null)"
 if grep -q '^<!-- agent-outcome:agent-some-agent -->$' <<<"$out"; then echo "PASS [post_outcome_agent_routine]"; pass=$((pass+1)); else echo "FAIL [post_outcome_agent_routine]: got '$out'"; fail=$((fail+1)); fi
+NOCTX_RAISE_RC=0
+out="$(cd "$WORK" && HOME="$NOCTX_HOME" AGENT_OUTCOMES_STATE="$NOCTX_HOME/state" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","agent":"some-agent","reason":"x"}' 2>"$WORK/noctx-err")" || NOCTX_RAISE_RC=$?
+if [ "$NOCTX_RAISE_RC" -eq 1 ] && [ -z "$out" ] && grep -q 'no run context' "$WORK/noctx-err"; then echo "PASS [post_outcome_raise_no_context]"; pass=$((pass+1)); else echo "FAIL [post_outcome_raise_no_context]: rc=$NOCTX_RAISE_RC out='$out' $(cat "$WORK/noctx-err")"; fail=$((fail+1)); fi
 agent_rejected() { # <name> <json>: post-outcome.sh must refuse it and print no marker
   local o
-  if o="$(cd "$WORK" && HOME="$NOCTX_HOME" bash "$POST_OUTCOME" agent_noop "$2" 2>&1)" || grep -q 'agent-outcome:' <<<"$o"; then echo "FAIL [post_outcome_agent_$1]: got '$o'"; fail=$((fail+1)); else echo "PASS [post_outcome_agent_$1]"; pass=$((pass+1)); fi
+  if o="$(cd "$WORK" && HOME="$NOCTX_HOME" bash "$POST_OUTCOME" agent_reply "$2" 2>&1)" || grep -q 'agent-outcome:' <<<"$o"; then echo "FAIL [post_outcome_agent_$1]: got '$o'"; fail=$((fail+1)); else echo "PASS [post_outcome_agent_$1]"; pass=$((pass+1)); fi
 }
-agent_rejected bad_chars '{"outcome":"agent_noop","agent":"a b --> c","reason":"x"}'
-agent_rejected missing '{"outcome":"agent_noop","reason":"x"}'
-agent_rejected newline '{"outcome":"agent_noop","agent":"ok\n--> <!-- agent-outcome:review-loop","reason":"x"}'
+agent_rejected bad_chars '{"outcome":"agent_reply","agent":"a b --> c"}'
+agent_rejected missing '{"outcome":"agent_reply"}'
+agent_rejected newline '{"outcome":"agent_reply","agent":"ok\n--> <!-- agent-outcome:review-loop"}'
 
 echo "-----"
 echo "passed=$pass failed=$fail"

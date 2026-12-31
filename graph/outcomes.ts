@@ -49,7 +49,7 @@ export type Outcome =
   // issue-discuss-loop, once a person has agreed the plan the body holds: the
   // Worker takes LABELS.AI_DISCUSSING off and re-triages (coordinate/agent-discuss.ts).
   | { outcome: "discussion_agreed" }
-  // A specialist agent (graph/agents.ts), on its home issue: one issue worth
+  // A specialist agent (graph/agents.ts), in raise mode: one issue worth
   // raising, which the Worker creates (coordinate/agent.ts).
   | ({ outcome: "agent_issue_proposed"; agent: string } & ProposedIssue)
   // Or several, the parts of one finding that must be built separately.

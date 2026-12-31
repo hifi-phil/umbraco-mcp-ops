@@ -10,7 +10,7 @@ import { coordinateWebhook } from "./webhook";
 import { outcomeRoutine } from "./outcome-dedupe";
 import { recordAgentExpired } from "./agent";
 import { releaseAfterRun } from "./agent-trigger";
-import { applyEvent, deriveState, fireUnwatched, fireWatched, type FireOutcome } from "./apply";
+import { applyEvent, deriveState, labelsOf, fireUnwatched, fireWatched, type FireOutcome } from "./apply";
 
 export type WatchdogResult =
   | { outcome: "no_pending_fire" }
@@ -135,10 +135,10 @@ export async function coordinateWatchdogExpired(deps: Deps, now = Date.now()): P
   // Only for a repo that turned it on (deps.watchdogRetry): "never reported a
   // step" only means "never started" where the routines send heartbeats.
   if (deps.watchdogRetry && !pending.retried && !pending.lastStep && deps.enforced(EVENTS.WATCHDOG_EXPIRED)) {
-    const labels = await deps.getLabels(pending.owner, pending.repo, pending.issueNumber);
+    const labels = await labelsOf(deps, pending);
     const state = deriveState(labels);
     const expiry = state === "ambiguous" ? null : reduce(state, EVENTS.WATCHDOG_EXPIRED);
-    // Not an agent's home issue (a noop): it runs once a day, and tomorrow is its retry.
+    // Not an agent's raise run (a noop): it runs once a day, and tomorrow is its retry.
     if (expiry && expiry.to.kind !== "noop") {
       const retried = await retryOnce(deps, pending);
       if (retried) return retried;
@@ -178,7 +178,7 @@ export async function expirePendingFire(
   message: (next: string) => string,
   actor: "watchdog" | "routine-signal",
 ): Promise<CoordinateResult> {
-  const currentLabels = await deps.getLabels(pending.owner, pending.repo, pending.issueNumber);
+  const currentLabels = await labelsOf(deps, pending);
   const state = deriveState(currentLabels);
   const expiry = state === "ambiguous" ? null : reduce(state, EVENTS.WATCHDOG_EXPIRED);
   const willStick = expiry !== null;
@@ -186,8 +186,8 @@ export async function expirePendingFire(
     ? ` Moving this to \`${LABELS.AI_STUCK}\`; re-add the trigger label to retry.`
     : ` Its current labels don't allow an automatic move to \`${LABELS.AI_STUCK}\` — needs a human look.`;
   // The alert is a write too: only real when watchdog_expired is enforced.
-  // None where the expiry changes nothing (an agent's home issue): the run just ends, logged.
-  if (expiry?.to.kind !== "noop") {
+  // None for an agent's raise run, nor where the expiry changes nothing: the run just ends, logged and on its record.
+  if (!pending.agent && expiry?.to.kind !== "noop") {
     await depsFor(deps, EVENTS.WATCHDOG_EXPIRED).io.commentOnIssue(pending.owner, pending.repo, pending.issueNumber, message(next));
   }
 
@@ -203,7 +203,7 @@ export async function expirePendingFire(
   // A retried alarm may find the label write already landed: the PR reads
   // AI_STUCK and the expiry's claim must stay.
   if (recordExpiry && result.outcome !== "applied" && state !== LABELS.AI_STUCK) await deps.setReworkExpired(false);
-  if (pending.agent) await recordAgentExpired(deps, pending, pending.agent);
+  if (pending.agent) await recordAgentExpired(deps, pending.agent);
   await deps.clearPendingFire();
   // The watch is over either way: a shadow watchdog or labels with no expiry
   // rule leave the row alone above, and nothing else would stop it reading
@@ -211,8 +211,8 @@ export async function expirePendingFire(
   await deps.recordStatus(pending, { kind: "done" });
   // An agent's run expired: the next trigger held behind it may fire now (after the row reads done, so it doesn't hide the new run).
   if (pending.agent) {
-    const home: CoordinateInput = { deliveryId: "", owner: pending.owner, repo: pending.repo, issueNumber: pending.issueNumber, actor, payload: { action: "orchestrator.agent_held_release", agent: pending.agent } };
-    await releaseAfterRun(deps, home, currentLabels, pending.agent);
+    const release: CoordinateInput = { deliveryId: "", owner: pending.owner, repo: pending.repo, issueNumber: 0, agent: pending.agent, actor, payload: { action: "orchestrator.agent_held_release", agent: pending.agent } };
+    await releaseAfterRun(deps, release, currentLabels, pending.agent);
   }
   return result;
 }
@@ -226,7 +226,8 @@ export async function expirePendingFire(
  * from another routine, is not this run's.
  */
 export async function recoverOutcome(deps: Deps, pending: PendingFire): Promise<WatchdogResult | null> {
-  if (pending.firedAt === undefined) return null;
+  // An agent's raise run has no issue to have commented on: it reports by signal only.
+  if (pending.firedAt === undefined || pending.agent) return null;
   const since = new Date(pending.firedAt).toISOString();
   let comments;
   try {

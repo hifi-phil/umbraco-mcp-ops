@@ -57,17 +57,19 @@ export function routineTargetFor(env: RoutinesEnv, owner: string, repo: string):
  * and the run's log_token when there is one (work-log.ts). A merge-flow fire
  * also names the head a person approved (`sha=`, #594): it merges only that. An agent's fire names the agent (`agent=<id>`, after the route).
  * An event-triggered agent fire also names the merged PR (`pr=<n>`, after the number).
+ * With no issue number (null) it is an agent's raise run, and says so; the words after the repo keep a script from reading
+ * the sentence's full stop into its name.
  * A review-loop fire names the specialist agent that also reviews the PR the same way (`agent=<id>`, #705). */
-export function dispatchText(route: string, owner: string, repo: string, issueNumber: number, logToken?: string, sha?: string, agent?: string, trigger?: { pr: number }): string {
-  const result = `route=${route}${agent ? ` agent=${agent}` : ""} repo=${owner}/${repo} number=${issueNumber}${sha ? ` sha=${sha}` : ""}${trigger ? ` pr=${trigger.pr}` : ""}`;
+export function dispatchText(route: string, owner: string, repo: string, issueNumber: number | null, logToken?: string, sha?: string, agent?: string, trigger?: { pr: number }): string {
+  const result = `route=${route}${agent ? ` agent=${agent}` : ""} repo=${owner}/${repo}${issueNumber === null ? "" : ` number=${issueNumber}`}${sha ? ` sha=${sha}` : ""}${trigger ? ` pr=${trigger.pr}` : ""}${issueNumber === null ? " (no issue number: raise mode)" : ""}`;
   const log = logToken
     ? ` Record decisions and what was verified with the work-log skill: log_token=${logToken} (never post it anywhere).`
     : "";
   return (
     `loop-dispatch (cloud worker). A GitHub loop event was routed at the edge: ${result}. ` +
-    `Run the loop-dispatch skill and dispatch this already-resolved route to its loop for that number, ` +
-    `following loop-dispatch's guardrails (do all GitHub work via the GitHub MCP / github-ops). ` +
-    `Re-check the entity still qualifies before acting; quiet no-op if not.` +
+    `Run the loop-dispatch skill and dispatch this already-resolved route to its loop${issueNumber === null ? "" : " for that number"}, ` +
+    `following loop-dispatch's guardrails (do all GitHub work via the GitHub MCP / github-ops).` +
+    (issueNumber === null ? "" : ` Re-check the entity still qualifies before acting; quiet no-op if not.`) +
     log
   );
 }
@@ -76,7 +78,7 @@ export async function fireRoutine(
   env: RoutinesEnv,
   owner: string,
   repo: string,
-  issueNumber: number,
+  issueNumber: number | null,
   route: string,
   logToken?: string,
   sha?: string,

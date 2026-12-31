@@ -13,8 +13,9 @@ import {
   type Gh,
   type StubEnv,
 } from "../src/index";
-import { act, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, mergeIfGreen, type LogEntry } from "../src/loops";
+import { act, agentScript, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, mergeIfGreen, type LogEntry } from "../src/loops";
 import { LABELS } from "@orchestrator/graph/constants/labels";
+import { dispatchText } from "../../../worker/src/routines-client";
 
 const env: StubEnv = {
   FIRE_TOKEN: "fire",
@@ -62,6 +63,27 @@ describe("parseFire / parseHint / outcomeComment", () => {
 
   it("and the specialist agent it names, when it names one", () => {
     expect(parseFire(text().replace("route=issue-build-loop", "route=agent agent=made-up"))).toEqual({ ...fireFor("agent"), agent: "made-up" });
+  });
+
+  it("an agent's raise run names no issue number: its script issue's hint scripts it, and it reports by signal with its own token", async () => {
+    const raise = (pr?: { pr: number }) => dispatchText("agent", "hifi-phil", "mcp-ops-e2e-testing", null, "t.s", undefined, "made-up", pr);
+    const fire = { ...fireFor("agent", 0), agent: "made-up", noNumber: true, logToken: "t.s" };
+    expect(parseFire(raise())).toEqual(fire);
+    expect(parseFire(raise({ pr: 9 }))).toEqual(fire);
+    const open = [{ number: 9, body: agentScript("someone-else") }, { number: 8, body: null }, { number: 7, body: agentScript("made-up") }, { number: 3, body: agentScript("made-up") }];
+    const gh = fakeGh({ [`GET ${R}/issues?state=open`]: open, [`GET ${R}/issues/7`]: { body: "<!-- e2e: agent_noop -->" } });
+    let work: Promise<unknown> | undefined;
+    const sent = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ outcome: "outcome_reported", result: { outcome: "applied" } }));
+    const res = await handleFire(fireRequest({ text: raise() }), { ...env, ORCHESTRATOR: { fetch: sent } }, (w) => (work = w), gh, 0);
+    expect(await res.json()).toMatchObject({ accepted: true, number: 7 });
+    await work;
+    expect(calls(gh).filter((c) => c.startsWith("POST"))).toEqual([]);
+    expect(sent).toHaveBeenCalledTimes(1);
+    const [url, init] = sent.mock.calls[0]!;
+    expect(url).toBe("https://orchestrator/routine-signal");
+    expect((init!.headers as Record<string, string>).Authorization).toBe("Bearer t.s");
+    expect(JSON.parse(init!.body as string)).toMatchObject({ agent: "made-up", signal: { kind: "outcome", routine: "agent", issue: 0, outcome: { outcome: "agent_noop", agent: "made-up" } } });
+    expect((await handleFire(fireRequest({ text: raise() }), env, () => {}, fakeGh({ [`GET ${R}/issues?state=open`]: [] }), 0)).status).toBe(400);
   });
 
   it("and the run's log_token, when the fire carries one", () => {
@@ -410,12 +432,24 @@ describe("act — auto-release-loop, and silent", () => {
 
   it("agent -> with agent_propose, proposes one issue as the agent the fire names; else nothing", async () => {
     const gh = fakeGh({});
+    const signal = vi.fn(async (_s: Record<string, unknown>) => '{"outcome":"outcome_reported","result":{"outcome":"applied"}}');
+    const fire = { ...fireFor("agent"), agent: "made-up", noNumber: true as const };
+    expect(await act(gh, fire, "silent", signal)).toBe("none");
+    expect(await act(gh, fire, null, signal)).toBe("none");
+    expect(signal).not.toHaveBeenCalled();
+    expect(await act(gh, fire, "agent_propose", signal)).toBe("agent_issue_proposed");
+    expect(signal.mock.calls[0]![0]).toMatchObject({ issue: 0, outcome: { outcome: "agent_issue_proposed", agent: "made-up", title: "e2e: proposed from #7" } });
+    expect(gh, "nothing on GitHub").not.toHaveBeenCalled();
+  });
+
+  it("agent -> with agent_noop, reports nothing to raise, only for a fire that named no issue; a refused report is an error", async () => {
+    const gh = fakeGh({});
+    const signal = vi.fn(async (_s: Record<string, unknown>) => '{"outcome":"outcome_reported","result":{"outcome":"applied"}}');
     const fire = { ...fireFor("agent"), agent: "made-up" };
-    expect(await act(gh, fire, "silent")).toBe("none");
-    expect(await act(gh, fire, null)).toBe("none");
-    expect(gh).not.toHaveBeenCalled();
-    expect(await act(gh, fire, "agent_propose")).toBe("agent_issue_proposed");
-    expect((gh.mock.calls[0]![2] as { body: string }).body).toContain('"outcome":"agent_issue_proposed","agent":"made-up","title":"e2e: proposed from #7"');
+    expect(await act(gh, { ...fire, noNumber: true }, "agent_noop", signal)).toBe("agent_noop");
+    expect(await act(gh, fire, "agent_noop", signal)).toBe("none");
+    expect(signal).toHaveBeenCalledTimes(1);
+    await expect(act(gh, { ...fire, noNumber: true }, "agent_noop", async () => '{"outcome":"no_pending_fire"}')).rejects.toThrow("agent_noop refused");
   });
 
   it("release-publish (the after part) -> tags the release PR's merge commit v<version>, reports release_published with the tag", async () => {

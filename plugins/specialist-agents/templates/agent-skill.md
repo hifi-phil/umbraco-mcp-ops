@@ -1,6 +1,6 @@
 ---
 name: agent-<id>
-description: <One or two sentences: what this specialist agent looks for on a repo, and that it is fired on a schedule against its home issue. Under 1024 characters.>
+description: <One or two sentences: what this specialist agent looks for on a repo, and that it is fired on a schedule. Under 1024 characters.>
 ---
 
 # agent-<id>

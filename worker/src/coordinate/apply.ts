@@ -5,7 +5,7 @@
 import { ALL_LABELS, LABELS, type Label } from "@orchestrator/graph/constants/labels";
 import { CONTEXTUAL_EVENTS, isWatched, reduce, type Rule, type State } from "@orchestrator/graph/graph";
 import { labelOps } from "@orchestrator/graph/github/to-github";
-import { type Event } from "@orchestrator/graph/constants/events";
+import { EVENTS, type Event } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import {
   LABEL_JUST_ADDED_BY,
@@ -45,7 +45,8 @@ export async function fireWatched(
   const alreadyDeferred = await deferredFor(deps, run);
   await deps.setPendingFire({ owner: ref.owner, repo: ref.repo, issueNumber: ref.issueNumber, run, ...extra });
   try {
-    await send(deps, ref, run, extra);
+    // A watched agent run is a raise: its fire names no issue (a discussion's, unwatched, does).
+    await send(deps, ref, run, extra, run === ROUTINES.AGENT);
   } catch (e) {
     if (e instanceof FireRateLimited && run !== ROUTINES.AGENT) return deferFire(deps, ref, run, e, extra, redeferral || alreadyDeferred);
     await deps.clearPendingFire();
@@ -55,8 +56,9 @@ export async function fireWatched(
 }
 
 /** The fire itself, naming the agent it is for (an agent's run, or a review's specialist) only when there is one. */
-function send(deps: Deps, { owner, repo, issueNumber }: IssueRef, run: string, { agent, reviewer, trigger }: Pick<PendingFire, "agent" | "reviewer" | "trigger">): Promise<void> {
+function send(deps: Deps, { owner, repo, issueNumber }: IssueRef, run: string, { agent, reviewer, trigger }: Pick<PendingFire, "agent" | "reviewer" | "trigger">, noNumber = false): Promise<void> {
   const named = agent ?? reviewer;
+  if (noNumber) return deps.fireRoutine(owner, repo, issueNumber, run, named, trigger, true);
   if (trigger) return deps.fireRoutine(owner, repo, issueNumber, run, named, trigger);
   return named ? deps.fireRoutine(owner, repo, issueNumber, run, named) : deps.fireRoutine(owner, repo, issueNumber, run);
 }
@@ -133,6 +135,9 @@ async function deferFire(
   return "deferred";
 }
 
+/** Whose run this is, for a log row's effect, when it is in an agent's own DO. */
+const agentOf = (input: IssueRef & { agent?: string }): { agent?: string } => (input.agent ? { agent: input.agent } : {});
+
 /** The shared reduce() -> labelOps() -> fire/log tail, once an Event has
  * been decided (however it was decided) and the current labels are
  * already in hand. `detail` goes in the log row, beside the rule's effect;
@@ -149,6 +154,8 @@ export async function applyEvent(
   // Present when a webhook caused this; the watchdog passes its pending fire.
   const deliveryId = (input as Partial<CoordinateInput>).deliveryId || null;
   const actor = actorOf(input);
+  // Every agent's rows are under issue 0: say whose this one is.
+  const whose = agentOf(input);
   const justAdded = LABEL_JUST_ADDED_BY[event];
   const labelsBeforeThisEvent = justAdded
     ? currentLabels.filter((l) => l !== justAdded)
@@ -221,8 +228,8 @@ export async function applyEvent(
       // An agent's fire names which agent (the event's payload; translate() checked it).
       const agent = rule.run === ROUTINES.AGENT ? (input as Partial<CoordinateInput>).payload?.agent : undefined;
       const triggered = agent ? (input as Partial<CoordinateInput>).payload?.agentTrigger : undefined;
-      const whose = { ...(agent ? { agent } : {}), ...(triggered ? { trigger: { pr: triggered.pr } } : {}), ...reviewers };
-      fired = watched ? await fireWatched(deps, input, rule.run, whose) : await fireUnwatched(deps, input, rule.run, whose);
+      const extra = { ...(agent ? { agent } : {}), ...(triggered ? { trigger: { pr: triggered.pr } } : {}), ...reviewers };
+      fired = watched ? await fireWatched(deps, input, rule.run, extra) : await fireUnwatched(deps, input, rule.run, extra);
     } catch (e) {
       await reportRefusedFire(deps, input, { deliveryId, actor, mode, current, event, rule }, e);
       throw e;
@@ -239,7 +246,7 @@ export async function applyEvent(
     issueNumber: input.issueNumber,
     fromState: current,
     event,
-    toEffect: JSON.stringify({ ...rule.to, ...detail }),
+    toEffect: JSON.stringify({ ...rule.to, ...whose, ...detail }),
     run: rule.run ?? null,
     droppedReason: null,
     mode,
@@ -278,7 +285,7 @@ async function reportRefusedFire(
       issueNumber: input.issueNumber,
       fromState: at.current,
       event: at.event,
-      toEffect: JSON.stringify(at.rule.to),
+      toEffect: JSON.stringify({ ...at.rule.to, ...agentOf(input) }),
       run: at.rule.run ?? null,
       droppedReason: `fire refused: ${reason}`,
       mode: at.mode,
@@ -287,6 +294,8 @@ async function reportRefusedFire(
     console.error("refused-fire log failed:", report instanceof Error ? report.message : report);
   }
   if (!at.deliveryId || at.actor === "sweep" || at.actor === "scheduler") return;
+  // An agent's raise run has nothing to say on GitHub: the row above is enough (a held trigger is tried again).
+  if (at.event === EVENTS.AGENT_TRIGGERED || at.event === EVENTS.AGENT_SCHEDULED) return;
   // Only the label this event's webhook added can be re-added to retry; a
   // rule's target (e.g. AUTO_REWORKING after a failed gate) would start a
   // different transition.
@@ -315,6 +324,12 @@ function statusAfter(current: State, rule: Rule, fired: FireOutcome): StatusUpda
   return { kind: "transition", state, run: rule.run ?? null, running };
 }
 
+
+/** The labels a run's state is read from: the issue's, read fresh. A specialist agent's own DO (agentKey)
+ * has no issue, so its state is always {@link LABELS.AI_AGENT}. */
+export async function labelsOf(deps: Deps, { owner, repo, issueNumber, agent }: IssueRef & { agent?: string }): Promise<string[]> {
+  return agent ? [LABELS.AI_AGENT] : deps.getLabels(owner, repo, issueNumber);
+}
 
 /**
  * The real label set (freshly read) -> our tracked State. "none" means no

@@ -32,7 +32,8 @@ bash ~/.claude/skills/agent-outcomes/scripts/post-outcome.sh <outcome> '<json>'
 
 For example `post-outcome.sh build_succeeded '{"outcome":"build_succeeded","pr":123}'`. The
 script:
-- reads the run (`route=… repo=… number=…`, from the fire text) and validates the JSON, and
+- reads the run (`route=… repo=… number=…`, from the fire text; a specialist agent's raise run has no
+  number, and is reported by its `agent=<id>`) and validates the JSON, and
   that its `outcome` is the one named. On bad JSON or a mismatch it exits non-zero
   with a message and sends nothing: fix the call, don't write the marker by hand. With no
   run found it sends nothing but still prints the body (the routine taken from the
@@ -45,6 +46,12 @@ script:
   arrives; whichever of the two lands second is deduped. A failed POST is not an error: the
   comment still carries the outcome;
 - prints the exact comment body (the marker plus the fenced JSON) on stdout.
+
+**A specialist agent's raise run is the exception** (its fire names no issue number;
+`agent_issue_proposed`, `agent_noop`): the signal is the whole report. The script sends it with the
+run's own `log_token`, which it finds in the fire text itself (never type it), because the Worker
+takes an agent's outcome only from the run it fired; `AGENT_OUTCOMES_TOKEN` alone is refused. It
+prints no body, and nothing is posted on GitHub. A report that didn't get through exits non-zero, saying why.
 
 Append that body, as printed, to the comment you post (see [The rule](#the-rule)). The
 routine name in the marker is the run's, so it's right without your passing it.
@@ -69,7 +76,7 @@ finished run. Never use it where the skill names an outcome.
 
 ## The rule
 
-**Append to a comment you're already posting.** The body the script printed gets appended to
+**Append to a comment you're already posting** (a specialist agent's raise posts none, above). The body the script printed gets appended to
 a comment your loop already posts, as a trailer. Never post a comment solely for this, and
 never skip your loop's real action because you reported an outcome.
 

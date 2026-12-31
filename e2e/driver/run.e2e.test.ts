@@ -188,7 +188,7 @@ describe("audit: every answer the orchestrator gave during the run", () => {
       // Worker's label changes (its App bot), the stub's actions and the
       // driver's trigger labels must never be mistaken for a person's edit.
       const overrides = [...logs].flatMap(([n, rows]) =>
-        rows.filter((r) => r.event === "manual_override" && n !== runLog.manualOverrideIssue && !(runLog.agentHomes ?? []).includes(n)).map((r) => `#${n} ${r.to_effect}`),
+        rows.filter((r) => r.event === "manual_override" && n !== runLog.manualOverrideIssue).map((r) => `#${n} ${r.to_effect}`),
       );
       expect(overrides, "manual_override rows outside the override scenario").toEqual([]);
       // And only the sweep scenario's issue was left behind: the sweep

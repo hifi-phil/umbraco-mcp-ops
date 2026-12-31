@@ -12,9 +12,8 @@
 //
 // Only the sandbox repo (E2E_REPO) is ever acted on, whatever a request says.
 
-import { act, type Fire, type Gh, type LogWriter, type Signal } from "./loops";
+import { act, agentScript, type Fire, type Gh, type LogWriter, type Signal } from "./loops";
 import { forgetInstallationToken, installationToken } from "../../../worker/src/github-app";
-import type { LABELS } from "@orchestrator/graph/constants/labels"; // for the {@link LABELS.…} references in its doc comments
 
 export { outcomeComment, type Action, type Fire, type Gh, type Signal } from "./loops";
 
@@ -34,12 +33,16 @@ export type StubEnv = {
   GITHUB_APP_PRIVATE_KEY: string;
 };
 
-export function routineSignal(env: StubEnv, owner: string, repo: string): Signal {
+/** Signals as post-outcome.sh and the hooks send them: an agent's raise run (no number) names its agent, and reports its
+ * outcome with its own log_token; everything else goes with the shared secret. */
+export function routineSignal(env: StubEnv, owner: string, repo: string, fire?: Fire): Signal {
+  const raise = fire?.noNumber ? fire : undefined;
   return async (signal) => {
+    const bearer = (signal.kind === "outcome" && raise?.logToken) || env.ROUTINE_SIGNAL_SECRET;
     const res = await env.ORCHESTRATOR.fetch("https://orchestrator/routine-signal", {
       method: "POST",
-      headers: { Authorization: `Bearer ${env.ROUTINE_SIGNAL_SECRET}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ owner, repo, signal }),
+      headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ owner, repo, ...(raise?.agent ? { agent: raise.agent } : {}), signal }),
     });
     const text = await res.text();
     if (!res.ok) throw new Error(`routine-signal failed: ${res.status} ${text}`);
@@ -52,12 +55,20 @@ export function routineSignal(env: StubEnv, owner: string, repo: string): Signal
  * a race real traffic never produces. */
 export const STUB_DELAY_MS = 2000;
 
-/** The `route=… [agent=…] repo=… number=…` line from routines-client.ts's dispatchText. */
+/** The `route=… [agent=…] repo=… number=…` line from routines-client.ts's dispatchText. A specialist agent's raise run
+ * names no number: 0 here, until findScript gives the issue whose hint scripts it. */
 export function parseFire(text: string): Fire | null {
-  const m = text.match(/route=([\w-]+)(?: agent=([\w-]+))? repo=([\w.-]+)\/([\w.-]+) number=(\d+)/);
+  const m = text.match(/route=([\w-]+)(?: agent=([\w-]+))? repo=([\w.-]+)\/([\w.-]+) number=(\d+)/) ?? text.match(/route=(agent) agent=([\w-]+) repo=([\w.-]+)\/([\w.-]+)/);
   if (!m) return null;
   const logToken = text.match(/log_token=([\w-]+\.[\w-]+)/)?.[1];
-  return { route: m[1]!, owner: m[3]!, repo: m[4]!, number: Number(m[5]), ...(m[2] ? { agent: m[2] } : {}), ...(logToken ? { logToken } : {}) };
+  return { route: m[1]!, owner: m[3]!, repo: m[4]!, number: Number(m[5] ?? 0), ...(m[5] ? {} : { noNumber: true }), ...(m[2] ? { agent: m[2] } : {}), ...(logToken ? { logToken } : {}) };
+}
+
+/** The issue whose hint scripts an agent's run with no number: the newest open one a scenario opened with the agent's
+ * script marker. Only the stub looks for it: the Worker knows no issue for the run. */
+export async function findScript(gh: Gh, fire: Fire): Promise<number | null> {
+  const open = (await gh("GET", `/repos/${fire.owner}/${fire.repo}/issues?state=open&sort=created&direction=desc&per_page=100`)) as { number: number; body: string | null }[];
+  return open.find((i) => i.body?.includes(agentScript(fire.agent!)))?.number ?? null;
 }
 
 /** The work log's POST /log, with the fire's token (work-log.ts). */
@@ -133,7 +144,7 @@ export async function handleFire(
   defer: (work: Promise<unknown>) => void,
   gh: Gh = stubGitHub(env),
   delayMs = STUB_DELAY_MS,
-  signalFor: (owner: string, repo: string) => Signal = (o, r) => routineSignal(env, o, r),
+  signalFor: (owner: string, repo: string, fire: Fire) => Signal = (o, r, f) => routineSignal(env, o, r, f),
 ): Promise<Response> {
   if (request.headers.get("Authorization") !== `Bearer ${env.FIRE_TOKEN}`) {
     return new Response("unauthorized", { status: 401 });
@@ -150,6 +161,12 @@ export async function handleFire(
     return new Response(`not the e2e repo: ${fire.owner}/${fire.repo}`, { status: 403 });
   }
 
+  if (fire.noNumber) {
+    const script = await findScript(gh, fire);
+    if (script === null) return new Response(`no open script issue for ${fire.agent}`, { status: 400 });
+    fire.number = script;
+  }
+
   // `fail_fire`: refuse the fire itself, a fire that never got out (no
   // watchdog, no log row): what the reconciliation sweep is for.
   const { body: now } = (await gh("GET", `/repos/${fire.owner}/${fire.repo}/issues/${fire.number}`)) as { body: string | null };
@@ -161,7 +178,7 @@ export async function handleFire(
       const { body } = (await gh("GET", `/repos/${fire.owner}/${fire.repo}/issues/${fire.number}`)) as {
         body: string | null;
       };
-      return act(gh, fire, parseHint(body), signalFor(fire.owner, fire.repo), fire.logToken ? logWriter(env, fire.logToken) : undefined);
+      return act(gh, fire, parseHint(body), signalFor(fire.owner, fire.repo, fire), fire.logToken ? logWriter(env, fire.logToken) : undefined);
     }),
   );
   return Response.json({ accepted: true, route: fire.route, number: fire.number });
