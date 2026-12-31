@@ -2,8 +2,6 @@
 
 This is the MCP-repo variant; content repos use `content-playbook.md`.
 
-Before judging dependencies or whether code exists, be on `origin/<base>` (not the default branch), and count a dependency issue as done when its PR is merged into `<base>` or it carries `ready-for-release`: see `../SKILL.md` → Step 1.
-
 The **build playbook** below. The orchestrator (see `../SKILL.md`) substitutes the issue
 details and dispatches it as a subagent prompt (`agentType: general-purpose`, so the full
 tool + Skill set is available). It runs once per issue and takes an
@@ -22,6 +20,11 @@ at the end).
 > ```
 > {BODY}
 > ```
+>
+> **Before judging dependencies or whether code exists:** be on `origin/<base>`, not the default
+> branch's checkout (`git show origin/<base>:<path>`). A dependency issue is done when its closing PR is
+> merged into `<base>` or it carries `ready-for-release`; an open issue alone isn't a blocker.
+> Return blocked only when it really isn't on `<base>`, naming the dependency and the evidence.
 >
 > **Definition of done (all must hold before you return):**
 > you work in the session's checkout (Umbraco booted per `cloud-mode.md`); the change is implemented
