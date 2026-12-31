@@ -163,7 +163,7 @@ type HomeIssue = { number: number; state: string; body: string | null; pull_requ
 /** Every issue (open or closed) carrying the agent's home marker, oldest first: what the Worker's own lookup sees. */
 async function homesOf(id: string): Promise<HomeIssue[]> {
   const all: HomeIssue[] = [];
-  // Page until a short page, so no home drops out past the first 100 ai-agent issues.
+  // Page until a short page, so no home drops out past the first 100 LABELS.AI_AGENT issues.
   for (let page = 1; ; page++) {
     const batch = await gh<HomeIssue[]>(
       "GET",
