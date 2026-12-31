@@ -199,7 +199,9 @@ export class IssueCoordinator {
     if (new URL(request.url).pathname === "/agent-record") {
       const { agent } = ((await request.json().catch(() => ({}))) ?? {}) as { agent?: string };
       if (typeof agent !== "string" || agent === "") return new Response("agent required", { status: 400 });
-      return Response.json({ record: (await this.ctx.storage.get<AgentRecord>(`${AGENT_RECORD_KEY}:${agent}`)) ?? null });
+      const record = (await this.ctx.storage.get<AgentRecord>(`${AGENT_RECORD_KEY}:${agent}`)) ?? null;
+      const held = ((await this.ctx.storage.get<HeldTrigger[]>(`${HELD_KEY}:${agent}`)) ?? []).length;
+      return Response.json({ record, held });
     }
 
     // Another item's DO reading or saving this item's specialist agent (Deps.reviewAgentOf / setReviewAgentOf).
