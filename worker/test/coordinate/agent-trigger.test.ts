@@ -39,7 +39,7 @@ describe("a PR merged into the trigger's base", () => {
     const d = mergedDeps();
     await coordinateWebhook(d, merged());
     expect(triggers(d)).toEqual([
-      [{ owner: OWNER, repo: REPO, issueNumber: HOME }, { action: "orchestrator.agent_triggered", agent: ID, agentTrigger: { pr: 50, title: "Add a tool" } }, `d-merge:agent:${ID}`],
+      [{ owner: OWNER, repo: REPO, issueNumber: HOME }, { action: "orchestrator.agent_triggered", agent: ID, agentTrigger: { pr: 50, title: "Add a tool" } }, `d-merge:agent:${ID}`, ID],
     ]);
   });
 
@@ -102,7 +102,7 @@ describe("the home issue's fire", () => {
   it("fires the agent's run, naming the PR", async () => {
     const d = homeDeps();
     expect(await coordinateWebhook(d, trigger(50))).toMatchObject({ outcome: "applied", event: "agent_triggered" });
-    expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, HOME, ROUTINES.AGENT, ID, { pr: 50 });
+    expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, HOME, ROUTINES.AGENT, ID, { pr: 50 }, true);
     expect(await d.getPendingFire()).toMatchObject({ run: ROUTINES.AGENT, agent: ID, trigger: { pr: 50 } });
   });
 
@@ -464,6 +464,14 @@ describe("a failing agent hand-off", () => {
 });
 
 describe("the fire text", () => {
+  it("of a raise run names the agent, the repo and the PR, and no issue number; nothing glued to the repo's name", () => {
+    const text = dispatchText("agent", OWNER, REPO, null, "tok.sig", undefined, ID);
+    expect(text).toContain(`: route=agent agent=${ID} repo=${OWNER}/${REPO} (no issue number: raise mode). `);
+    expect(text).not.toMatch(/number=|for that number|Re-check/);
+    expect(text).toContain("log_token=tok.sig ");
+    expect(dispatchText("agent", OWNER, REPO, null, undefined, undefined, ID, { pr: 50 })).toContain(`repo=${OWNER}/${REPO} pr=50 (no issue number`);
+  });
+
   it("names the PR after the number, only when there is a trigger", () => {
     expect(dispatchText("agent", OWNER, REPO, HOME, undefined, undefined, ID, { pr: 50 })).toContain(`route=agent agent=${ID} repo=${OWNER}/${REPO} number=${HOME} pr=50.`);
     expect(dispatchText("agent", OWNER, REPO, HOME, undefined, undefined, ID)).not.toContain("pr=");

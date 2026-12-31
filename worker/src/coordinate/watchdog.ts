@@ -250,6 +250,7 @@ export async function recoverOutcome(deps: Deps, pending: PendingFire): Promise<
         repo: pending.repo,
         issueNumber: pending.issueNumber,
         actor: "watchdog",
+        ...(pending.agent ? { agent: pending.agent } : {}), // this DO's own run: not one to hand over
         payload: {
           action: "issue_comment.created",
           sender: { login: comment.login, type: comment.userType },

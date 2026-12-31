@@ -2,10 +2,10 @@
 // issues it proposes, which the Worker creates and sends to build triage, or
 // nothing (agent_noop). The judgement is the agent's skill's; the Worker checks
 // that the report answers its own fire, and the agent's caps. The caps' counts
-// and the steps of a raise are in the home issue's DO storage (AgentRecord), so
+// and the steps of a raise are in the agent's own DO (AgentRecord, types.ts's agentKey), so
 // a repeat or a crash raises each issue once; only a crash mid-create looks on GitHub (finishCreating).
 
-import { capsOf, copenhagen, homeMarker, raisedBody, type Agent } from "@orchestrator/graph/agents";
+import { capsOf, copenhagen, homeMarker, raisedBody, raisedBy, type Agent } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
@@ -27,6 +27,7 @@ import { applyEvent, deriveState } from "./apply";
 import { triageRaisedIssue } from "./build-triage";
 import { trustedAuthor } from "./release";
 import { releaseAfterRun } from "./agent-trigger";
+import { reportedOutcome } from "./outcome-dedupe";
 
 const BY = "(Automatic, from the orchestrator.)";
 
@@ -34,6 +35,24 @@ type Proposal = Extract<Outcome, { outcome: "agent_issue_proposed" }>;
 type AgentEvent = typeof EVENTS.AGENT_ISSUE_PROPOSED | typeof EVENTS.AGENT_NOOP;
 /** One accepted report: the run it ends, and the agent the Worker fired it for. */
 type Report = { deps: Deps; input: CoordinateInput; labels: string[]; agent: string; pending: PendingFire; reported: string };
+
+/** A raise run's report arrives on the agent's home issue, but the run is in the agent's own DO: hands it over there, and
+ * says whose it was. Null when it is for this DO: any other event, one that is in the agent's DO already, or the answer to
+ * a run this issue's own DO still tracks (fired before agents had their own). */
+export async function handToAgent(deps: Deps, input: CoordinateInput): Promise<CoordinateResult | null> {
+  if (input.agent) return null;
+  const reported = reportedOutcome(input.payload)?.outcome;
+  if (reported !== "agent_issue_proposed" && reported !== "agent_noop") return null;
+  if (!(await deps.getLabels(input.owner, input.repo, input.issueNumber)).includes(LABELS.AI_AGENT)) return null;
+  if ((await deps.getPendingFire())?.run === ROUTINES.AGENT) return null;
+  // Whose home it is, by its marker; a home that lost it goes by the report, which that DO then refuses with the reason.
+  const outcome = parseOutcomeArtifact(input.payload.comment?.body);
+  const home = await deps.getIssue(input.owner, input.repo, input.issueNumber);
+  const agent = raisedBy(home?.body ?? "") ?? (outcome && "agent" in outcome ? outcome.agent : null);
+  if (!agent) return null;
+  await deps.forward({ owner: input.owner, repo: input.repo, issueNumber: input.issueNumber }, input.payload, input.deliveryId, agent);
+  return { outcome: "handed_to_agent", agent };
+}
 
 /** agent_issue_proposed or agent_noop: accepted only on the home issue, from a trusted author, as the answer to the Worker's own fire. */
 export async function agentReported(deps: Deps, input: CoordinateInput, event: AgentEvent, labels: string[]): Promise<CoordinateResult> {
@@ -214,10 +233,11 @@ async function withOpenIssues({ deps, input }: Report, record: AgentRecord, just
 async function capReached({ deps, agent }: Report, record: AgentRecord, config: Agent): Promise<string | null> {
   if (!(await deps.agentSwitchedOn(agent))) return "its switch is off for this repo";
   const caps = capsOf(config);
+  const raisesPerDay = deps.caps.agentRaisesPerDay ?? caps.raisesPerDay;
   if (record.openIssues.length >= caps.openIssues) {
     return `it has ${record.openIssues.length} open (${record.openIssues.map((n) => `#${n}`).join(", ") || "none"}), and its cap is ${caps.openIssues} (\`openIssues\`)`;
   }
-  if (record.raises >= caps.raisesPerDay) return `it has raised ${record.raises} today, and its cap is ${caps.raisesPerDay} a day (\`raisesPerDay\`)`;
+  if (record.raises >= raisesPerDay) return `it has raised ${record.raises} today, and its cap is ${raisesPerDay} a day (\`raisesPerDay\`)`;
   return null;
 }
 

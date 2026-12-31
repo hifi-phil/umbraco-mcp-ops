@@ -10,7 +10,7 @@ import { expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { agentControl, homeMarker, parseAgents } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
-import { agentLine, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, outcomeComment } from "../stub/src/loops";
+import { agentLine, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, NO_NUMBER_LINE, outcomeComment } from "../stub/src/loops";
 import { runHook } from "./hook";
 import { progress } from "./progress";
 import type { Outcome } from "@orchestrator/graph/outcomes";
@@ -940,6 +940,24 @@ export const scenarios: Scenario[] = [
         const s = await snapshot(home);
         expectLabels(s, home, LABELS.AI_AGENT);
         expect(s.state).toBe("open");
+      }),
+  },
+  {
+    // Alone: it switches the same agent as the others. A noop, so it uses none of the agent's raises for the day.
+    name: "agents: a fire with no issue number -> the agent runs, and its report ends the run",
+    timeoutMs: 6 * MIN,
+    alone: true,
+    run: () =>
+      scoped(async (t) => {
+        const home = await firedAgent(t, "agent_noop");
+        const lastApplied = async () => (await transitions(home)).filter((r) => r.dropped_reason === null).at(-1)?.event;
+        const deadline = Date.now() + MIN;
+        while ((await lastApplied()) !== "agent_noop" && Date.now() < deadline) await sleep(5000);
+        expect(await lastApplied(), `#${home}: the report reached the agent's run and ended it`).toBe("agent_noop");
+        const s = await snapshot(home);
+        const added = s.comments.slice(beforeFire.get(home)!.comments);
+        expect(added.filter((c) => c.startsWith(NO_NUMBER_LINE.trim())), "one run, whose fire named no issue").toHaveLength(1);
+        expectLabels(s, home, LABELS.AI_AGENT);
       }),
   },
   {

@@ -806,6 +806,34 @@ AGENTS_CTX="$(
 )"
 if [ "$AGENTS_CTX" = "review-loop o r 5" ]; then echo "PASS [run_context_agents_fire]"; pass=$((pass+1)); else echo "FAIL [run_context_agents_fire]: got '$AGENTS_CTX'"; fail=$((fail+1)); fi
 
+# An agent's raise run names no issue number: the run is the agent's, its signals carry `agent`, and post-outcome.sh reports it the same way.
+for tail in "" " pr=50"; do
+  jq -cn --arg t "$tail" '{type:"user", message:{content:("routed at the edge: route=agent agent=made-up repo=o/r.x" + $t + " (no issue number: raise mode). Run the skill.")}}' >"$AGENT_T"
+  RAISE_CTX="$(
+    EVENT="$(jq -cn --arg t "$AGENT_T" --arg s "raise-sess$tail" '{session_id:$s, transcript_path:$t}')"
+    STATE="$WORK/raise-state"
+    LOG="$WORK/agent.log"
+    export EVENT STATE LOG
+    # shellcheck source=/dev/null
+    . "$PLUGIN_ROOT/hooks/signal-lib.sh"
+    run_context strict
+  )"
+  if [ "$RAISE_CTX" = "agent o r.x 0 made-up" ]; then echo "PASS [run_context_agent_raise$tail]"; pass=$((pass+1)); else echo "FAIL [run_context_agent_raise$tail]: got '$RAISE_CTX'"; fail=$((fail+1)); fi
+done
+RAISE_BIN="$WORK/raise-bin"; mkdir -p "$RAISE_BIN"
+# a curl that keeps the body it was sent
+printf '%s\n' '#!/usr/bin/env bash' 'while [ $# -gt 0 ]; do [ "$1" = "-d" ] && printf "%s\n" "$2" >>"$RAISE_SENT"; shift; done' 'echo "{\"outcome\":\"deduped\"}"' >"$RAISE_BIN/curl"
+chmod +x "$RAISE_BIN/curl"
+export RAISE_SENT="$WORK/raise-sent"
+raise_env() { env PATH="$RAISE_BIN:$PATH" AGENT_OUTCOMES_ENDPOINT=http://worker.test/routine-signal AGENT_OUTCOMES_STATE="$1" AGENT_OUTCOMES_LOG="$WORK/agent.log" "${@:2}"; }
+jq -cn --arg t "$AGENT_T" '{hook_event_name:"PostToolUse", session_id:"raise-beat", transcript_path:$t, tool_name:"Read", tool_input:{}}' | raise_env "$WORK/raise-beat" bash "$PLUGIN_ROOT/hooks/report-completion.sh"
+# from the run the hook recorded, then from the transcript alone
+for how in "$WORK/raise-beat" "$WORK/raise-none"; do
+  raise_env "$how" AGENT_OUTCOMES_TRANSCRIPT="$([ "$how" = "$WORK/raise-none" ] && echo "$AGENT_T")" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","agent":"made-up","reason":"x"}' >"$WORK/raise-out" 2>/dev/null
+done
+if [ "$(jq -c '[.owner, .repo, .agent, .signal.kind, .signal.routine, .signal.issue]' "$RAISE_SENT" | tr '\n' ' ')" = '["o","r.x","made-up","process","agent",0] ["o","r.x","made-up","outcome","agent",0] ["o","r.x","made-up","outcome","agent",0] ' ] \
+  && grep -q '^<!-- agent-outcome:agent -->$' "$WORK/raise-out"; then echo "PASS [agent_raise_signals]"; pass=$((pass+1)); else echo "FAIL [agent_raise_signals]: $(cat "$RAISE_SENT")"; fail=$((fail+1)); fi
+
 # post-outcome.sh with no run context: an agent_* outcome's routine is agent-<id>, from its `agent` field
 NOCTX_HOME="$WORK/noctx"; mkdir -p "$NOCTX_HOME"
 out="$(cd "$WORK" && HOME="$NOCTX_HOME" AGENT_OUTCOMES_STATE="$NOCTX_HOME/state" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","agent":"some-agent","reason":"x"}' 2>/dev/null)"

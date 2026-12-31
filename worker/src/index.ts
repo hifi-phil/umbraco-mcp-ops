@@ -13,7 +13,8 @@ import { required } from "./required";
 import { IssueCoordinator } from "./issue-coordinator";
 import { extractItemMeta, extractRoutingInfo, toWebhookPayload, verifySignature, type RoutingInfo } from "./webhook-parse";
 import { openPullsForCommit } from "./github-client";
-import type { CoordinateInput, RoutineSignalInput } from "./coordinate";
+import { isAgentId } from "@orchestrator/graph/agents";
+import { agentKey, type CoordinateInput, type RoutineSignalInput } from "./coordinate";
 
 import { Scheduler } from "./scheduler";
 import { Hono } from "hono";
@@ -272,7 +273,11 @@ async function handleRoutineSignal(request: Request, env: Env): Promise<Response
     return new Response("unauthorized", { status: 401 });
   }
 
-  const id = env.ISSUE_COORDINATOR.idFromName(doKey(input.owner, input.repo, input.signal.issue));
+  if (input.agent !== undefined && !isAgentId(input.agent)) return new Response("agent must be an agent id", { status: 400 });
+
+  // An agent's raise run has no issue: its signals go to the agent's own DO.
+  const key = input.agent === undefined ? doKey(input.owner, input.repo, input.signal.issue) : agentKey(input.owner, input.repo, input.agent);
+  const id = env.ISSUE_COORDINATOR.idFromName(key);
   const stub = env.ISSUE_COORDINATOR.get(id);
   return stub.fetch("https://issue-coordinator/routine-signal", {
     method: "POST",

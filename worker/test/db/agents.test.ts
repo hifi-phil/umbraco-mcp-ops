@@ -8,7 +8,7 @@ import { setControl } from "../../src/controls";
 import { TRIGGER_LABELS } from "../../src/coordinate";
 import { home, ID, OWNER, REPO, world } from "./agent-world";
 
-const FIRED = `route=${ROUTINES.AGENT} agent=${ID} repo=${OWNER}/${REPO} number=5`;
+const FIRED = `route=${ROUTINES.AGENT} agent=${ID} repo=${OWNER}/${REPO}`;
 const at = (iso: string) => vi.setSystemTime(new Date(iso));
 
 beforeEach(() => {
@@ -49,7 +49,7 @@ describe("the agents.json", () => {
     w.agentsJson = JSON.stringify([{ id: ID, schedule: 6 }, { id: "second-one", schedule: 6 }]);
     at("2026-12-28T06:30:00Z");
     await w.scheduler.alarm();
-    expect(w.fires).toEqual([FIRED, `route=${ROUTINES.AGENT} agent=second-one repo=${OWNER}/${REPO} number=6`]);
+    expect(w.fires).toEqual([FIRED, `route=${ROUTINES.AGENT} agent=second-one repo=${OWNER}/${REPO}`]);
   });
 
   it("a missing file means no agents", async () => {
@@ -88,7 +88,7 @@ describe("the agents.json", () => {
     await w.scheduler.alarm();
     expect(w.fires).toEqual([FIRED]);
     w.agentsJson = '[{"id": "x",}';
-    w.item(5).store.delete("pendingFire"); // the first run ended (its outcome, or the watchdog)
+    w.agent().store.delete("pendingFire"); // the first run ended (its outcome, or the watchdog)
     at("2026-12-29T09:00:00Z");
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     await w.scheduler.alarm();
@@ -119,7 +119,7 @@ describe("the agents.json", () => {
     await w.scheduler.alarm();
     expect(w.fires).toEqual([FIRED]);
     w.agentsStatus = 500;
-    w.item(5).store.delete("pendingFire"); // the first run ended
+    w.agent().store.delete("pendingFire"); // the first run ended
     at("2026-12-29T09:00:00Z");
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     await w.scheduler.alarm();
@@ -157,8 +157,8 @@ describe("the daily fire", () => {
     expect(await w.log(5)).toMatchObject([
       { event: "agent_scheduled", from_state: LABELS.AI_AGENT, run: ROUTINES.AGENT, actor: "scheduler", dropped_reason: null, mode: "enforce" },
     ]);
-    expect(w.item(5).store.get("pendingFire"), "watched").toMatchObject({ run: ROUTINES.AGENT });
-    w.item(5).store.delete("pendingFire"); // the run ended (its outcome, or the watchdog)
+    expect(w.agent().store.get("pendingFire"), "watched").toMatchObject({ run: ROUTINES.AGENT });
+    w.agent().store.delete("pendingFire"); // the run ended (its outcome, or the watchdog)
     at("2026-12-28T22:50:00Z");
     await w.scheduler.alarm();
     at("2026-12-28T23:30:00Z"); // the 29th in Copenhagen, before the hour
@@ -214,6 +214,12 @@ describe("the daily fire", () => {
     expect(w.fires).toEqual([]);
     expect((await sweep({ forceAgents: true })).agents).toMatchObject({ fired: [`${OWNER}/${REPO}#5 ${ID}`] });
     expect(w.fires).toEqual([FIRED]);
+    at("2026-12-28T01:01:00Z");
+    expect((await sweep({ forceAgents: true })).agents, "its run is still out").toMatchObject({ fired: [], skipped: [expect.stringContaining("already out")] });
+    w.agent().store.delete("pendingFire"); // the run ended
+    at("2026-12-28T01:05:00Z");
+    await sweep({ forceAgents: true });
+    expect(w.fires, "again the same day, not a duplicate of the first").toEqual([FIRED, FIRED]);
   });
 });
 
@@ -228,11 +234,11 @@ describe("skips", () => {
     await w.turn(true);
     await w.scheduler.alarm();
     await w.scheduler.alarm();
-    w.item(100).store.delete("pendingFire"); // the run ended
+    w.agent().store.delete("pendingFire"); // the run ended
     at("2026-12-29T05:05:00Z");
     await w.scheduler.alarm();
     expect(w.created).toEqual([{ number: 100, title: `Specialist agent: ${ID}`, body: expect.stringContaining(homeMarker(ID)), labels: [LABELS.AI_AGENT] }]);
-    expect(w.fires).toEqual(Array(2).fill(FIRED.replace("number=5", "number=100")));
+    expect(w.fires).toEqual(Array(2).fill(FIRED));
     expect((await w.log(0)).map((r) => [r.event, r.actor, r.to_effect])).toEqual([["agent_home_created", "scheduler", JSON.stringify({ agent: ID, issue: 100 })]]);
   });
 
@@ -331,7 +337,7 @@ describe("a rate-limited (429) agent fire", () => {
     await w.turn(true);
     w.fireStatus = 429;
     await w.scheduler.alarm();
-    expect(w.item(5).store.has("pendingFire")).toBe(false);
+    expect(w.agent().store.has("pendingFire")).toBe(false);
     expect(w.comments).toEqual([]);
     expect((await w.log(5)).map((r) => r.dropped_reason)).toEqual([expect.stringContaining("fire refused:")]);
     w.fireStatus = 200;
@@ -348,8 +354,8 @@ describe("closing the run", () => {
       await w.turn(true);
       await w.scheduler.alarm();
       at("2026-12-28T05:45:00Z");
-      await w.item(5).it.alarm();
-      expect(w.item(5).store.has("pendingFire")).toBe(false);
+      await w.agent().it.alarm();
+      expect(w.agent().store.has("pendingFire")).toBe(false);
       expect((await w.log(5)).map((r) => [r.event, r.actor, r.to_effect])).toEqual([
         ["agent_scheduled", "scheduler", '{"kind":"noop"}'],
         ["watchdog_expired", "watchdog", '{"kind":"noop"}'],
@@ -359,6 +365,39 @@ describe("closing the run", () => {
       expect(w.fires).toHaveLength(1);
     },
   );
+});
+
+describe("a fire with no issue number", () => {
+  it("is what the agent's own DO sends, and tracks: agent and repo, no number, and one run at a time per agent and repo", async () => {
+    const w = world([home(), home({ number: 6, body: homeMarker("second-one") })]);
+    w.agentsJson = JSON.stringify([{ id: ID, schedule: 6 }, { id: "second-one", schedule: 6 }]);
+    await w.turn(true);
+    await setControl(w.DB, OWNER, REPO, agentControl("second-one"), true, "octo");
+    await w.scheduler.alarm();
+    expect(w.fires, "one agent's run doesn't hold another's").toEqual([FIRED, FIRED.replace(ID, "second-one")]);
+    expect(w.agent().store.get("pendingFire")).toMatchObject({ run: ROUTINES.AGENT, agent: ID, issueNumber: 5 });
+    expect(w.agent("second-one").store.get("pendingFire")).toMatchObject({ agent: "second-one", issueNumber: 6 });
+    expect(w.item(5).store.has("pendingFire")).toBe(false);
+    at("2026-12-29T05:10:00Z"); // due again, with yesterday's run still tracked as out
+    for (const id of [ID, "second-one"]) Object.assign(w.agent(id).store.get("pendingFire") as object, { dueAt: Date.now() + 60_000 });
+    const res = await w.scheduler.agents();
+    expect(w.fires).toHaveLength(2);
+    expect(res.skipped).toHaveLength(2);
+  });
+
+  it("a merged PR reaches the agent's DO, which fires it for that PR; a second merge waits there", async () => {
+    const w = world([home(), { number: 50, labels: [] }, { number: 51, labels: [] }]);
+    w.agentsJson = JSON.stringify([{ id: ID, trigger: { event: "pr_merged", base: "dev" } }]);
+    await w.turn(true);
+    for (const pr of [50, 51]) {
+      const payload = { action: "pull_request.closed", pull_request: { merged: true, state: "closed", body: null, merge_commit_sha: "m", number: pr, title: "t", base_ref: "dev" } };
+      await w.item(pr).it.fetch(new Request("https://issue-coordinator/", { method: "POST", body: JSON.stringify({ deliveryId: `m-${pr}`, owner: OWNER, repo: REPO, issueNumber: pr, payload }) }));
+    }
+    expect(w.fires).toEqual([FIRED]);
+    expect(w.agent().store.get("pendingFire")).toMatchObject({ trigger: { pr: 50 } });
+    expect(w.agent().store.get(`agentTriggered:${ID}`)).toEqual([50]);
+    expect(w.agent().store.get(`agentHeld:${ID}`)).toEqual([{ pr: 51, title: "t" }]);
+  });
 });
 
 describe("the sweep ignores agents", () => {
@@ -378,9 +417,6 @@ describe("the sweep ignores agents", () => {
           new Request("https://issue-coordinator/reconcile", { method: "POST", body: JSON.stringify({ owner: OWNER, repo: REPO, issueNumber: 5, enforced: true }) }),
         )
       ).json();
-    expect(await ask()).toMatchObject({ outcome: "watched" });
-    w.item(5).store.delete("pendingFire");
-    await w.item(5).it["ctx"].storage.deleteAlarm();
     expect(await ask()).toMatchObject({ outcome: "not_triggered" });
     expect(w.fires).toHaveLength(1);
   });
@@ -389,10 +425,10 @@ describe("the sweep ignores agents", () => {
 describe("a merge-triggered fire under the fire budget", () => {
   const TRIGGERED = JSON.stringify({ agents: [{ id: ID, schedule: 23, hooks: [], budget: {}, trigger: { event: "pr_merged", base: "dev" }, repos: { [`${OWNER}/${REPO}`]: { x: 1 } } }] });
   const trigger = (w: ReturnType<typeof world>, pr: number) =>
-    w.item(5).it.fetch(
+    w.agent().it.fetch(
       new Request("https://issue-coordinator/", {
         method: "POST",
-        body: JSON.stringify({ deliveryId: `d-${pr}`, owner: OWNER, repo: REPO, issueNumber: 5, payload: { action: "orchestrator.agent_triggered", agent: ID, agentTrigger: { pr, title: "t" } } }),
+        body: JSON.stringify({ agent: ID, deliveryId: `d-${pr}`, owner: OWNER, repo: REPO, issueNumber: 5, payload: { action: "orchestrator.agent_triggered", agent: ID, agentTrigger: { pr, title: "t" } } }),
       }),
     );
 
@@ -407,13 +443,13 @@ describe("a merge-triggered fire under the fire budget", () => {
     expect(w.created).toEqual([{ number: 100, title: `Specialist agent: ${ID}`, body: expect.stringContaining(homeMarker(ID)), labels: [LABELS.AI_AGENT] }]);
     expect(first.fired).toEqual([]);
     expect(w.fires, "never fired by the schedule").toEqual([]);
-    await w.item(100).it.fetch(
+    await w.agent().it.fetch(
       new Request("https://issue-coordinator/", {
         method: "POST",
-        body: JSON.stringify({ deliveryId: "d-60", owner: OWNER, repo: REPO, issueNumber: 100, payload: { action: "orchestrator.agent_triggered", agent: ID, agentTrigger: { pr: 60, title: "t" } } }),
+        body: JSON.stringify({ agent: ID, deliveryId: "d-60", owner: OWNER, repo: REPO, issueNumber: 100, payload: { action: "orchestrator.agent_triggered", agent: ID, agentTrigger: { pr: 60, title: "t" } } }),
       }),
     );
-    expect(w.fires).toEqual([FIRED.replace("number=5", "number=100")]);
+    expect(w.fires).toEqual([FIRED]);
   });
 
   it("a scheduled agent that isn't due yet still gets its home issue, and isn't fired", async () => {
@@ -447,7 +483,7 @@ describe("a merge-triggered fire under the fire budget", () => {
     await w.turn(true);
     await trigger(w, 50);
     expect(w.fires).toEqual([]);
-    expect(await w.item(5).store.get("agentHeld:made-up")).toEqual([{ pr: 50, title: "t" }]);
+    expect(await w.agent().store.get("agentHeld:made-up")).toEqual([{ pr: 50, title: "t" }]);
     expect((await w.log(0)).map((r) => [r.event, r.dropped_reason])).toContainEqual(["agent_skipped", "2 or more builds in flight"]);
     await w.scheduler.agents();
     expect(w.fires).toEqual([]); // still over budget
@@ -456,6 +492,6 @@ describe("a merge-triggered fire under the fire budget", () => {
     expect(w.fires).toEqual([FIRED]);
     await w.scheduler.agents();
     expect(w.fires).toHaveLength(1);
-    expect(await w.item(5).store.get("agentHeld:made-up")).toBeUndefined();
+    expect(await w.agent().store.get("agentHeld:made-up")).toBeUndefined();
   });
 });

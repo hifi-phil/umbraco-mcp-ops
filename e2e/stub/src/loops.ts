@@ -17,7 +17,7 @@ export type Signal = (signal: Record<string, unknown>) => Promise<string>;
  * the loop's comments (so only a human's reply starts the next round). */
 export const DISCUSS_SIGNATURE = "<!-- issue-discuss-loop -->";
 
-export type Fire = { route: string; agent?: string; owner: string; repo: string; number: number; logToken?: string };
+export type Fire = { route: string; agent?: string; owner: string; repo: string; number: number; noNumber?: true; logToken?: string };
 
 /** Adds one work-log entry with the fire's log_token, as log-entry.sh would. */
 export type LogEntry = { kind: "journal" | "decision" | "build"; category?: string; refs?: number[]; body: string };
@@ -41,6 +41,7 @@ export type Action =
   | "merge_triage_tiered"
   | "build_triage_rated"
   | "agent_issue_proposed"
+  | "agent_noop"
   | "heartbeat"
   | "completion"
   | "blocked"
@@ -295,9 +296,17 @@ async function buildTriage(gh: Gh, f: Fire): Promise<Action> {
   return "build_triage_rated";
 }
 
+/** What the stub's agent says of a fire that named no issue, for the scenario that checks it. */
+export const NO_NUMBER_LINE = "e2e stub (agent): fired with no issue number.\n\n";
+
 /** A specialist agent on its home issue: with the hint agent_propose it proposes
- * one issue; with any other it says nothing, and the watchdog ends the run. */
+ * one issue, with agent_noop it says there is nothing to raise (and that its fire named no
+ * issue, when it didn't); with any other it says nothing, and the watchdog ends the run. */
 async function specialistAgent(gh: Gh, f: Fire, hint: string | null): Promise<Action> {
+  if (hint === "agent_noop" && f.agent) {
+    await comment(gh, f, (f.noNumber ? NO_NUMBER_LINE : "") + outcomeComment("agent", { outcome: "agent_noop", agent: f.agent, reason: "e2e stub: nothing to raise" }));
+    return "agent_noop";
+  }
   if (hint !== "agent_propose" || !f.agent) return "none";
   const title = `e2e: proposed from #${f.number}`;
   await comment(gh, f, outcomeComment("agent", { outcome: "agent_issue_proposed", agent: f.agent, title, body: "An issue the stub agent proposed." }));

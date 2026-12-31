@@ -16,7 +16,7 @@ import { exportWorkLog, handOffMerged, handOffRelease, handOffReview, prMerged, 
 import { releaseApproved, retryReleasePublish, trustedAuthor } from "./release";
 import { mergeTriageTiered } from "./merge-triage";
 import { buildTriageAfterDiscussion, buildTriageRated, buildTriageRequest } from "./build-triage";
-import { agentReported } from "./agent";
+import { agentReported, handToAgent } from "./agent";
 import { agentRunOut, agentTriggered, handOffAgentTriggers } from "./agent-trigger";
 import { agentDiscussRequest, agentDiscussRequested, agentNeedsPerson, agentPlanAgreed, discussionAgreed } from "./agent-discuss";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
@@ -68,6 +68,9 @@ export async function coordinateWebhook(
 }
 
 async function processWebhook(deps: Deps, input: CoordinateInput): Promise<CoordinateResult> {
+  // Before the dedupe below: an agent's report is deduped where its run is, in the agent's own DO.
+  const handed = await handToAgent(deps, input);
+  if (handed) return handed;
   // An outcome can come twice: its comment, and the routine's explicit
   // outcome signal (routine-signal.ts, which comes through here too). The
   // first to apply is remembered against the fire it ended; the second is a
@@ -459,7 +462,7 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   if (event === EVENTS.MERGE_TRIAGE_TIERED) return mergeTriageTiered(deps, input, currentLabels);
   if (event === EVENTS.AGENT_ISSUE_PROPOSED || event === EVENTS.AGENT_NOOP) return agentReported(deps, input, event, currentLabels);
   if (event === EVENTS.AGENT_TRIGGERED) return agentTriggered(deps, input, currentLabels);
-  // Runs on a home issue are one at a time (agent-trigger.ts): the daily fire waits for a triggered run, and the other way round.
+  // An agent's runs on a repo are one at a time (agent-trigger.ts): the daily fire waits for a triggered run, and the other way round.
   if (event === EVENTS.AGENT_SCHEDULED && (await agentRunOut(deps))) {
     return { outcome: "held", reason: "an agent run is already out on this home issue" };
   }
