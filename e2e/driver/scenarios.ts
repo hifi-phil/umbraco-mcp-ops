@@ -903,6 +903,9 @@ export const scenarios: Scenario[] = [
         const issue = t.n(Number(said[0]));
         await setControl(agentControl(id), true);
         try {
+          // The stub's proposal body has no hint, and its discuss() says nothing without `discuss`.
+          const raised = (await gh("GET", `/repos/${REPO}/issues/${issue}`)) as { body: string | null };
+          await gh("PATCH", `/repos/${REPO}/issues/${issue}`, { body: `${raised.body ?? ""}\n\n<!-- e2e: discuss -->` });
           await addLabel(issue, LABELS.AI_DISCUSSING);
           expect(rounds(await waitFor(issue, (s) => rounds(s) === 1, MIN)), "round 1").toBe(1);
           await asked(issue, 1);
