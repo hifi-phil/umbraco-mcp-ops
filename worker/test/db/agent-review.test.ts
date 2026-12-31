@@ -2,7 +2,7 @@
 // (agent-world.ts): the switches in the database, agents.json and the issues
 // from GitHub, and the fire text. See 23-specialist-agents.md.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { agentControl, homeMarker } from "@orchestrator/graph/agents";
+import { agentControl, agentMarker } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { OWNER, REPO, world, type Item } from "./agent-world";
 
@@ -37,7 +37,7 @@ async function review(issue: Partial<Item> | null, { on = [] as string[], off = 
   return w;
 }
 
-const raisedBy = (id: string, user = "the-app[bot]"): Partial<Item> => ({ body: `The plan.\n\n${homeMarker(id)}`, user: { login: user } });
+const raisedBy = (id: string, user = "the-app[bot]"): Partial<Item> => ({ body: `The plan.\n\n${agentMarker(id)}`, user: { login: user } });
 
 describe("a review-loop fire", () => {
   it("a PR closing an issue whose DO names a switched-on agent with the review hook names that agent", async () => {

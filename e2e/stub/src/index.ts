@@ -12,10 +12,8 @@
 //
 // Only the sandbox repo (E2E_REPO) is ever acted on, whatever a request says.
 
-import { act, type Fire, type Gh, type LogWriter, type Signal } from "./loops";
+import { act, agentScript, type Fire, type Gh, type LogWriter, type Signal } from "./loops";
 import { forgetInstallationToken, installationToken } from "../../../worker/src/github-app";
-import { homeMarker } from "@orchestrator/graph/agents";
-import { LABELS } from "@orchestrator/graph/constants/labels";
 
 export { outcomeComment, type Action, type Fire, type Gh, type Signal } from "./loops";
 
@@ -58,7 +56,7 @@ export function routineSignal(env: StubEnv, owner: string, repo: string, fire?: 
 export const STUB_DELAY_MS = 2000;
 
 /** The `route=… [agent=…] repo=… number=…` line from routines-client.ts's dispatchText. A specialist agent's raise run
- * names no number: 0 here, until findHome gives the issue whose hint scripts it. */
+ * names no number: 0 here, until findScript gives the issue whose hint scripts it. */
 export function parseFire(text: string): Fire | null {
   const m = text.match(/route=([\w-]+)(?: agent=([\w-]+))? repo=([\w.-]+)\/([\w.-]+) number=(\d+)/) ?? text.match(/route=(agent) agent=([\w-]+) repo=([\w.-]+)\/([\w.-]+)/);
   if (!m) return null;
@@ -66,10 +64,11 @@ export function parseFire(text: string): Fire | null {
   return { route: m[1]!, owner: m[3]!, repo: m[4]!, number: Number(m[5] ?? 0), ...(m[5] ? {} : { noNumber: true }), ...(m[2] ? { agent: m[2] } : {}), ...(logToken ? { logToken } : {}) };
 }
 
-/** The agent's home issue, whose hint scripts a run with no number: the oldest open one with its marker. */
-export async function findHome(gh: Gh, fire: Fire): Promise<number | null> {
-  const homes = (await gh("GET", `/repos/${fire.owner}/${fire.repo}/issues?labels=${encodeURIComponent(LABELS.AI_AGENT)}&state=open&sort=created&direction=asc&per_page=100`)) as { number: number; body: string | null }[];
-  return homes.find((h) => h.body?.includes(homeMarker(fire.agent!)))?.number ?? null;
+/** The issue whose hint scripts an agent's run with no number: the newest open one a scenario opened with the agent's
+ * script marker. Only the stub looks for it: the Worker knows no issue for the run. */
+export async function findScript(gh: Gh, fire: Fire): Promise<number | null> {
+  const open = (await gh("GET", `/repos/${fire.owner}/${fire.repo}/issues?state=open&sort=created&direction=desc&per_page=100`)) as { number: number; body: string | null }[];
+  return open.find((i) => i.body?.includes(agentScript(fire.agent!)))?.number ?? null;
 }
 
 /** The work log's POST /log, with the fire's token (work-log.ts). */
@@ -163,9 +162,9 @@ export async function handleFire(
   }
 
   if (fire.noNumber) {
-    const home = await findHome(gh, fire);
-    if (home === null) return new Response(`no open home issue for ${fire.agent}`, { status: 400 });
-    fire.number = home;
+    const script = await findScript(gh, fire);
+    if (script === null) return new Response(`no open script issue for ${fire.agent}`, { status: 400 });
+    fire.number = script;
   }
 
   // `fail_fire`: refuse the fire itself, a fire that never got out (no

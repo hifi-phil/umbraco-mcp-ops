@@ -170,8 +170,9 @@ async function handleTransitions(request: Request, env: Env, url: URL): Promise<
   }
   const owner = url.searchParams.get("owner") ?? "";
   const repo = url.searchParams.get("repo") ?? "";
-  const issue = Number(url.searchParams.get("issue"));
-  if (!owner || !repo || !Number.isInteger(issue) || issue <= 0) {
+  // 0: the repo's own activity, where a specialist agent's runs are logged.
+  const issue = Number(url.searchParams.get("issue") || NaN);
+  if (!owner || !repo || !Number.isInteger(issue) || issue < 0) {
     return new Response("owner, repo and issue are required", { status: 400 });
   }
   const allowed = (env.LOG_READ_REPOS ?? "")
@@ -181,7 +182,9 @@ async function handleTransitions(request: Request, env: Env, url: URL): Promise<
   if (!allowed.includes(`${owner}/${repo}`.toLowerCase())) {
     return new Response(`the log isn't readable for ${owner}/${repo}`, { status: 403 });
   }
-  return Response.json({ rows: await transitions.forIssue(env.DB, owner, repo, issue) });
+  // Issue 0 only grows: its newest 1,000, not its first.
+  const rows = issue === 0 ? (await transitions.forRepo(env.DB, owner, repo, 1000)).reverse() : await transitions.forIssue(env.DB, owner, repo, issue);
+  return Response.json({ rows });
 }
 
 /** The dashboard's items table (migrations/0006): an issue or PR's kind,

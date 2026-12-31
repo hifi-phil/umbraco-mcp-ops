@@ -13,8 +13,7 @@ import {
   type Gh,
   type StubEnv,
 } from "../src/index";
-import { act, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, mergeIfGreen, type LogEntry } from "../src/loops";
-import { homeMarker } from "@orchestrator/graph/agents";
+import { act, agentScript, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, mergeIfGreen, type LogEntry } from "../src/loops";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { dispatchText } from "../../../worker/src/routines-client";
 
@@ -66,13 +65,13 @@ describe("parseFire / parseHint / outcomeComment", () => {
     expect(parseFire(text().replace("route=issue-build-loop", "route=agent agent=made-up"))).toEqual({ ...fireFor("agent"), agent: "made-up" });
   });
 
-  it("an agent's raise run names no issue number: its home issue's hint scripts it, and it reports by signal with its own token", async () => {
+  it("an agent's raise run names no issue number: its script issue's hint scripts it, and it reports by signal with its own token", async () => {
     const raise = (pr?: { pr: number }) => dispatchText("agent", "hifi-phil", "mcp-ops-e2e-testing", null, "t.s", undefined, "made-up", pr);
     const fire = { ...fireFor("agent", 0), agent: "made-up", noNumber: true, logToken: "t.s" };
     expect(parseFire(raise())).toEqual(fire);
     expect(parseFire(raise({ pr: 9 }))).toEqual(fire);
-    const homes = [{ number: 3, body: "someone else's" }, { number: 7, body: homeMarker("made-up") }];
-    const gh = fakeGh({ [`GET ${R}/issues?labels=`]: homes, [`GET ${R}/issues/7`]: { body: "<!-- e2e: agent_noop -->" } });
+    const open = [{ number: 9, body: agentScript("someone-else") }, { number: 8, body: null }, { number: 7, body: agentScript("made-up") }, { number: 3, body: agentScript("made-up") }];
+    const gh = fakeGh({ [`GET ${R}/issues?state=open`]: open, [`GET ${R}/issues/7`]: { body: "<!-- e2e: agent_noop -->" } });
     let work: Promise<unknown> | undefined;
     const sent = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ outcome: "outcome_reported", result: { outcome: "applied" } }));
     const res = await handleFire(fireRequest({ text: raise() }), { ...env, ORCHESTRATOR: { fetch: sent } }, (w) => (work = w), gh, 0);
@@ -84,7 +83,7 @@ describe("parseFire / parseHint / outcomeComment", () => {
     expect(url).toBe("https://orchestrator/routine-signal");
     expect((init!.headers as Record<string, string>).Authorization).toBe("Bearer t.s");
     expect(JSON.parse(init!.body as string)).toMatchObject({ agent: "made-up", signal: { kind: "outcome", routine: "agent", issue: 0, outcome: { outcome: "agent_noop", agent: "made-up" } } });
-    expect((await handleFire(fireRequest({ text: raise() }), env, () => {}, fakeGh({ [`GET ${R}/issues?labels=`]: [] }), 0)).status).toBe(400);
+    expect((await handleFire(fireRequest({ text: raise() }), env, () => {}, fakeGh({ [`GET ${R}/issues?state=open`]: [] }), 0)).status).toBe(400);
   });
 
   it("and the run's log_token, when the fire carries one", () => {

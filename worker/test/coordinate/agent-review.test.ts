@@ -1,7 +1,7 @@
 // The specialist agent a review-loop fire names (23-specialist-agents.md, #705):
 // the one that raised the issue the PR closes. Made-up agent ids throughout.
 import { describe, expect, it, vi } from "vitest";
-import { homeMarker, type Agent } from "@orchestrator/graph/agents";
+import { agentMarker, type Agent } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
@@ -17,7 +17,7 @@ const agent = (id: string, over: Partial<Agent> = {}): Agent => ({ id, schedule:
 const green = () => input({ payload: { action: "check_suite.completed", check_suite: { status: "completed", conclusion: "success" } } });
 
 type Issue = { state: string; body: string; author: string | null };
-const raised = (id: string, over: Partial<Issue> = {}): Issue => ({ state: "open", body: `The plan.\n\n${homeMarker(id)}`, author: BOT, ...over });
+const raised = (id: string, over: Partial<Issue> = {}): Issue => ({ state: "open", body: `The plan.\n\n${agentMarker(id)}`, author: BOT, ...over });
 const closing = (n: number): Issue => ({ state: "open", body: `Closes #${n}`, author: "someone" });
 
 /** A PR in review, with `issues` on GitHub by number (the PR itself is #412), the agents.json entries and the repo's switches.

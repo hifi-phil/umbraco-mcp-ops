@@ -223,9 +223,6 @@ export type AppliedOutcome = {
   run: string;
   firedAt: number | null;
   outcome: string;
-  // An agent run's outcome applied and the next held trigger was fired at once (agent-trigger.ts): that fire's firedAt.
-  // The outcome's other carrier is still to come, and is this run's, not the next one's.
-  releasedFire?: number;
 };
 
 /** How an agent's last run ended: an outcome it reported, its proposal
@@ -259,7 +256,6 @@ export type AgentRecord = {
   date: string; // the Copenhagen date `raises` counts
   raises: number;
   openIssues: number[]; // the issues it raised, open when last checked (at a proposal)
-  homeIssue: number | null;
   lastOutcome: AgentLastOutcome | null;
   // How far the last report's raises got: `raise` when there is one, `raiseList` when there are more. Read and
   // written through raisesOf and withRaises (agent.ts).
@@ -303,8 +299,6 @@ export type Deps = {
   // that is itself waiting on a hand-off can be asked (as the dashboard's /agent-record is).
   reviewAgentOf(issueNumber: number): Promise<string | null>;
   setReviewAgentOf(issueNumber: number, agent: string): Promise<void>;
-  // The agent's open home issue in this item's repo, or null if it has none (GitHub: its label and marker).
-  agentHome(id: string): Promise<number | null>;
   // The PR numbers an event-triggered agent was last fired for, newest last, in the agent's own DO: the last MAX_TRIGGERED.
   getTriggered(id: string): Promise<number[]>;
   setTriggered(id: string, prs: number[]): Promise<void>;
@@ -318,7 +312,7 @@ export type Deps = {
   setAgentRecord(id: string, record: AgentRecord): Promise<void>;
   // Fires the repo's loop-dispatch routine with this route (routines-client.ts). `agent`: whose run it is, or the specialist that also reviews the PR.
   // `trigger`: the merged PR an event-triggered agent run is for. `noNumber`: an agent's raise run, whose fire text names no
-  // issue, and whose log_token names the agent instead of `issueNumber` (its home issue).
+  // issue, and whose log_token names the agent instead of `issueNumber` (0).
   fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number }, noNumber?: boolean): Promise<void>;
   logTransition(row: TransitionRow): Promise<void>;
   hasSeenDelivery(deliveryId: string): Promise<boolean>;
@@ -349,7 +343,7 @@ export type Deps = {
   // Hands an event to another item's coordinator (a merged PR to the issues
   // it closes; a release to the issues waiting for one). It runs there, as
   // that item's own event, deduped on `deliveryId`. With `agent`, it runs in that
-  // agent's own DO instead (agentKey); `ref` is then the agent's home issue.
+  // agent's own DO instead (agentKey), and `ref`'s issueNumber is 0.
   forward(ref: IssueRef, payload: WebhookPayload, deliveryId: string, agent?: string): Promise<void>;
   // The open issues or PRs carrying `label` in a repo.
   openWithLabel(owner: string, repo: string, label: string): Promise<number[]>;
@@ -563,8 +557,8 @@ export type CoordinateInput = {
   // What the Worker was doing, when that is what caused this: the watchdog
   // replaying a lost outcome sets it alongside a webhook-shaped payload.
   actor?: Acting["actor"];
-  // Set when this runs in a specialist agent's own DO (agentKey): whose. issueNumber is then its home issue,
-  // where the run's outcome is posted and its rows are logged.
+  // Set when this runs in a specialist agent's own DO (agentKey): whose. It has no issue: issueNumber is
+  // then 0, so its rows are logged under the repo's own activity.
   agent?: string;
 };
 
@@ -585,7 +579,6 @@ export type CoordinateResult =
   | { outcome: "deduped" }
   | { outcome: "held"; reason: string } // an agent fire waiting for the fire budget or for the run already out; fired by the next release (a run's end, or the Scheduler's pass)
   | { outcome: "no_event" }
-  | { outcome: "handed_to_agent"; agent: string } // an agent's report on its home issue: its own DO decides
   | { outcome: "ambiguous_state" }
   | { outcome: "dropped_no_rule"; from: State; event: Event }
   | { outcome: "ignored"; from: State; event: Event } // a CONTEXTUAL_EVENT outside its states; not logged

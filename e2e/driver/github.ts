@@ -54,7 +54,7 @@ export async function snapshot(number: number): Promise<Snapshot> {
     "GET",
     `${R}/issues/${number}`,
   );
-  // Page until a short page: a reused home issue can hold more than 100 comments.
+  // Page until a short page: an issue can hold more than 100 comments.
   const comments: { body: string }[] = [];
   for (let page = 1; ; page++) {
     const batch = await gh<{ body: string }[]>("GET", `${R}/issues/${number}/comments?per_page=100&page=${page}`);

@@ -24,15 +24,13 @@ describe("coordinateRoutineSignal — the direct routine-to-DO heartbeat channel
     expect(deps.clearPendingFire).not.toHaveBeenCalled();
   });
 
-  it("a signal for an agent's run with no record: its row goes under issue 0; with a record, under its home issue", async () => {
+  it("a signal for an agent's run: its row goes under issue 0, naming the agent", async () => {
     const deps = fakeDeps();
     const sig = { kind: "outcome", routine: ROUTINES.AGENT, issue: 0, outcome: { outcome: "agent_noop", agent: "test-improver", reason: "nothing" } } as unknown as RoutineSignal;
     const token = { owner: "hifi-phil", repo: "umbraco-mcp-ops", agent: "test-improver", jti: "j" };
     expect(await coordinateRoutineSignal(deps, { ...signalInput(sig), agent: "test-improver", token })).toEqual({ outcome: "no_pending_fire" });
-    expect(deps.getAgentRecord).toHaveBeenCalledWith("test-improver");
-    const logged = vi.mocked(deps.logTransition).mock.calls.map(([row]) => row.issueNumber);
-    expect(logged.length).toBeGreaterThan(0);
-    expect(logged.every((n) => n === 0)).toBe(true);
+    const logged = vi.mocked(deps.logTransition).mock.calls.map(([row]) => [row.issueNumber, row.toEffect]);
+    expect(logged).toEqual([[0, JSON.stringify({ agent: "test-improver" })]]);
   });
 
   it("nothing pending for this issue -> no_pending_fire, a harmless stray signal", async () => {
