@@ -66,6 +66,6 @@ It is a finding when:
 - **An extra change.** The port changes something that is not in the source PR and not needed to make the source's change work on the line (`file:line` in the port).
 - **An adaptation breaks the line.** A change made to fit the line calls something `v<N>/dev` doesn't have, drops behaviour the source keeps, or conflicts with the line's code (`file:line` at `v<N>/dev`).
 
-For a dependency security port, faithful means the same packages fixed for the same advisories, at that line's fixed versions: a different version on the line's major is fine, a missing package or advisory the issue says to carry over is a missing hunk; one the issue lists as dropped is not.
+For a dependency security port, faithful means the same packages fixed for the same advisories, at that line's fixed versions: a different version on the package's major on that line is fine, a missing package or advisory the issue says to carry over is a missing hunk; one the issue lists as dropped is not.
 
 Nothing else is a finding: style, naming, test coverage and code quality are the general review's. Every finding says what to add, remove or change.
