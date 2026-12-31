@@ -1,6 +1,6 @@
 {
   "name": "specialist-agents",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Specialist agents: standard skills that each work one speciality on a repo on a schedule, and raise one well-evidenced issue a run. Bundles the agent skill template and the first agents, test-improver and line-porter. Agents are listed in agents.json and fired by the agent-orchestration Worker.",
   "author": {
     "name": "Phil W",
@@ -9,5 +9,9 @@
   },
   "homepage": "https://github.com/hifi-phil/umbraco-mcp-ops/tree/main/plugins/specialist-agents",
   "license": "MIT",
-  "keywords": ["specialist-agents", "agent-orchestration", "cloud-routine"]
+  "keywords": [
+    "specialist-agents",
+    "agent-orchestration",
+    "cloud-routine"
+  ]
 }
