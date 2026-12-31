@@ -125,7 +125,7 @@ Commit with a clear message (end it with the repo's required
 `Co-Authored-By` trailer if `CLAUDE.md` specifies one). Push the branch, then
 open a PR (github-ops → *Create a PR*) against the **base branch** (`dev` for
 gitflow repos — defer to the `release-and-branching` skill), linking the issue
-(`Closes #{NUMBER}`) so the merge closes it. Open it **ready for review** (not draft) — the human needs
+(`SKILL.md` → *Linking the issue*: `Closes #{NUMBER}` or `Refs #{NUMBER}`). Open it **ready for review** (not draft) — the human needs
 to be able to review and approve it; that review is the acceptance gate.
 
 Include in the PR body: what changed, which skills/agents were used, and test
