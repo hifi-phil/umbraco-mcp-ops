@@ -21,7 +21,7 @@ import { Hono } from "hono";
 import { dashboard } from "./dashboard/app";
 import { upsertMeta } from "./db/items";
 import * as transitions from "./db/transitions";
-import { handleLogAdd, handleLogRead } from "./work-log";
+import { handleLogAdd, handleLogRead, verifyLogToken, type LogClaims } from "./work-log";
 
 export { IssueCoordinator, Scheduler };
 
@@ -250,13 +250,18 @@ const STATEFUL_SIGNALS: readonly string[] = ["outcome", "blocked", "ended"];
  * The direct routine-to-DO channel (see coordinate/routine-signal.ts's
  * coordinateRoutineSignal). Not a GitHub webhook — no X-GitHub-Event, no
  * HMAC signature; a bearer secret instead, since this is a routine
- * calling in directly, not GitHub delivering a signed payload.
+ * calling in directly, not GitHub delivering a signed payload. The bearer is
+ * the shared secret or, for a specialist agent's raise outcome, that run's own
+ * log_token (work-log.ts): the DO checks what it was issued for.
  */
 async function handleRoutineSignal(request: Request, env: Env): Promise<Response> {
+  let token: LogClaims | null = null;
   if (env.ROUTINE_SIGNAL_SECRET) {
     const auth = request.headers.get("Authorization");
     if (auth !== `Bearer ${env.ROUTINE_SIGNAL_SECRET}`) {
-      return new Response("unauthorized", { status: 401 });
+      token = auth?.startsWith("Bearer ") ? await verifyLogToken(env.ROUTINE_SIGNAL_SECRET, auth.slice(7)) : null;
+      // An issue's or PR's token is for the work log only.
+      if (!token?.agent) return new Response("unauthorized", { status: 401 });
     }
   }
 
@@ -273,6 +278,7 @@ async function handleRoutineSignal(request: Request, env: Env): Promise<Response
     return new Response("unauthorized", { status: 401 });
   }
 
+  if (token && input.signal.kind !== "outcome") return new Response("an agent's log_token reports its outcome only", { status: 401 });
   if (input.agent !== undefined && !isAgentId(input.agent)) return new Response("agent must be an agent id", { status: 400 });
 
   // An agent's raise run has no issue: its signals go to the agent's own DO.
@@ -281,6 +287,7 @@ async function handleRoutineSignal(request: Request, env: Env): Promise<Response
   const stub = env.ISSUE_COORDINATOR.get(id);
   return stub.fetch("https://issue-coordinator/routine-signal", {
     method: "POST",
-    body: JSON.stringify(input),
+    // `token` is what was verified here, never what the body says.
+    body: JSON.stringify({ ...input, token: token?.agent ? { owner: token.owner, repo: token.repo, agent: token.agent, jti: token.jti } : undefined }),
   });
 }

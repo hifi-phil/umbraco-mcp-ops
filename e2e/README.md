@@ -56,7 +56,7 @@ Latest full run (01-10-2026): all 21 scenarios and the audit pass in about
 | `merge-flow` | any but `silent` | squash-merges if CI is green and there's no conflict; comments and stops if CI is red; otherwise waits |
 | `auto-release-loop` | `published` | the `release_published` marker, then closes the issue |
 | `auto-release-loop` | `blocked` | the `release_blocked` marker |
-| `agent` | `agent_propose` | one `agent_issue_proposed` marker, as the agent the fire names |
+| `agent` | `agent_propose` | `agent_issue_proposed` over the signal route with the fire's `log_token`, as the agent it names; no comment |
 | `issue-discuss-loop` | `discuss` | one signed question per round |
 | any | `heartbeat` | one `process` signal to the orchestrator's `/routine-signal`, then nothing |
 | any | `complete` | one `completion` signal, then nothing |
@@ -120,8 +120,8 @@ re-checks a gate that still reads "CI running".
 - The specialist agents: the first agent in `plugins/specialist-agents/agents.json` switched on and the agent pass
   forced (`POST /sweep` with `{"agents":"force"}`) → the route fired once on the
   home issue, and the watchdog ends the run with `ai-agent` still on.
-- An agent's proposal (hint `agent_propose`), with `build_triage` on → the Worker raises the issue, which goes
-  to `ai-build-triaging`. It runs alone, after the others: the switch would triage their issues too.
+- An agent's proposal (hint `agent_propose`), with `build_triage` on, reported by signal → the Worker raises the issue, which goes
+  to `ai-build-triaging`, and nothing is commented on the home issue. It runs alone, after the others: the switch would triage their issues too.
 - An agent in the discussion on its own issue: a round fires it, its answer starts the next round, and its
   agreement takes `ai-discussing` off and re-triages. The driver posts the agent's reports, since they count only
   from a user and the stub is a bot. Skipped until an agent in `agents.json` has the `discuss` hook.

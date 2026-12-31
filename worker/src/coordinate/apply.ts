@@ -5,7 +5,7 @@
 import { ALL_LABELS, LABELS, type Label } from "@orchestrator/graph/constants/labels";
 import { CONTEXTUAL_EVENTS, isWatched, reduce, type Rule, type State } from "@orchestrator/graph/graph";
 import { labelOps } from "@orchestrator/graph/github/to-github";
-import { type Event } from "@orchestrator/graph/constants/events";
+import { EVENTS, type Event } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import {
   LABEL_JUST_ADDED_BY,
@@ -289,6 +289,8 @@ async function reportRefusedFire(
     console.error("refused-fire log failed:", report instanceof Error ? report.message : report);
   }
   if (!at.deliveryId || at.actor === "sweep" || at.actor === "scheduler") return;
+  // An agent's raise run has nothing to say on GitHub: the row above is enough (a held trigger is tried again).
+  if (at.event === EVENTS.AGENT_TRIGGERED || at.event === EVENTS.AGENT_SCHEDULED) return;
   // Only the label this event's webhook added can be re-added to retry; a
   // rule's target (e.g. AUTO_REWORKING after a failed gate) would start a
   // different transition.

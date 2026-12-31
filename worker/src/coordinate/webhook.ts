@@ -76,7 +76,10 @@ async function processWebhook(deps: Deps, input: CoordinateInput): Promise<Coord
   // first to apply is remembered against the fire it ended; the second is a
   // logged no-op.
   const reported = reportedOutcome(input.payload);
-  if (reported && (await alreadyApplied(deps, reported))) return logDeduped(deps, input, reported);
+  // An agent's own signal was matched to its run by the token's id already (routine-signal.ts), so it is never the
+  // other carrier: that check could take it for the comment of the run before.
+  const bound = input.actor === "routine-signal" && input.agent !== undefined;
+  if (reported && !bound && (await alreadyApplied(deps, reported))) return logDeduped(deps, input, reported);
   const pending = reported ? await deps.getPendingFire() : null;
   const result = await processEvent(deps, input);
   if (reported && result.outcome === "applied") {

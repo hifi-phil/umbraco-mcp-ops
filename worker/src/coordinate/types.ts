@@ -97,6 +97,9 @@ export type PendingFire = {
   run: string;
   // Which specialist agent an agent fire is for (graph/agents.ts): the fire text names it.
   agent?: string;
+  // The id of the log_token an agent's raise run was fired with (work-log.ts), set by the DO's fireRoutine: only a
+  // report carrying that token is this run's (routine-signal.ts).
+  jti?: string;
   // The merged PR an event-triggered agent fire is for (agent-trigger.ts): the fire text names it as `pr=`.
   trigger?: { pr: number };
   // The specialist agent a review-loop fire asks for a review (agent-review.ts): the fire text names it as `agent=`.
@@ -240,11 +243,15 @@ export type AgentRaise = {
   firedAt: number | null; // the fire it answered: one issue per fire and `index`
   index?: number; // its place in the report's `issues`; absent (a record from before lists): 0
   title: string;
-  // triaged: triage asked for, the home-issue line kept in `note`; recorded: that line posted
+  // triaged: triage asked for, its line kept in `note`; recorded: that line is in the record's `notes`
   state: "creating" | "created" | "triaged" | "recorded";
   issueNumber?: number; // from "created" on
-  note?: string; // the home-issue line, from "triaged" on
+  note?: string; // what became of it, from "triaged" on
 };
+
+/** What the Worker says about a raise run (raised, refused, over a cap, blocked): kept here, not on GitHub. */
+export type AgentNote = { text: string; at: string };
+export const MAX_AGENT_NOTES = 20;
 
 /** What the Worker keeps per specialist agent and repo, in its own DO (agentKey): its
  * caps' counts and what the dashboard shows. */
@@ -258,6 +265,7 @@ export type AgentRecord = {
   // written through raisesOf and withRaises (agent.ts).
   raise?: AgentRaise;
   raiseList?: AgentRaise[];
+  notes?: AgentNote[]; // newest last, the last MAX_AGENT_NOTES
 };
 
 export type Deps = {
@@ -310,7 +318,7 @@ export type Deps = {
   setAgentRecord(id: string, record: AgentRecord): Promise<void>;
   // Fires the repo's loop-dispatch routine with this route (routines-client.ts). `agent`: whose run it is, or the specialist that also reviews the PR.
   // `trigger`: the merged PR an event-triggered agent run is for. `noNumber`: an agent's raise run, whose fire text names no
-  // issue; `issueNumber` (its home issue) then only says where its work log goes.
+  // issue, and whose log_token names the agent instead of `issueNumber` (its home issue).
   fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number }, noNumber?: boolean): Promise<void>;
   logTransition(row: TransitionRow): Promise<void>;
   hasSeenDelivery(deliveryId: string): Promise<boolean>;

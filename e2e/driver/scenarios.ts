@@ -10,7 +10,7 @@ import { expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { agentControl, homeMarker, parseAgents } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
-import { agentLine, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, NO_NUMBER_LINE, outcomeComment } from "../stub/src/loops";
+import { agentLine, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, outcomeComment } from "../stub/src/loops";
 import { runHook } from "./hook";
 import { progress } from "./progress";
 import type { Outcome } from "@orchestrator/graph/outcomes";
@@ -221,18 +221,24 @@ export async function closeAgentHomes(): Promise<void> {
 }
 
 /** What a home's log and comments held just before firedAgent's fire, so a scenario reads only what this fire added. */
-const beforeFire = new Map<number, { comments: number; watchdogs: number }>();
+const beforeFire = new Map<number, { comments: number; watchdogs: number; proposals: number }>();
 const watchdogRows = async (home: number) => (await transitions(home)).filter((r) => r.event === "watchdog_expired").length;
 
-/** The issues the home reports raising since firedAgent's baseline, in order. */
+const proposalRows = async (home: number) => (await transitions(home)).filter((r) => r.event === "agent_issue_proposed" && r.dropped_reason === null);
+
+/** The issues the log says were raised since firedAgent's baseline, in order. */
 async function raisedSince(home: number): Promise<number[]> {
   const baseline = beforeFire.get(home);
-  if (!baseline) throw new Error(`no comment baseline for #${home}: firedAgent must run first`);
-  const comments = (await snapshot(home)).comments.slice(baseline.comments);
-  return comments.flatMap((c) => {
-    const m = c.match(/Raised #(\d+)/);
-    return m ? [Number(m[1])] : [];
+  if (!baseline) throw new Error(`no baseline for #${home}: firedAgent must run first`);
+  return (await proposalRows(home)).slice(baseline.proposals).flatMap((r) => {
+    const { issue } = JSON.parse(r.to_effect ?? "{}") as { issue?: number };
+    return issue ? [issue] : [];
   });
+}
+
+/** Nothing about a raise run is written to GitHub but the raised issue itself (#746). */
+async function expectNoNewComments(home: number): Promise<void> {
+  expect((await snapshot(home)).comments.slice(beforeFire.get(home)!.comments), `#${home}: no comment about the run`).toEqual([]);
 }
 
 const agentFires = async (home: number) => (await transitions(home)).filter((r) => r.event === "agent_scheduled" && r.dropped_reason === null).length;
@@ -256,7 +262,7 @@ async function firedAgent(t: Track, hint: string, agentId = shippedAgents()[0]?.
     const body = (current.body ?? "").replace(/\n*<!--\s*e2e:\s*[\w-]+\s*-->/g, "");
     await gh("PATCH", `/repos/${REPO}/issues/${home}`, { body: `${body}\n\n<!-- e2e: ${hint} -->` });
     const before = await agentFires(home);
-    beforeFire.set(home, { comments: (await snapshot(home)).comments.length, watchdogs: await watchdogRows(home) });
+    beforeFire.set(home, { comments: (await snapshot(home)).comments.length, watchdogs: await watchdogRows(home), proposals: (await proposalRows(home)).length });
     // The other scenarios' builds and the sandbox's shared routine come
     // first, so ask until there's room. The deployed alarm may get there
     // before this does: a fire it makes after the `before` count above still counts.
@@ -954,10 +960,9 @@ export const scenarios: Scenario[] = [
         const deadline = Date.now() + MIN;
         while ((await lastApplied()) !== "agent_noop" && Date.now() < deadline) await sleep(5000);
         expect(await lastApplied(), `#${home}: the report reached the agent's run and ended it`).toBe("agent_noop");
-        const s = await snapshot(home);
-        const added = s.comments.slice(beforeFire.get(home)!.comments);
-        expect(added.filter((c) => c.startsWith(NO_NUMBER_LINE.trim())), "one run, whose fire named no issue").toHaveLength(1);
-        expectLabels(s, home, LABELS.AI_AGENT);
+        // Reported by signal: the stub does so only for a fire that named no issue.
+        await expectNoNewComments(home);
+        expectLabels(await snapshot(home), home, LABELS.AI_AGENT);
       }),
   },
   {
@@ -971,7 +976,8 @@ export const scenarios: Scenario[] = [
         try {
           const home = await firedAgent(t, "agent_propose");
           const said = await raisedSince(home);
-          expect(said, `#${home} links one raised issue`).toHaveLength(1);
+          expect(said, `#${home}: one issue raised`).toHaveLength(1);
+          await expectNoNewComments(home);
           const raised = t.n(said[0]!);
           // The stub's build-triage holds everything for a person.
           await waitFor(raised, labelsAre(LABELS.AI_BLOCKED), 3 * MIN);
@@ -1008,7 +1014,7 @@ export const scenarios: Scenario[] = [
         // the raised issue is left as it is for the discussion.
         const home = await firedAgent(t, "agent_propose", id);
         const said = await raisedSince(home);
-        expect(said, `#${home} links one raised issue`).toHaveLength(1);
+        expect(said, `#${home}: one issue raised`).toHaveLength(1);
         const issue = t.n(said[0]!);
         await setControl(agentControl(id), true);
         try {
@@ -1058,7 +1064,7 @@ export const scenarios: Scenario[] = [
         const id = reviewAgent!;
         const home = await firedAgent(t, "agent_propose");
         const said = await raisedSince(home);
-        expect(said, `#${home} links one raised issue`).toHaveLength(1);
+        expect(said, `#${home}: one issue raised`).toHaveLength(1);
         const raised = t.n(said[0]!);
         await setControl(agentControl(id), true);
         try {

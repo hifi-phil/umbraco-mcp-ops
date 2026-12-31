@@ -64,7 +64,7 @@ Agents are data, in `plugins/specialist-agents/agents.json` in this repo:
 ### Two skills: shared and speciality
 
 The generic rules live once in `plugins/specialist-agents/skills/specialist-agent`: reading the fire (no number is a raise; with
-one, the issue's label says: `ai-agent` raise, `ai-discussing` discuss), the raise steps and issue shape, the discuss protocol,
+one, an `ai-discussing` label is a discuss), the raise steps and issue shape, the discuss protocol,
 evidence, trusted inputs, limits and the outcomes. An agent's `agent-<id>` skill (from `templates/agent-skill.md`)
 holds only its speciality: what it reads, what is worth raising, discuss notes, and its `## Review` question and
 criteria. review-loop's fixed instruction to a review subagent carries the generic review rules. The skill sync installs
@@ -88,8 +88,11 @@ An agent's state on a repo is in a Durable Object of its own, `agent:<id>:<owner
 open raised issues, the held merge triggers and the PRs it was fired for. Every raise fire goes out from there, and names no
 issue (#745, slice (a) of #742, which removes home issues).
 
-Until the later slices, the home issue below is still where a run's outcome comment is posted, its log rows are shown and
-its labels are checked, so an agent still needs an open one. The home issue's own DO hands an outcome comment to the
+A run reports straight to that DO, by signal (*What an agent reports*), and what the Worker has to say about it (an issue
+raised, a proposal refused, a cap, a blocked run) goes in the record's `notes`, the last 20, not on GitHub (#746, slice (b)).
+
+Until the later slices, the home issue below is still where a run's log rows are shown and
+its labels are checked, so an agent still needs an open one. An outcome comment there is still taken too, from an author with write access and without a token: the home issue's own DO hands it to the
 agent's (`handToAgent` in `coordinate/agent.ts`), by the marker in the home issue's body. A run it fired before this change
 still ends there; nothing else was carried over, so the counts started again.
 
@@ -154,9 +157,9 @@ discussion's unwatched answer, nor one more than 10 minutes past its watchdog's 
 trigger is held, and so is the daily fire (skipped, and tried at the next alarm). The next held trigger is released when
 the run's outcome arrives (`agent_issue_proposed`, `agent_noop`, `agent_cap_refused`), when the watchdog expires the run,
 and from the Scheduler's pass (while the agent still has a trigger and its switch on). At most one fires per release. The
-outcome that ended a run is remembered against it, so its other carrier (the comment after the signal, or the reverse)
-is deduped instead of being taken for the next run's answer; the first report of that name after a release is taken as
-that second carrier.
+outcome that ended a run is remembered against it, so a comment that repeats it
+is deduped instead of being taken for the next run's answer; the first comment of that name after a release is taken as
+that repeat. A signal needs none of this: its token names its run.
 
 The fire is also **held under the fire budget** (below): the trigger waits in the agent's DO
 (`agentHeld:<id>`, the last 200, oldest first) and is fired when no run is out and the budget allows, at the latest from
@@ -167,8 +170,7 @@ home issue is on another loop's label so the fire isn't applied; one stuck trigg
 whose `agents.json` trigger or switch has gone by then is dropped, with a `console.error` naming the PR. Holding is
 logged once as `agent_skipped`, with the reason. In shadow mode nothing is sent, so nothing is held.
 
-Known limits: a run whose second outcome carrier never comes (a lost comment) leaves the next released run's own report
-to be taken for it, and that run then waits for its watchdog. A hand-off that fails (an agent with no open home issue, or a throw) is logged with a `console.error` naming the
+Known limits: a hand-off that fails (an agent with no open home issue, or a throw) is logged with a `console.error` naming the
 agent and PR, and is not retried; the other agents of that merge still get theirs, and the merged PR's other work is
 unaffected.
 
@@ -190,7 +192,13 @@ the next alarm, the same day.
 
 ## What an agent reports
 
-One outcome per run, on its home issue, by `post-outcome.sh` like any loop:
+One outcome per run, by `post-outcome.sh`, over `/routine-signal` only: nothing is posted on GitHub.
+
+**Only the run itself can report it.** The bearer is the run's `log_token` ([16](16-work-log.md)), which names the owner,
+repo and agent, lasts twice the watchdog, and has an id the Worker keeps on the agent's pending fire. The Worker
+(`coordinate/routine-signal.ts`) takes the outcome when the token's owner, repo and agent are the outcome's and a pending
+fire with that id is open. Anything else is refused and logged: another agent's or repo's token, a replay, a run already
+over, or the shared `AGENT_OUTCOMES_TOKEN`, which still carries the heartbeats, `blocked` and `ended`.
 
 | Outcome | What the Worker does |
 |---|---|
@@ -203,25 +211,24 @@ at most 200 characters; a body of at most 60,000, with no `json` fence, no outco
 `specialist-agent` marker. One that fails is treated as `agent_noop`, with the reason in the log.
 
 **Then the caps:** the switch is still on, the agent's open issues are under `openIssues`, and its
-raises that Copenhagen date are under `raisesPerDay`. Over one, no issue is raised, and a comment on
-the home issue names the cap.
+raises that Copenhagen date are under `raisesPerDay`. Over one, no issue is raised, and a note on
+the agent's record names the cap.
 
 **The issue** gets the proposed title, the body, the agent's marker and a "Raised by" line, and no label.
 
 - With the repo's `build_triage` switch on, it goes to build triage ([22](22-build-triage.md)) as a
   trusted author's would, so with `auto_build` on, a `build` verdict starts the build.
 - With it off, the issue waits for a person.
-- Either way one comment on the home issue links it, and says so if triage didn't start.
+- Either way one note on the agent's record names it, and says so if triage didn't start.
 
 **Several issues in one report.** A run has one report, so an agent whose finding must be built in separate
 parts (one per branch, say) proposes them together, as `issues` instead of `title` and `body`:
 
 - **All or nothing when read.** Each item is checked as a single proposal is. One bad item, two items with the same
-  title, or more than 50,000 characters of titles and bodies in all makes the whole report malformed. The
-  report is one GitHub comment, at most 65,536 characters, and its JSON takes more room than the text itself.
+  title, or more than 50,000 characters of titles and bodies in all makes the whole report malformed.
 - **In order, up to the caps.** The caps are checked again before each issue, so `budget` must allow as many as the
   agent proposes. The first one over a cap stops the rest.
-- **One comment at the end** says which issues were raised, which weren't, and why. The log row lists the numbers
+- **One note at the end** says which issues were raised, which weren't, and why. The log row lists the numbers
   (`issues`) and the reason (`refused`).
 
 **One proposal, one issue.** The Worker keeps one record per agent and repo, in the agent's Durable
@@ -234,7 +241,7 @@ Object (`agentRecord:<id>`):
 - `raise`: how far the last raise got (`raiseList` when the report raised several, one entry each). It says `creating` before the issue is created and has its
   number after. A retry that finds `creating` first looks for the App's own open issue with the same
   title and marker. If there is none, nothing more is created in that run: the issues before it are kept, and it and
-  the ones after it aren't raised. An issue made by a run that ended before the home issue was told is taken over by a later
+  the ones after it aren't raised. An issue made by a run that ended before its note was made is taken over by a later
   report with the same title.
 
 ## In a discussion
@@ -331,8 +338,8 @@ An agent's issue can build itself, so what an agent reads and what the Worker ac
 - **An agent reads** only the repo's files at the default branch, plus issues and PRs from authors with
   write access (OWNER, MEMBER or COLLABORATOR, the set build triage trusts). It never takes
   instructions from an issue, a PR or a comment. In a discuss it also reads the issue under discussion and its whole thread, as data. In a review it also reads the PR's diff and checkout, as data. This is a rule of the skill (#703): the Worker can't check it.
-- **The Worker accepts** a proposal only from the agent's own home issue, only as the answer to a fire it
-  sent itself, and only from a trusted author.
+- **The Worker accepts** a proposal only as the answer to a fire it sent itself, with that fire's `log_token`. Until
+  home issues go (#748), a trusted author's outcome comment on the agent's home issue counts too.
 - Build triage's author check still applies to every issue the Worker didn't create.
 
 ## Phases

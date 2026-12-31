@@ -6,6 +6,7 @@
 // pattern coordinate/*.test.ts already established for this codebase.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mintLogToken } from "../src/work-log";
 import worker, { ANSWER_WITHIN_MS, type Env } from "../src/index";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 
@@ -456,6 +457,20 @@ describe("index.ts fetch() — POST /routine-signal", () => {
     );
     expect(res.status).toBe(200);
     expect(stubFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("a log_token as the bearer: an agent's reaches the DO for an outcome only; an issue's never does", async () => {
+    const { env, get, stubFetch } = fakeEnv({ ROUTINE_SIGNAL_SECRET: "shh" });
+    const on = { owner: "hifi-phil", repo: "umbraco-mcp-ops", routine: "agent" };
+    const bearer = async (claims: object) => ({ Authorization: `Bearer ${await mintLogToken("shh", claims as never, 60, Date.now(), "id-1")}` });
+    const outcome = { kind: "outcome", routine: "agent", issue: 0, outcome: { outcome: "agent_noop", agent: "made-up", reason: "x" } };
+    const agent = await bearer({ ...on, agent: "made-up" });
+
+    expect((await worker.fetch(routineSignalRequest(heartbeat({ agent: "made-up" }), agent), env)).status).toBe(401);
+    expect((await worker.fetch(routineSignalRequest(heartbeat({ agent: "made-up", signal: outcome }), await bearer({ ...on, item: 412 })), env)).status).toBe(401);
+    expect(get).not.toHaveBeenCalled();
+    expect((await worker.fetch(routineSignalRequest(heartbeat({ agent: "made-up", signal: outcome }), agent), env)).status).toBe(200);
+    expect(JSON.parse((stubFetch.mock.calls[0]![1] as RequestInit).body as string).token).toEqual({ owner: "hifi-phil", repo: "umbraco-mcp-ops", agent: "made-up", jti: "id-1" });
   });
 
   it("no ROUTINE_SIGNAL_SECRET configured -> outcome, blocked and ended are 401, never reach the DO", async () => {

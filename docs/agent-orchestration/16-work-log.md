@@ -234,9 +234,10 @@ challenge step only works if journal entries are specific.
 - **The token:** when the Worker fires a routine (merge-flow excepted: it logs nothing) it adds `log_token=…` to
   the fire text: an HMAC over owner, repo, item, routine and an expiry
   (twice the routine's watchdog), signed with `ROUTINE_SIGNAL_SECRET`, so
-  no new secret.
+  no new secret. A specialist agent's raise run has no item: its token names the agent instead, and is
+  also what its outcome is reported with ([23](23-specialist-agents.md)).
 - **`POST /log`** (bearer: the token): adds one entry to the token's item
-  only. At most 50 entries per token.
+  only (an agent's: item 0, the repo's own activity, with the routine `agent-<id>`). At most 50 entries per token.
 - **`GET /log?item=<n>`** (bearer: the token): an item's entries, for any
   item in the token's repo. The review reads the issue's journal and
   decisions with a token for the PR.

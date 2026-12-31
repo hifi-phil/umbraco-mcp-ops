@@ -60,7 +60,7 @@ import { fireRoutine } from "./routines-client";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import type { GitHubEnv } from "./github-client";
 import type { RoutinesEnv } from "./routines-client";
-import { mintLogToken, routineGetsLogToken } from "./work-log";
+import { mintLogToken, newTokenId, routineGetsLogToken } from "./work-log";
 import * as logEntries from "./db/log-entries";
 import type { MergeGateFacts } from "@orchestrator/graph/github/merge-gate";
 import { LABELS } from "@orchestrator/graph/constants/labels";
@@ -363,9 +363,18 @@ export class IssueCoordinator {
       fireRoutine: async (owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number }, noNumber = false) => {
         // The run's log_token (work-log.ts), good for twice its watchdog. merge-flow gets none (routineGetsLogToken).
         const secret = this.env.ROUTINE_SIGNAL_SECRET;
-        const token = secret && routineGetsLogToken(routine)
-          ? await mintLogToken(secret, { owner, repo, item: issueNumber, routine }, 2 * watchdogMinutes(routine))
-          : undefined;
+        const ttl = 2 * watchdogMinutes(routine);
+        let token: string | undefined;
+        if (secret && noNumber && agent) {
+          // An agent's raise run: its token names the agent, and the pending fire (armed before this) keeps the token's
+          // id, so only this run can report on it (coordinate/routine-signal.ts).
+          const jti = newTokenId();
+          const pending = await this.ctx.storage.get<PendingFire>(PENDING_FIRE_KEY);
+          if (pending) await this.ctx.storage.put(PENDING_FIRE_KEY, { ...pending, jti });
+          token = await mintLogToken(secret, { owner, repo, agent, routine }, ttl, Date.now(), jti);
+        } else if (secret && routineGetsLogToken(routine)) {
+          token = await mintLogToken(secret, { owner, repo, item: issueNumber, routine }, ttl);
+        }
         // merge-flow merges only the head a person approved (#594).
         const sha = routine === ROUTINES.MERGE_FLOW ? ((await this.ctx.storage.get<string>(APPROVED_HEAD_KEY)) ?? undefined) : undefined;
         await fireRoutine(this.env, owner, repo, noNumber ? null : issueNumber, routine, token, sha, agent, trigger);
