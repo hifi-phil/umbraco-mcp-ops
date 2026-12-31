@@ -85,9 +85,9 @@ Every fire needs an issue: its Durable Object holds the watchdog and the dedupe,
 what ran. A scheduled agent has no issue of its own, so it gets a permanent one: its **home issue**,
 one open per agent per repo.
 
-The Worker creates it on the first daily pass where the agent is due, its switch is on and it has no
-home issue: title `Specialist agent: <id>`, the `ai-agent` label, the marker and a line of text. The
-pass logs `agent_home_created` under the repo's activity and carries on to the fire. A closed home
+The Worker creates it on the first pass where the agent's switch is on and it has no home issue,
+due or not: title `Specialist agent: <id>`, the `ai-agent` label, the marker and a line of text. The
+pass logs `agent_home_created` under the repo's activity and carries on to the fire if the agent is due. A closed home
 issue is never replaced: closing it stops the agent. Nor is one that lost its label or marker. The
 Scheduler remembers the number, so it skips and says why.
 

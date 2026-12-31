@@ -425,6 +425,22 @@ describe("a merge-triggered fire under the fire budget", () => {
     expect(w.fires).toEqual([]);
   });
 
+  it.each([
+    ["closed", { state: "closed" as const }, "home issue closed"],
+    ["stripped of its label", { labels: [] }, "home issue #100 has lost its label or marker"],
+  ])("a trigger-only agent whose home issue was %s: skipped and logged, never made again, never fired", async (_n, change, reason) => {
+    const w = world([]);
+    w.agentsJson = JSON.stringify({ agents: [{ id: ID, hooks: [], budget: {}, trigger: { event: "pr_merged", base: "dev" }, repos: { [`${OWNER}/${REPO}`]: { x: 1 } } }] });
+    await w.turn(true);
+    await w.scheduler.agents();
+    Object.assign(w.items[0]!, change);
+    const out = await w.scheduler.agents();
+    expect(out.skipped).toEqual([`${OWNER}/${REPO} ${ID}: ${reason}`]);
+    expect(w.created).toHaveLength(1);
+    expect(w.fires).toEqual([]);
+    expect((await w.log(0)).map((r) => [r.event, r.dropped_reason]).filter(([e]) => e === "agent_skipped")).toEqual([["agent_skipped", reason]]);
+  });
+
   it("is held while two builds are in flight, and the Scheduler's next pass fires it once, with the budget the daily fire uses", async () => {
     const w = world([home(), { number: 8, labels: [LABELS.AI_READY] }, { number: 9, labels: [LABELS.AI_REVIEWING] }]);
     w.agentsJson = TRIGGERED;
