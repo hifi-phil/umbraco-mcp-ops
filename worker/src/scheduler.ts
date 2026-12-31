@@ -111,9 +111,9 @@ export class Scheduler {
       return Response.json({ agents: await this.agentList().catch(() => []) });
     }
     if (path === "/agent-records" && request.method === "POST") {
-      // What the dashboard shows per agent: each one's home issue (as remembered here) and its record in
-      // its own DO. One coordinator read per agent that has a home issue; no D1, no GitHub. An agent that can't
-      // be read is marked `unavailable` (keeping its home issue when that was read), not an error.
+      // What the dashboard shows per agent: its record in the agent's own DO (keyed by agent and repo, so no home
+      // issue is needed), plus a remembered home issue while one still exists. One coordinator read per agent; no D1, no
+      // GitHub. An agent that can't be read is marked `unavailable`, not an error.
       const { owner, repo, ids } = ((await request.json().catch(() => ({}))) ?? {}) as { owner?: string; repo?: string; ids?: string[] };
       if (!owner || !repo || !Array.isArray(ids)) return new Response("bad request", { status: 400 });
       const records = await Promise.all(
@@ -121,10 +121,10 @@ export class Scheduler {
           let home: number | null = null;
           try {
             home = (await this.ctx.storage.get<number>(this.homeKey(owner, repo, id))) ?? null;
-            if (home === null) return [id, { home: null, record: null }] as const;
             const res = await this.agentCoordinator(owner, repo, id).fetch("https://issue-coordinator/agent-record", { method: "POST", body: JSON.stringify({ agent: id }) });
             if (!res.ok) throw new Error(`status ${res.status}`);
-            return [id, { home, record: ((await res.json()) as { record: unknown }).record }] as const;
+            const { record, held } = (await res.json()) as { record: unknown; held?: number };
+            return [id, { home, record, held: held ?? 0 }] as const;
           } catch (e) {
             console.error(`agent record ${owner}/${repo} ${id}:`, errorText(e));
             return [id, { home, record: null, unavailable: true }] as const;
