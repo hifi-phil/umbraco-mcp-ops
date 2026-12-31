@@ -861,6 +861,10 @@ raise_report refused '{"outcome":"agent_token_refused","reason":"the log_token i
 raise_report run_over '{"outcome":"no_pending_fire"}' 1 'refused this outcome (no_pending_fire)'
 raise_report worker_down down 1 'could not reach the Worker'
 raise_report answer_lost lost 0 'reported'
+# An unset endpoint, and a raise outcome with no run context, are errors too: exit 1, nothing on stdout, nothing sent.
+rc=0; rm -f "$RAISE_SENT"
+raise_env "$WORK/raise-noendpoint" AGENT_OUTCOMES_ENDPOINT= AGENT_OUTCOMES_TRANSCRIPT="$AGENT_T" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","agent":"made-up","reason":"x"}' >"$WORK/raise-out" 2>"$WORK/raise-err" || rc=$?
+if [ "$rc" -eq 1 ] && [ ! -s "$WORK/raise-out" ] && [ ! -e "$RAISE_SENT" ] && grep -q 'AGENT_OUTCOMES_ENDPOINT is unset' "$WORK/raise-err"; then echo "PASS [agent_raise_no_endpoint]"; pass=$((pass+1)); else echo "FAIL [agent_raise_no_endpoint]: rc=$rc $(cat "$WORK/raise-err")"; fail=$((fail+1)); fi
 NOTOK_T="$WORK/raise-notok.jsonl"; sed 's/log_token=[^ ]*//' "$AGENT_T" >"$NOTOK_T"
 raise_report no_token '' 1 'no log_token found' "$NOTOK_T"
 
@@ -868,6 +872,9 @@ raise_report no_token '' 1 'no log_token found' "$NOTOK_T"
 NOCTX_HOME="$WORK/noctx"; mkdir -p "$NOCTX_HOME"
 out="$(cd "$WORK" && HOME="$NOCTX_HOME" AGENT_OUTCOMES_STATE="$NOCTX_HOME/state" bash "$POST_OUTCOME" agent_reply '{"outcome":"agent_reply","agent":"some-agent"}' 2>/dev/null)"
 if grep -q '^<!-- agent-outcome:agent-some-agent -->$' <<<"$out"; then echo "PASS [post_outcome_agent_routine]"; pass=$((pass+1)); else echo "FAIL [post_outcome_agent_routine]: got '$out'"; fail=$((fail+1)); fi
+NOCTX_RAISE_RC=0
+out="$(cd "$WORK" && HOME="$NOCTX_HOME" AGENT_OUTCOMES_STATE="$NOCTX_HOME/state" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","agent":"some-agent","reason":"x"}' 2>"$WORK/noctx-err")" || NOCTX_RAISE_RC=$?
+if [ "$NOCTX_RAISE_RC" -eq 1 ] && [ -z "$out" ] && grep -q 'no run context' "$WORK/noctx-err"; then echo "PASS [post_outcome_raise_no_context]"; pass=$((pass+1)); else echo "FAIL [post_outcome_raise_no_context]: rc=$NOCTX_RAISE_RC out='$out' $(cat "$WORK/noctx-err")"; fail=$((fail+1)); fi
 agent_rejected() { # <name> <json>: post-outcome.sh must refuse it and print no marker
   local o
   if o="$(cd "$WORK" && HOME="$NOCTX_HOME" bash "$POST_OUTCOME" agent_reply "$2" 2>&1)" || grep -q 'agent-outcome:' <<<"$o"; then echo "FAIL [post_outcome_agent_$1]: got '$o'"; fail=$((fail+1)); else echo "PASS [post_outcome_agent_$1]"; pass=$((pass+1)); fi

@@ -648,7 +648,7 @@ describe("a report counts only with its own run's log_token", () => {
     expect(await signal(w, noop)).toMatchObject({ result: { outcome: "applied" } });
   });
 
-  it("a heartbeat keeps the run's token good; an expired one is unauthorized", async () => {
+  it("a token is good until it expires, then unauthorized", async () => {
     const w = await running();
     await post(w, "/routine-signal", { owner: OWNER, repo: REPO, agent: ID, signal: { kind: "process", routine: ROUTINES.AGENT, issue: 0, step: "reading" } }, w.agent());
     const token = w.tokens.at(-1)!;
@@ -835,6 +835,7 @@ describe("triggered runs are one at a time on a home issue", () => {
     expect(record(w).lastOutcome).toMatchObject({ outcome: "watchdog_expired" });
     expect(w.fires).toEqual([FIRE]);
     expect(outFor(w)).toBe(50);
+    expect(w.comments, "an agent's raise run expires without a comment").toEqual([]);
   });
 
   it("the scheduled fire doesn't overlap a triggered run: it is skipped, not an error, and tries again next pass", async () => {
