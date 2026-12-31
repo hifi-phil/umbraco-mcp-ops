@@ -4,10 +4,10 @@
 // with e2e_repo set) and your `gh` login. E2E_ONLY=<text>[,<text>…] runs
 // just the scenarios whose name contains one of them.
 
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { deliveriesSince, deliveryDetail, redeliver, REPO, sleep, transitions, workerHook, timedOutAtGitHub, type DeliveryDetail } from "./github";
 import { inScenario, progress } from "./progress";
-import { runItems, runLog, scenarios, type Scenario } from "./scenarios";
+import { closeAgentHomes, runItems, runLog, scenarios, type Scenario } from "./scenarios";
 
 const only = process.env.E2E_ONLY?.toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
 const runStart = new Date(Date.now() - 5_000).toISOString().replace(/\.\d+Z$/, "Z");
@@ -47,6 +47,9 @@ const suite = (those: Scenario[]) => () => {
     );
   }
 };
+
+// Whatever the run left open of the agents' home issues, the Worker's own too, so none carries over.
+afterAll(closeAgentHomes);
 
 describe.concurrent("scenarios", suite(scenarios.filter((s) => !s.alone)));
 describe.sequential("scenarios run alone, after the others", suite(scenarios.filter((s) => s.alone)));

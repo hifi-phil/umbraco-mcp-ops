@@ -12,6 +12,7 @@ import { agentControl, homeMarker, parseAgents } from "@orchestrator/graph/agent
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { agentLine, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, outcomeComment } from "../stub/src/loops";
 import { runHook } from "./hook";
+import { progress } from "./progress";
 import type { Outcome } from "@orchestrator/graph/outcomes";
 import {
   addLabel,
@@ -157,22 +158,76 @@ const reviewAgent = shippedAgents()[0]?.hooks.includes("review") ? shippedAgents
 /** How long firedAgent asks for its fire: two attempts of a failing agent scenario stay well inside the deploy step's timeout. */
 const AGENT_FIRE_WAIT = 4 * MIN;
 
+type HomeIssue = { number: number; state: string; body: string | null; pull_request?: unknown };
+
+/** Every issue (open or closed) carrying the agent's home marker, oldest first: what the Worker's own lookup sees. */
+async function homesOf(id: string): Promise<HomeIssue[]> {
+  const issues = await gh<HomeIssue[]>("GET", `/repos/${REPO}/issues?labels=${encodeURIComponent(LABELS.AI_AGENT)}&state=all&per_page=100`);
+  return issues.filter((i) => !i.pull_request && i.body?.includes(homeMarker(id))).sort((a, b) => a.number - b.number);
+}
+
 /**
- * A home issue (whose hint scripts the stub's agent) for the first agent in
- * plugins/specialist-agents/agents.json, fired once: its number. The Worker
- * reads that file from main, the one this release ships.
+ * The agent's home issue, the Worker's own: the first open one (as its lookup
+ * picks it). The driver never makes one by hand, since that raced the Worker's
+ * own and left it holding every later fire. With none open, a closed one (an
+ * earlier run's cleanup) is reopened, because the Worker makes none while one
+ * exists; with none at all, a forced agent pass makes it.
+ */
+async function agentHome(id: string): Promise<number> {
+  const deadline = Date.now() + AGENT_FIRE_WAIT;
+  let last = "no pass ran";
+  for (;;) {
+    const homes = await homesOf(id);
+    const open = homes.find((h) => h.state === "open");
+    if (open) return open.number;
+    if (homes.length > 0) {
+      const closed = homes[homes.length - 1]!;
+      await gh("PATCH", `/repos/${REPO}/issues/${closed.number}`, { state: "open" });
+      progress(`#${closed.number} reopened (the agent's home)`);
+      return closed.number;
+    }
+    if (Date.now() >= deadline) throw new Error(`no home issue for ${id} within ${AGENT_FIRE_WAIT / MIN} min; last agent pass: ${last}`);
+    const pass = await forceAgents();
+    last = `fired [${pass.fired.join(", ")}], skipped [${pass.skipped.join(", ")}], errors [${pass.errors.join(", ")}]`;
+    await sleep(5000);
+  }
+}
+
+/** Closes every open home issue of the agents this release ships, the Worker's own included, so none carries over to the next run. */
+export async function closeAgentHomes(): Promise<void> {
+  for (const { id } of shippedAgents()) {
+    for (const h of (await homesOf(id)).filter((i) => i.state === "open")) {
+      await gh("PATCH", `/repos/${REPO}/issues/${h.number}`, { state: "closed", state_reason: "not_planned" });
+      progress(`#${h.number} closed (the agent's home)`);
+    }
+  }
+}
+
+const agentFires = async (home: number) => (await transitions(home)).filter((r) => r.event === "agent_scheduled" && r.dropped_reason === null).length;
+
+/**
+ * The first agent in plugins/specialist-agents/agents.json, switched on and
+ * fired once on its home issue, which is the Worker's (see agentHome). The hint
+ * that scripts the stub's agent is set on the home before the fire that counts,
+ * not at the issue's creation: a fire the Worker made on its own (when it made
+ * the home) ran without one and is not counted. Gives the home's number.
  */
 async function firedAgent(t: Track, hint: string, agentId = shippedAgents()[0]?.id): Promise<number> {
   const id = agentId;
   if (!id) throw new Error("plugins/specialist-agents/agents.json lists no agent");
-  const home = t.n(await openIssue(`Specialist agent: ${id}`, homeMarker(id), hint, [LABELS.AI_AGENT]));
-  (runLog.agentHomes ??= []).push(home);
   await setControl(agentControl(id), true);
   try {
+    const home = await agentHome(id);
+    runItems.add(home);
+    (runLog.agentHomes ??= []).push(home);
+    const current = (await gh("GET", `/repos/${REPO}/issues/${home}`)) as { body: string | null };
+    const body = (current.body ?? "").replace(/\n*<!--\s*e2e:\s*[\w-]+\s*-->/g, "");
+    await gh("PATCH", `/repos/${REPO}/issues/${home}`, { body: `${body}\n\n<!-- e2e: ${hint} -->` });
+    const before = await agentFires(home);
     // The other scenarios' builds and the sandbox's shared routine come
     // first, so ask until there's room. The deployed alarm may get there
     // before this does: either way the home issue's log says so.
-    const fired = async () => (await transitions(home)).some((r) => r.event === "agent_scheduled" && r.dropped_reason === null);
+    const fired = async () => (await agentFires(home)) > before;
     // Short: a fault here must not use the deploy step's 45 minutes, even with the retry.
     const deadline = Date.now() + AGENT_FIRE_WAIT;
     let last = "no pass ran";
@@ -186,10 +241,10 @@ async function firedAgent(t: Track, hint: string, agentId = shippedAgents()[0]?.
     await expectLogged(home, { event: "agent_scheduled", run: "agent" });
     // The switch is one of the caps a proposal is checked against, so it stays on until the agent has reported.
     if (hint === "agent_propose") await expectLogged(home, "agent_scheduled", "agent_issue_proposed");
+    return home;
   } finally {
     await setControl(agentControl(id), false);
   }
-  return home;
 }
 
 export const scenarios: Scenario[] = [
@@ -842,10 +897,11 @@ export const scenarios: Scenario[] = [
     run: () =>
       scoped(async (t) => {
         const home = await firedAgent(t, "silent");
+        const fires = await agentFires(home);
         const deadline = Date.now() + STUCK_WAIT;
         while (!(await transitions(home)).some((r) => r.event === "watchdog_expired") && Date.now() < deadline) await sleep(10_000);
         const rows = await expectLogged(home, "agent_scheduled", "watchdog_expired");
-        expect(rows.filter((r) => r.event === "agent_scheduled"), "one fire").toHaveLength(1);
+        expect(rows.filter((r) => r.event === "agent_scheduled" && r.dropped_reason === null), "no fire after the one waited for").toHaveLength(fires);
         const s = await snapshot(home);
         expectLabels(s, home, LABELS.AI_AGENT);
         expect(s.state).toBe("open");
