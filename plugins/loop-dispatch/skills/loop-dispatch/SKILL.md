@@ -99,8 +99,8 @@ specific issue/PR, and **follow that skill's instructions verbatim**:
   trusted author opened it on a repo with build triage switched on) → **`/build-triage`** for that
   issue.
 - `route=agent agent=<id>` (only ever from the orchestrator) → the skill **`agent-<id>`**. With no
-  `number=` it is a **raise** for the repo (plus `pr=<n>` when a merge triggered it): pass it on without
-  looking for an issue. With a number, it is for that issue, whatever the label (it follows
+  `number=` it is a **raise** for the repo (plus `pr=<n>` when a merge triggered it): pass it on: there is no
+  issue to re-check or act on, and the agent skill finds its home issue itself for its report. With a number, it is for that issue, whatever the label (it follows
   `specialist-agent` for raise or discuss). If no such skill is installed: quiet no-op.
 - `auto-releasing` issue → **`/auto-release-loop`**, version taken from the issue title.
 - `route=release-publish` on an `auto-releasing` issue (only ever from the orchestrator,

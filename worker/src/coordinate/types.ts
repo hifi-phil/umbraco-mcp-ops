@@ -200,11 +200,13 @@ export function capsFor(raw: string | undefined, owner: string, repo: string): C
   const want = `${owner}/${repo}`.toLowerCase();
   const override = Object.entries(map).find(([key]) => key.toLowerCase() === want)?.[1] ?? {};
   const pick = (v: unknown, fallback: number) => (Number.isInteger(v) && (v as number) >= 1 ? (v as number) : fallback);
+  // Not a whole number >= 1: left out, so the agent's own raisesPerDay applies.
+  const raises = Number.isInteger(override.agentRaisesPerDay) && (override.agentRaisesPerDay as number) >= 1 ? (override.agentRaisesPerDay as number) : undefined;
   return {
     ciFixAttempts: pick(override.ciFixAttempts, DEFAULT_CAPS.ciFixAttempts),
     reviewReworks: pick(override.reviewReworks, DEFAULT_CAPS.reviewReworks),
     botReviewReworks: pick(override.botReviewReworks, DEFAULT_CAPS.botReviewReworks),
-    ...(override.agentRaisesPerDay === undefined ? {} : { agentRaisesPerDay: pick(override.agentRaisesPerDay, 1) }),
+    ...(raises === undefined ? {} : { agentRaisesPerDay: raises }),
   };
 }
 

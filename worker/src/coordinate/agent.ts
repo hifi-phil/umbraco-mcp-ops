@@ -45,10 +45,9 @@ export async function handToAgent(deps: Deps, input: CoordinateInput): Promise<C
   if (reported !== "agent_issue_proposed" && reported !== "agent_noop") return null;
   if (!(await deps.getLabels(input.owner, input.repo, input.issueNumber)).includes(LABELS.AI_AGENT)) return null;
   if ((await deps.getPendingFire())?.run === ROUTINES.AGENT) return null;
-  // Whose home it is, by its marker; a home that lost it goes by the report, which that DO then refuses with the reason.
-  const outcome = parseOutcomeArtifact(input.payload.comment?.body);
+  // Whose home it is, by its marker only: the report's own agent field is the commenter's word, and this runs before trustedAuthor.
   const home = await deps.getIssue(input.owner, input.repo, input.issueNumber);
-  const agent = raisedBy(home?.body ?? "") ?? (outcome && "agent" in outcome ? outcome.agent : null);
+  const agent = raisedBy(home?.body ?? "");
   if (!agent) return null;
   await deps.forward({ owner: input.owner, repo: input.repo, issueNumber: input.issueNumber }, input.payload, input.deliveryId, agent);
   return { outcome: "handed_to_agent", agent };

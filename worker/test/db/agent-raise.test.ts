@@ -465,6 +465,30 @@ describe("a proposal that isn't valid ends the run as agent_noop: logged, nothin
     expect(await last(w)).toMatchObject({ event: "agent_noop", effect: { reason: expect.stringContaining(why) } });
   });
 
+  it("a report on a home issue that lost its marker is not handed over, even if it names an agent", async () => {
+    const w = await running();
+    w.items[0]!.body = "x";
+    const answer = await post(w, "/", {
+      deliveryId: "d-nomarker",
+      owner: OWNER,
+      repo: REPO,
+      issueNumber: HOME,
+      payload: {
+        action: "issue_comment.created",
+        sender: { login: "octo", type: "User" },
+        comment: {
+          body: `<!-- agent-outcome:${ROUTINES.AGENT} -->\n\`\`\`json\n${JSON.stringify(proposal())}\n\`\`\``,
+          author_association: "NONE",
+          user_type: "User",
+          created_at: new Date().toISOString(),
+        },
+        issue: { state: "open", is_pr: false },
+      },
+    });
+    expect(answer.outcome).not.toBe("handed_to_agent");
+    expect(w.created).toEqual([]);
+  });
+
   it("agents.json can't be read: an error, and the report can be sent again", async () => {
     const w = await running();
     mute();
