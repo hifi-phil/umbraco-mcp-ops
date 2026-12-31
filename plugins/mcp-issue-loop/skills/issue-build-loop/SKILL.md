@@ -53,6 +53,13 @@ Read the issue the fire names (github-ops → *Get / read*): number, title, body
 is still open and still carries `ai-ready`; if not, quiet no-op. Then start from `<base>`, as
 `release-and-branching` → *Loop PRs* says.
 
+## Linking the issue
+
+Every PR links its issue with `Closes #N`, so its merge moves the issue to `ready-for-release`.
+The one exception: the issue says work remains after this PR (an issue built in parts, and this
+isn't the last part), so use `Refs #N`. A PR that completes the last remaining part says `Closes`,
+even if the issue or the build comment calls it "part (b)". Single-part builds are always `Closes`.
+
 ## Step 2 — build
 
 Spawn **one** build subagent (`agentType: general-purpose`, background) whose prompt is the
