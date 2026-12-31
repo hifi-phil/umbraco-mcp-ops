@@ -155,22 +155,31 @@ const discussAgent = shippedAgents().find((a) => a.hooks.includes("discuss"))?.i
 /** The agent firedAgent raises issues for, when it also has the review hook. */
 const reviewAgent = shippedAgents()[0]?.hooks.includes("review") ? shippedAgents()[0]!.id : undefined;
 
-/** How long firedAgent asks for its fire: two attempts of a failing agent scenario stay well inside the deploy step's timeout. */
+/** How long firedAgent and agentHome each wait: two attempts of a failing agent scenario stay well inside the deploy step's timeout. */
 const AGENT_FIRE_WAIT = 4 * MIN;
 
 type HomeIssue = { number: number; state: string; body: string | null; pull_request?: unknown };
 
 /** Every issue (open or closed) carrying the agent's home marker, oldest first: what the Worker's own lookup sees. */
 async function homesOf(id: string): Promise<HomeIssue[]> {
-  const issues = await gh<HomeIssue[]>("GET", `/repos/${REPO}/issues?labels=${encodeURIComponent(LABELS.AI_AGENT)}&state=all&per_page=100`);
-  return issues.filter((i) => !i.pull_request && i.body?.includes(homeMarker(id))).sort((a, b) => a.number - b.number);
+  const all: HomeIssue[] = [];
+  // Page until a short page, so no home drops out past the first 100 ai-agent issues.
+  for (let page = 1; ; page++) {
+    const batch = await gh<HomeIssue[]>(
+      "GET",
+      `/repos/${REPO}/issues?labels=${encodeURIComponent(LABELS.AI_AGENT)}&state=all&sort=created&direction=asc&per_page=100&page=${page}`,
+    );
+    all.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return all.filter((i) => !i.pull_request && i.body?.includes(homeMarker(id))).sort((a, b) => a.number - b.number);
 }
 
 /**
  * The agent's home issue, the Worker's own: the first open one (as its lookup
  * picks it). The driver never makes one by hand, since that raced the Worker's
- * own and left it holding every later fire. With none open, a closed one (an
- * earlier run's cleanup) is reopened, because the Worker makes none while one
+ * own and left it holding every later fire. With none open, the newest closed
+ * one (an earlier run's cleanup) is reopened, because the Worker makes none while one
  * exists; with none at all, a forced agent pass makes it.
  */
 async function agentHome(id: string): Promise<number> {
@@ -182,7 +191,9 @@ async function agentHome(id: string): Promise<number> {
     if (open) return open.number;
     if (homes.length > 0) {
       const closed = homes[homes.length - 1]!;
-      await gh("PATCH", `/repos/${REPO}/issues/${closed.number}`, { state: "open" });
+      await gh("PATCH", `/repos/${REPO}/issues/${closed.number}`, { state: "open" }).catch((e) => {
+        throw new Error(`could not reopen #${closed.number}, the home of ${id}: ${e instanceof Error ? e.message : e}`);
+      });
       progress(`#${closed.number} reopened (the agent's home)`);
       return closed.number;
     }
@@ -195,12 +206,31 @@ async function agentHome(id: string): Promise<number> {
 
 /** Closes every open home issue of the agents this release ships, the Worker's own included, so none carries over to the next run. */
 export async function closeAgentHomes(): Promise<void> {
+  const failed: string[] = [];
   for (const { id } of shippedAgents()) {
     for (const h of (await homesOf(id)).filter((i) => i.state === "open")) {
-      await gh("PATCH", `/repos/${REPO}/issues/${h.number}`, { state: "closed", state_reason: "not_planned" });
-      progress(`#${h.number} closed (the agent's home)`);
+      try {
+        await gh("PATCH", `/repos/${REPO}/issues/${h.number}`, { state: "closed", state_reason: "not_planned" });
+        progress(`#${h.number} closed (the agent's home)`);
+      } catch (e) {
+        failed.push(`#${h.number}: ${e instanceof Error ? e.message.split("\n")[0] : e}`); // keep closing the rest
+      }
     }
   }
+  if (failed.length) throw new Error(`could not close home issues: ${failed.join("; ")}`);
+}
+
+/** What a home's log and comments held just before firedAgent's fire, so a scenario reads only what this fire added. */
+const beforeFire = new Map<number, { comments: number; watchdogs: number }>();
+const watchdogRows = async (home: number) => (await transitions(home)).filter((r) => r.event === "watchdog_expired").length;
+
+/** The issues the home reports raising since firedAgent's baseline, in order. */
+async function raisedSince(home: number): Promise<number[]> {
+  const comments = (await snapshot(home)).comments.slice(beforeFire.get(home)?.comments ?? 0);
+  return comments.flatMap((c) => {
+    const m = c.match(/Raised #(\d+)/);
+    return m ? [Number(m[1])] : [];
+  });
 }
 
 const agentFires = async (home: number) => (await transitions(home)).filter((r) => r.event === "agent_scheduled" && r.dropped_reason === null).length;
@@ -224,9 +254,10 @@ async function firedAgent(t: Track, hint: string, agentId = shippedAgents()[0]?.
     const body = (current.body ?? "").replace(/\n*<!--\s*e2e:\s*[\w-]+\s*-->/g, "");
     await gh("PATCH", `/repos/${REPO}/issues/${home}`, { body: `${body}\n\n<!-- e2e: ${hint} -->` });
     const before = await agentFires(home);
+    beforeFire.set(home, { comments: (await snapshot(home)).comments.length, watchdogs: await watchdogRows(home) });
     // The other scenarios' builds and the sandbox's shared routine come
     // first, so ask until there's room. The deployed alarm may get there
-    // before this does: either way the home issue's log says so.
+    // before this does: a fire it makes after the `before` count above still counts.
     const fired = async () => (await agentFires(home)) > before;
     // Short: a fault here must not use the deploy step's 45 minutes, even with the retry.
     const deadline = Date.now() + AGENT_FIRE_WAIT;
@@ -898,8 +929,10 @@ export const scenarios: Scenario[] = [
       scoped(async (t) => {
         const home = await firedAgent(t, "silent");
         const fires = await agentFires(home);
+        const seen = beforeFire.get(home)!.watchdogs; // an earlier run's row must not end the wait
         const deadline = Date.now() + STUCK_WAIT;
-        while (!(await transitions(home)).some((r) => r.event === "watchdog_expired") && Date.now() < deadline) await sleep(10_000);
+        while ((await watchdogRows(home)) <= seen && Date.now() < deadline) await sleep(10_000);
+        expect(await watchdogRows(home), "a new watchdog_expired row").toBeGreaterThan(seen);
         const rows = await expectLogged(home, "agent_scheduled", "watchdog_expired");
         expect(rows.filter((r) => r.event === "agent_scheduled" && r.dropped_reason === null), "no fire after the one waited for").toHaveLength(fires);
         const s = await snapshot(home);
@@ -917,9 +950,9 @@ export const scenarios: Scenario[] = [
         await setControl("build_triage", true);
         try {
           const home = await firedAgent(t, "agent_propose");
-          const said = (await snapshot(home)).comments.map((c) => c.match(/Raised #(\d+), and sent it to build triage/)?.[1]).filter(Boolean);
+          const said = await raisedSince(home);
           expect(said, `#${home} links one raised issue`).toHaveLength(1);
-          const raised = t.n(Number(said[0]));
+          const raised = t.n(said[0]!);
           // The stub's build-triage holds everything for a person.
           await waitFor(raised, labelsAre(LABELS.AI_BLOCKED), 3 * MIN);
           expect(await labelHistory(raised)).toContain(`+${LABELS.AI_BUILD_TRIAGING}`);
@@ -954,9 +987,9 @@ export const scenarios: Scenario[] = [
         // (since #729 the discussing agent comes from that, not from the body marker). build_triage stays off here, so
         // the raised issue is left as it is for the discussion.
         const home = await firedAgent(t, "agent_propose", id);
-        const said = (await snapshot(home)).comments.map((c) => c.match(/Raised #(\d+)/)?.[1]).filter(Boolean);
+        const said = await raisedSince(home);
         expect(said, `#${home} links one raised issue`).toHaveLength(1);
-        const issue = t.n(Number(said[0]));
+        const issue = t.n(said[0]!);
         await setControl(agentControl(id), true);
         try {
           // The stub's proposal body has no hint, and its discuss() says nothing without `discuss`.
@@ -1004,9 +1037,9 @@ export const scenarios: Scenario[] = [
       scoped(async (t) => {
         const id = reviewAgent!;
         const home = await firedAgent(t, "agent_propose");
-        const said = (await snapshot(home)).comments.map((c) => c.match(/Raised #(\d+)/)?.[1]).filter(Boolean);
+        const said = await raisedSince(home);
         expect(said, `#${home} links one raised issue`).toHaveLength(1);
-        const raised = t.n(Number(said[0]));
+        const raised = t.n(said[0]!);
         await setControl(agentControl(id), true);
         try {
           const pr = await trackedPr(t, { title: "review with agent", hint: "review_findings_once", closes: raised, files: { [`notes/${Date.now()}.txt`]: "draft\n" } });
