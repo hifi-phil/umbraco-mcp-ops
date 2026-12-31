@@ -42,7 +42,7 @@ A dependency **security** fix is not housekeeping: handle it like any other chan
 
 ### Dependency security fixes
 
-Decide per line and per package the PR fixes. The line applies when its lockfile or manifest at `v<N>/dev` has the package at a version the advisory covers. Skip the line when that version is already fixed, the line doesn't have the package, or the advisory has no fixed version on that line's major; say which in the noop reason when no line is left, otherwise in the raised issues' Evidence. The issue's Evidence cites the `file:line` of the vulnerable version at `v<N>/dev` and the advisory (GHSA or CVE id). In *Requirements*, say to bump to the **lowest fixed version on that line's major**, not to copy `dev`'s version where the majors differ (never a major bump). In *Verify*, name the line's install and build, plus its own audit command if it has one.
+Decide per line and per package the PR fixes. The line applies when its lockfile or manifest at `v<N>/dev` has the package at a version the advisory covers. Drop a package from the line when that version is already fixed, the line doesn't have the package, or the advisory has no fixed version on the package's major on that line; skip the line when no package is left. Name each dropped package and why in that line's issue Evidence (or the noop reason when no line is left). The issue's Evidence cites the `file:line` of the vulnerable version at `v<N>/dev` and the advisory (GHSA or CVE id). In *Requirements*, say to bump to the **lowest fixed version on the package's major on that line**, not to copy `dev`'s version where the majors differ (never a major bump). In *Verify*, name the line's install and build, plus its own audit command if it has one.
 
 Every line left gets one issue, and all of them go in **one** report through the `issues` list (one per line, at most 5, and within the agent's `budget`). If nothing is left, `agent_noop` with the reason (which rule skipped the PR or each line).
 
@@ -66,6 +66,6 @@ It is a finding when:
 - **An extra change.** The port changes something that is not in the source PR and not needed to make the source's change work on the line (`file:line` in the port).
 - **An adaptation breaks the line.** A change made to fit the line calls something `v<N>/dev` doesn't have, drops behaviour the source keeps, or conflicts with the line's code (`file:line` at `v<N>/dev`).
 
-For a dependency security port, faithful means the same packages fixed for the same advisories, at that line's fixed versions: a different version on the line's major is fine, a missing package or advisory is a missing hunk.
+For a dependency security port, faithful means the same packages fixed for the same advisories, at that line's fixed versions: a different version on the line's major is fine, a missing package or advisory the issue says to carry over is a missing hunk; one the issue lists as dropped is not.
 
 Nothing else is a finding: style, naming, test coverage and code quality are the general review's. Every finding says what to add, remove or change.
