@@ -226,7 +226,9 @@ const watchdogRows = async (home: number) => (await transitions(home)).filter((r
 
 /** The issues the home reports raising since firedAgent's baseline, in order. */
 async function raisedSince(home: number): Promise<number[]> {
-  const comments = (await snapshot(home)).comments.slice(beforeFire.get(home)?.comments ?? 0);
+  const baseline = beforeFire.get(home);
+  if (!baseline) throw new Error(`no comment baseline for #${home}: firedAgent must run first`);
+  const comments = (await snapshot(home)).comments.slice(baseline.comments);
   return comments.flatMap((c) => {
     const m = c.match(/Raised #(\d+)/);
     return m ? [Number(m[1])] : [];
