@@ -35,12 +35,16 @@ export type StubEnv = {
   GITHUB_APP_PRIVATE_KEY: string;
 };
 
-export function routineSignal(env: StubEnv, owner: string, repo: string): Signal {
+/** Signals as post-outcome.sh and the hooks send them: an agent's raise run (no number) names its agent, and reports its
+ * outcome with its own log_token; everything else goes with the shared secret. */
+export function routineSignal(env: StubEnv, owner: string, repo: string, fire?: Fire): Signal {
+  const raise = fire?.noNumber ? fire : undefined;
   return async (signal) => {
+    const bearer = (signal.kind === "outcome" && raise?.logToken) || env.ROUTINE_SIGNAL_SECRET;
     const res = await env.ORCHESTRATOR.fetch("https://orchestrator/routine-signal", {
       method: "POST",
-      headers: { Authorization: `Bearer ${env.ROUTINE_SIGNAL_SECRET}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ owner, repo, signal }),
+      headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ owner, repo, ...(raise?.agent ? { agent: raise.agent } : {}), signal }),
     });
     const text = await res.text();
     if (!res.ok) throw new Error(`routine-signal failed: ${res.status} ${text}`);
@@ -54,7 +58,7 @@ export function routineSignal(env: StubEnv, owner: string, repo: string): Signal
 export const STUB_DELAY_MS = 2000;
 
 /** The `route=… [agent=…] repo=… number=…` line from routines-client.ts's dispatchText. A specialist agent's raise run
- * names no number: 0 here, until findHome gives the issue it reports on. */
+ * names no number: 0 here, until findHome gives the issue whose hint scripts it. */
 export function parseFire(text: string): Fire | null {
   const m = text.match(/route=([\w-]+)(?: agent=([\w-]+))? repo=([\w.-]+)\/([\w.-]+) number=(\d+)/) ?? text.match(/route=(agent) agent=([\w-]+) repo=([\w.-]+)\/([\w.-]+)/);
   if (!m) return null;
@@ -62,7 +66,7 @@ export function parseFire(text: string): Fire | null {
   return { route: m[1]!, owner: m[3]!, repo: m[4]!, number: Number(m[5] ?? 0), ...(m[5] ? {} : { noNumber: true }), ...(m[2] ? { agent: m[2] } : {}), ...(logToken ? { logToken } : {}) };
 }
 
-/** The agent's home issue, where a run with no number reports: found as the `specialist-agent` skill does. */
+/** The agent's home issue, whose hint scripts a run with no number: the oldest open one with its marker. */
 export async function findHome(gh: Gh, fire: Fire): Promise<number | null> {
   const homes = (await gh("GET", `/repos/${fire.owner}/${fire.repo}/issues?labels=${encodeURIComponent(LABELS.AI_AGENT)}&state=open&sort=created&direction=asc&per_page=100`)) as { number: number; body: string | null }[];
   return homes.find((h) => h.body?.includes(homeMarker(fire.agent!)))?.number ?? null;
@@ -141,7 +145,7 @@ export async function handleFire(
   defer: (work: Promise<unknown>) => void,
   gh: Gh = stubGitHub(env),
   delayMs = STUB_DELAY_MS,
-  signalFor: (owner: string, repo: string) => Signal = (o, r) => routineSignal(env, o, r),
+  signalFor: (owner: string, repo: string, fire: Fire) => Signal = (o, r, f) => routineSignal(env, o, r, f),
 ): Promise<Response> {
   if (request.headers.get("Authorization") !== `Bearer ${env.FIRE_TOKEN}`) {
     return new Response("unauthorized", { status: 401 });
@@ -175,7 +179,7 @@ export async function handleFire(
       const { body } = (await gh("GET", `/repos/${fire.owner}/${fire.repo}/issues/${fire.number}`)) as {
         body: string | null;
       };
-      return act(gh, fire, parseHint(body), signalFor(fire.owner, fire.repo), fire.logToken ? logWriter(env, fire.logToken) : undefined);
+      return act(gh, fire, parseHint(body), signalFor(fire.owner, fire.repo, fire), fire.logToken ? logWriter(env, fire.logToken) : undefined);
     }),
   );
   return Response.json({ accepted: true, route: fire.route, number: fire.number });

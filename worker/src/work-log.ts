@@ -9,6 +9,10 @@
 // that one item (at most MAX_ENTRIES_PER_TOKEN) and read any item in the
 // same repo, so a review on a PR can read the issue's decisions. A routine
 // that read hostile text can at worst add short entries to its own item.
+//
+// A specialist agent's raise run has no item: its token names the agent
+// instead, and is also what lets it report its outcome (index.ts's
+// /routine-signal, coordinate/routine-signal.ts).
 
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import * as logEntries from "./db/log-entries";
@@ -21,7 +25,12 @@ export const MAX_ENTRIES_PER_TOKEN = 50;
  * instruction to use one). */
 export const routineGetsLogToken = (routine: string): boolean => routine !== ROUTINES.MERGE_FLOW;
 
-export type LogClaims = { owner: string; repo: string; item: number; routine: string; exp: number; jti: string };
+/** What a token is for: an issue or PR, or (a raise run, which has none) a specialist agent. */
+export type LogSubject = { item: number; agent?: undefined } | { agent: string; item?: undefined };
+export type LogClaims = { owner: string; repo: string; routine: string; exp: number; jti: string } & LogSubject;
+
+/** Where an agent's entries go: 0, the repo's own activity. */
+const NO_ITEM = 0;
 
 const enc = new TextEncoder();
 
@@ -37,14 +46,17 @@ async function hmac(secret: string, data: string): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(data)));
 }
 
-/** A token for one fire: valid for `ttlMinutes` from `now`. */
+/** A token's own random id. */
+export const newTokenId = (): string => b64url(crypto.getRandomValues(new Uint8Array(9)));
+
+/** A token for one fire: valid for `ttlMinutes` from `now`. `jti`: its id, when the caller keeps it. */
 export async function mintLogToken(
   secret: string,
-  claims: { owner: string; repo: string; item: number; routine: string },
+  claims: { owner: string; repo: string; routine: string } & LogSubject,
   ttlMinutes: number,
   now = Date.now(),
+  jti = newTokenId(),
 ): Promise<string> {
-  const jti = b64url(crypto.getRandomValues(new Uint8Array(9)));
   const full: LogClaims = { ...claims, owner: claims.owner.toLowerCase(), repo: claims.repo.toLowerCase(), exp: now + ttlMinutes * 60_000, jti };
   const payload = b64url(enc.encode(JSON.stringify(full)));
   return `${payload}.${b64url(await hmac(secret, payload))}`;
@@ -69,7 +81,10 @@ export async function verifyLogToken(secret: string, token: string, now = Date.n
   try {
     const claims = JSON.parse(new TextDecoder().decode(fromB64url(payload))) as LogClaims;
     if (typeof claims.exp !== "number" || claims.exp < now) return null;
-    if (!claims.owner || !claims.repo || !Number.isInteger(claims.item) || !claims.routine || !claims.jti) return null;
+    if (!claims.owner || !claims.repo || !claims.routine || !claims.jti) return null;
+    // One or the other, never both.
+    const forAgent = typeof claims.agent === "string" && claims.agent !== "";
+    if (forAgent ? claims.item !== undefined : !Number.isInteger(claims.item)) return null;
     return claims;
   } catch {
     return null;
@@ -86,7 +101,7 @@ async function claimsFrom(request: Request, env: WorkLogEnv): Promise<LogClaims 
   return claims ?? new Response("unauthorized: a missing, forged or expired log_token", { status: 401 });
 }
 
-/** POST /log: one entry, on the token's own item. */
+/** POST /log: one entry, on the token's own item (an agent's: {@link NO_ITEM}, under its own name). */
 export async function handleLogAdd(request: Request, env: WorkLogEnv): Promise<Response> {
   const claims = await claimsFrom(request, env);
   if (claims instanceof Response) return claims;
@@ -115,11 +130,11 @@ export async function handleLogAdd(request: Request, env: WorkLogEnv): Promise<R
   const id = await logEntries.add(env.DB, {
     owner: claims.owner,
     repo: claims.repo,
-    item: claims.item,
+    item: claims.item ?? NO_ITEM,
     kind,
     category: categorised ? (category as LogCategory) : null,
     refs: (refs as number[] | undefined) ?? [],
-    routine: claims.routine,
+    routine: claims.agent ? `${claims.routine}-${claims.agent}` : claims.routine,
     body,
     tokenId: claims.jti,
   });

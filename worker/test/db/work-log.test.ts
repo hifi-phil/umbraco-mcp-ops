@@ -50,6 +50,13 @@ describe("POST /log and GET /log", () => {
     expect(entries.map((e) => e.body)).toEqual(["on the issue"]);
   });
 
+  it("an agent's token (no item) logs under the repo's own activity, as that agent", async () => {
+    const env = { DB: testDb(), ROUTINE_SIGNAL_SECRET: SECRET };
+    const token = await mintLogToken(SECRET, { owner: "hifi-phil", repo: "umbraco-mcp-ops", agent: "made-up", routine: "agent" }, 60);
+    expect((await handleLogAdd(post(token, { kind: "build", body: "read the tests" }), env)).status).toBe(200);
+    expect(await logEntries.forItems(env.DB, "hifi-phil", "umbraco-mcp-ops", [0])).toMatchObject([{ item: 0, routine: "agent-made-up", body: "read the tests" }]);
+  });
+
   it("refuses a missing, forged or expired token", async () => {
     const env = { DB: testDb(), ROUTINE_SIGNAL_SECRET: SECRET };
     expect((await handleLogAdd(post(null, { kind: "build", body: "x" }), env)).status).toBe(401);

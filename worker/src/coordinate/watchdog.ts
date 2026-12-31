@@ -186,8 +186,8 @@ export async function expirePendingFire(
     ? ` Moving this to \`${LABELS.AI_STUCK}\`; re-add the trigger label to retry.`
     : ` Its current labels don't allow an automatic move to \`${LABELS.AI_STUCK}\` — needs a human look.`;
   // The alert is a write too: only real when watchdog_expired is enforced.
-  // None where the expiry changes nothing (an agent's home issue): the run just ends, logged.
-  if (expiry?.to.kind !== "noop") {
+  // None for an agent's raise run, nor where the expiry changes nothing: the run just ends, logged and on its record.
+  if (!pending.agent && expiry?.to.kind !== "noop") {
     await depsFor(deps, EVENTS.WATCHDOG_EXPIRED).io.commentOnIssue(pending.owner, pending.repo, pending.issueNumber, message(next));
   }
 

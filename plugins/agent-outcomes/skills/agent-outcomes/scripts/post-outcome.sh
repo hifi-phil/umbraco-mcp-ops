@@ -13,6 +13,12 @@
 # 4. Prints the exact comment body (the marker plus the fenced JSON) on stdout
 #    for the session to post. Nothing else goes to stdout.
 #
+# A specialist agent's raise run (its fire names no issue number) has nowhere on GitHub to
+# post: the signal is its only report. It is sent with the run's own log_token (read from the
+# first prompt, as log-entry.sh does; never printed) as the bearer, since the Worker takes an
+# agent's outcome only from the run it fired. Nothing is printed on stdout, and
+# a report that didn't get through exits non-zero, saying why: fix it and report again.
+#
 # Exits non-zero, with a message on stderr, on bad JSON, an outcome-name
 # mismatch, a review verdict that fails the rounds check below, or a missing work-log build
 # entry (below), and sends nothing. Neither a failed POST, a refused outcome nor a
@@ -153,19 +159,26 @@ fi
 # transcript, else of the newest transcript whose run line is this run's.
 PRETOKEN_USED=""
 HAS_TOKEN=""
-check_worklog() {
-  local tok="${WORK_LOG_TOKEN:-}" t key f
+# find_token <run line>: prints this run's log_token, or nothing: WORK_LOG_TOKEN, else the first prompt
+# of the explicit transcript, else of the newest transcript whose run line is this one.
+find_token() {
+  local tok="${WORK_LOG_TOKEN:-}" t
   if [ -z "$tok" ] && [ -n "${AGENT_OUTCOMES_TRANSCRIPT:-}" ] && [ -f "$AGENT_OUTCOMES_TRANSCRIPT" ]; then
     tok="$(jq -c 'select(.type == "user")' "$AGENT_OUTCOMES_TRANSCRIPT" 2>/dev/null | head -n1 | grep -o -m1 -E 'log_token=[A-Za-z0-9_.-]+' | head -n1 | sed 's/^log_token=//')"
   elif [ -z "$tok" ]; then
     # shellcheck disable=SC2012
     for t in $(ls -t "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/*.jsonl 2>/dev/null | head -n 5); do
       [ -n "$(find "$t" -mmin -360 2>/dev/null)" ] || continue
-      [ "$(first_prompt_line "$t")" = "route=$ROUTINE_CTX repo=$OWNER_CTX/$REPO_CTX number=$ISSUE_CTX" ] || continue
+      [ "$(first_prompt_line "$t")" = "$1" ] || continue
       tok="$(jq -c 'select(.type == "user")' "$t" 2>/dev/null | head -n1 | grep -o -m1 -E 'log_token=[A-Za-z0-9_.-]+' | head -n1 | sed 's/^log_token=//')"
       break
     done
   fi
+  printf '%s' "$tok"
+}
+check_worklog() {
+  local tok key f
+  tok="$(find_token "route=$ROUTINE_CTX repo=$OWNER_CTX/$REPO_CTX number=$ISSUE_CTX")"
   [ -n "$tok" ] || return 0
   HAS_TOKEN=1
   key="$( { printf '%s' "$tok" | sha256sum 2>/dev/null || printf '%s' "$tok" | shasum -a 256 2>/dev/null || printf '%s' "$tok" | cksum; } | cut -c1-32 | tr -c 'A-Za-z0-9\n' '_')"
@@ -217,6 +230,10 @@ if [ "$DONE" -eq 1 ]; then
   exit 0
 fi
 if [ -z "$CTX" ]; then
+  case "$OUTCOME" in
+    # Only a raise run reports these, and there is no comment to fall back on.
+    agent_issue_proposed|agent_noop) die "no run context (route=agent agent=… repo=…) found in this session — nothing sent. Set AGENT_OUTCOMES_TRANSCRIPT to this session's transcript and report again" ;;
+  esac
   # Nothing to send the Worker, but the comment still carries the outcome.
   echo "post-outcome.sh: no run context (route=… repo=… number=…) found in this session; nothing sent, post the comment below" >&2
   log "no run context — outcome $OUTCOME printed, not sent"
@@ -267,6 +284,15 @@ echo "post-outcome.sh: reporting for $ROUTINE $OWNER/$REPO#$ISSUE (from ${SOURCE
 mkdir -p "$STATE" 2>/dev/null || true
 printf '%s' "$CTX" >"$STATE/last-run" 2>/dev/null || true
 
+BEARER="${AGENT_OUTCOMES_TOKEN:-}"
+if [ -n "$AGENT" ]; then
+  # A raise run: its own token, and no comment to fall back on.
+  BEARER="$(find_token "route=agent agent=$AGENT repo=$OWNER/$REPO")"
+  [ -n "$BEARER" ] || die "no log_token found in this run's first prompt, and the Worker takes an agent's outcome only with it — nothing sent. Set AGENT_OUTCOMES_TRANSCRIPT to this session's transcript and report again"
+  [ -n "${AGENT_OUTCOMES_ENDPOINT:-}" ] || die "AGENT_OUTCOMES_ENDPOINT is unset — nothing sent"
+  command -v curl >/dev/null 2>&1 || die "curl is required to report a raise — nothing sent"
+fi
+
 # --- The authoritative POST ----------------------------------------------------
 sent=0
 if [ -n "${AGENT_OUTCOMES_ENDPOINT:-}" ] && command -v curl >/dev/null 2>&1; then
@@ -274,7 +300,7 @@ if [ -n "${AGENT_OUTCOMES_ENDPOINT:-}" ] && command -v curl >/dev/null 2>&1; the
     --arg agent "$AGENT" --argjson issue "$ISSUE" --argjson outcome "$JSON" \
     '{owner:$owner, repo:$repo, signal:{kind:"outcome", routine:$routine, issue:$issue, outcome:$outcome}} + (if $agent == "" then {} else {agent:$agent} end)')"
   auth=()
-  [ -n "${AGENT_OUTCOMES_TOKEN:-}" ] && auth=(-H "Authorization: Bearer ${AGENT_OUTCOMES_TOKEN}")
+  [ -n "$BEARER" ] && auth=(-H "Authorization: Bearer ${BEARER}")
   # The Worker answers 200 for a refused outcome too (a bad field, no pending
   # fire), so only an applied or deduped answer counts as sent.
   refused=""
@@ -285,7 +311,9 @@ if [ -n "${AGENT_OUTCOMES_ENDPOINT:-}" ] && command -v curl >/dev/null 2>&1; the
       if printf '%s' "$resp" | jq -e '.outcome == "deduped" or (.outcome == "outcome_reported" and .result.outcome == "applied")' >/dev/null 2>&1; then
         sent=1
       else
-        refused="$(printf '%s' "$resp" | jq -r '.result.outcome // .outcome // "unknown"' 2>/dev/null)"
+        refused="$(printf '%s' "$resp" | jq -r '(.result.outcome // .outcome // "unknown") + (if .reason then ": " + .reason else "" end)' 2>/dev/null)"
+        # A raise run whose first attempt got no answer: the Worker may have applied it, and a run that is over takes no second report.
+        [ -n "$AGENT" ] && [ "$attempt" -eq 2 ] && [ "$refused" = "no_pending_fire" ] && { sent=1; refused=""; log "the run is over: the first attempt got through"; }
       fi
       break
     fi
@@ -295,7 +323,11 @@ if [ -n "${AGENT_OUTCOMES_ENDPOINT:-}" ] && command -v curl >/dev/null 2>&1; the
     log "sent outcome $OUTCOME ($ROUTINE #$ISSUE)"
   elif [ -n "$refused" ]; then
     log "Worker refused outcome $OUTCOME ($ROUTINE #$ISSUE): $refused"
+    [ -z "$AGENT" ] || die "the Worker refused this outcome ($refused) — nothing recorded; post nothing"
     echo "post-outcome.sh: the Worker refused this outcome ($refused); post the comment below anyway" >&2
+  elif [ -n "$AGENT" ]; then
+    log "POST outcome $OUTCOME to $AGENT_OUTCOMES_ENDPOINT failed twice"
+    die "could not reach the Worker, or it answered an error (see $LOG) — nothing recorded. Report again in a minute; post nothing"
   else
     log "POST outcome $OUTCOME to $AGENT_OUTCOMES_ENDPOINT failed twice — the comment still carries it"
     echo "post-outcome.sh: could not reach the Worker; post the comment below" >&2
@@ -309,6 +341,7 @@ fi
 # POST failed, the run is reported only if the session posts the comment below.
 [ "$sent" -eq 1 ] && touch "$STATE/reported-$(printf '%s' "$CTX" | tr -c 'A-Za-z0-9_-' '_')" 2>/dev/null
 true
+[ -z "$AGENT" ] || { echo "post-outcome.sh: reported; a raise run posts nothing on GitHub" >&2; exit 0; }
 
 # --- The comment body ------------------------------------------------------------
 # shellcheck disable=SC2016 # the backticks are a literal markdown fence

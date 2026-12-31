@@ -139,7 +139,7 @@ export async function act(gh: Gh, fire: Fire, hint: string | null, signal?: Sign
     case "build-triage":
       return buildTriage(gh, fire);
     case "agent":
-      return specialistAgent(gh, fire, hint);
+      return specialistAgent(fire, hint, signal);
     default:
       return "none";
   }
@@ -296,21 +296,20 @@ async function buildTriage(gh: Gh, f: Fire): Promise<Action> {
   return "build_triage_rated";
 }
 
-/** What the stub's agent says of a fire that named no issue, for the scenario that checks it. */
-export const NO_NUMBER_LINE = "e2e stub (agent): fired with no issue number.\n\n";
-
-/** A specialist agent on its home issue: with the hint agent_propose it proposes
- * one issue, with agent_noop it says there is nothing to raise (and that its fire named no
- * issue, when it didn't); with any other it says nothing, and the watchdog ends the run. */
-async function specialistAgent(gh: Gh, f: Fire, hint: string | null): Promise<Action> {
-  if (hint === "agent_noop" && f.agent) {
-    await comment(gh, f, (f.noNumber ? NO_NUMBER_LINE : "") + outcomeComment("agent", { outcome: "agent_noop", agent: f.agent, reason: "e2e stub: nothing to raise" }));
-    return "agent_noop";
-  }
-  if (hint !== "agent_propose" || !f.agent) return "none";
-  const title = `e2e: proposed from #${f.number}`;
-  await comment(gh, f, outcomeComment("agent", { outcome: "agent_issue_proposed", agent: f.agent, title, body: "An issue the stub agent proposed." }));
-  return "agent_issue_proposed";
+/** A specialist agent's raise run (its fire named no issue): with its home issue's hint agent_propose it proposes
+ * one issue, with agent_noop it says there is nothing to raise. Reported by signal only, as post-outcome.sh does for a
+ * raise; with any other hint it says nothing, and the watchdog ends the run. */
+async function specialistAgent(f: Fire, hint: string | null, signal?: Signal): Promise<Action> {
+  if (!f.noNumber || !f.agent || !signal) return "none";
+  const report = async (outcome: Outcome) => {
+    const answer = await signal({ kind: "outcome", routine: f.route, issue: 0, outcome });
+    // A refused report still answers 200.
+    if (!answer.includes('"applied"')) throw new Error(`${outcome.outcome} refused: ${answer}`);
+    return outcome.outcome as Action;
+  };
+  if (hint === "agent_noop") return report({ outcome: "agent_noop", agent: f.agent, reason: "e2e stub: nothing to raise" });
+  if (hint !== "agent_propose") return "none";
+  return report({ outcome: "agent_issue_proposed", agent: f.agent, title: `e2e: proposed from #${f.number}`, body: "An issue the stub agent proposed." });
 }
 
 /** merge-triage on a repo with triage switched on: rates every PR tier b, so

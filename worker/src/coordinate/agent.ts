@@ -1,9 +1,10 @@
-// A specialist agent's outcome on its home issue (23-specialist-agents.md): the
+// A specialist agent's raise outcome (23-specialist-agents.md): the
 // issues it proposes, which the Worker creates and sends to build triage, or
 // nothing (agent_noop). The judgement is the agent's skill's; the Worker checks
 // that the report answers its own fire, and the agent's caps. The caps' counts
 // and the steps of a raise are in the agent's own DO (AgentRecord, types.ts's agentKey), so
 // a repeat or a crash raises each issue once; only a crash mid-create looks on GitHub (finishCreating).
+// What the Worker has to say about a run goes there too (AgentRecord's `notes`): only the raised issue is written to GitHub.
 
 import { capsOf, copenhagen, homeMarker, raisedBody, raisedBy, type Agent } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
@@ -12,6 +13,7 @@ import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import type { Outcome, ProposedIssue } from "@orchestrator/graph/outcomes";
 import {
+  MAX_AGENT_NOTES,
   actorOf,
   depsFor,
   type AgentLastOutcome,
@@ -28,8 +30,6 @@ import { triageRaisedIssue } from "./build-triage";
 import { trustedAuthor } from "./release";
 import { releaseAfterRun } from "./agent-trigger";
 import { reportedOutcome } from "./outcome-dedupe";
-
-const BY = "(Automatic, from the orchestrator.)";
 
 type Proposal = Extract<Outcome, { outcome: "agent_issue_proposed" }>;
 type AgentEvent = typeof EVENTS.AGENT_ISSUE_PROPOSED | typeof EVENTS.AGENT_NOOP;
@@ -117,18 +117,18 @@ const withRaises = (record: AgentRecord, raises: AgentRaise[]): AgentRecord => (
 });
 
 /** Raises the proposed issues in order, each once, up to the first that a cap
- * stops; then tells the home issue in one comment, and ends the run. Each
+ * stops; then says so in one note on the record, and ends the run. Each
  * step is kept before the next, so a retry goes on from where this stopped. */
 async function raiseAll(report: Report, record: AgentRecord, config: Agent, items: ProposedIssue[]): Promise<CoordinateResult> {
   const { deps, input, agent } = report;
   const firedAt = report.pending.firedAt ?? null;
   const kept = raisesOf(record);
 
-  // The home issue was told already, by a delivery that failed after that: only the run's end is left.
+  // The note was made already, by a delivery that failed after that: only the run's end is left.
   const told = kept.filter((r) => r.firedAt === firedAt && r.state === "recorded");
   if (told.length > 0) return endRaised(report, record, items, told, record.lastOutcome?.reason);
 
-  // The issues already made: this fire's by their place in the list; an earlier fire's that the home issue was never told of, by title.
+  // The issues already made: this fire's by their place in the list; an earlier fire's that no note was made of, by title.
   let raises: AgentRaise[] = items.flatMap(({ title }, index) => {
     const made = kept.find((r) => r.issueNumber !== undefined && (r.firedAt === firedAt ? (r.index ?? 0) === index : r.state !== "recorded" && r.title === title));
     return made ? [{ ...made, firedAt, index }] : [];
@@ -137,7 +137,7 @@ async function raiseAll(report: Report, record: AgentRecord, config: Agent, item
   // Why the rest isn't raised; null while nothing stops it.
   let stop: string | null = null;
   // A "creating" that GitHub can't confirm: creating again could raise a duplicate and lose the first number, so this
-  // run creates nothing more. It stays on the record until the home issue is told, so a retry doesn't create it either.
+  // run creates nothing more. It stays on the record until the note is made, so a retry doesn't create it either.
   const unconfirmed = kept.find((r) => r.state === "creating");
   if (unconfirmed) {
     console.error(`${input.owner}/${input.repo}: ${agent}'s earlier raise "${unconfirmed.title}" is unconfirmed on GitHub; not raising again`);
@@ -173,8 +173,8 @@ async function raiseAll(report: Report, record: AgentRecord, config: Agent, item
     // PR built for it can be reviewed by the agent however the issue's text is later edited. Saved again on
     // every pass, so a retry after a crash still does it.
     await deps.setReviewAgentOf(issue, agent);
-    // Triage dedupes on the issue, so it runs once; its line is kept ("triaged") until the comment at the end, so a
-    // retry after a failed comment posts it again (a repeat beats a lost instruction).
+    // Triage dedupes on the issue, so it runs once; its line is kept ("triaged") until the note at the end, so a
+    // retry still has it.
     if (raise.state !== "triaged" || raise.note === undefined) await save({ ...raise, state: "triaged", note: await startTriage(report, issue) });
   }
 
@@ -188,10 +188,9 @@ async function raiseAll(report: Report, record: AgentRecord, config: Agent, item
   const left = items.filter((_, index) => !raises.some((r) => r.index === index)).map(({ title }) => `\`${title.replace(/`/g, "'")}\``);
   const lines = raises.map((r) => r.note ?? "");
   if (left.length > 0) lines.push(`🛑 The \`${agent}\` agent also proposed ${left.join(", ")}, not raised: ${stop}.`);
-  await say(report, lines.join("\n"));
-  // "recorded" follows the comment, with the reason a retry would need.
+  // "recorded" and the note in one write, with the reason a retry would need.
   const reason = left.length > 0 ? (stop ?? undefined) : undefined;
-  record = { ...withRaises(record, raises.map((r) => ({ ...r, state: "recorded" as const }))), lastOutcome: raisedOutcome(reason) };
+  record = { ...noted(withRaises(record, raises.map((r) => ({ ...r, state: "recorded" as const }))), lines.join("\n")), lastOutcome: raisedOutcome(reason) };
   await deps.setAgentRecord(agent, record);
   return endRaised(report, record, items, raises, reason);
 }
@@ -228,7 +227,7 @@ async function withOpenIssues({ deps, input }: Report, record: AgentRecord, just
   return { ...record, openIssues: record.openIssues.filter((_, i) => states[i]) };
 }
 
-/** The cap that stops this raise, as the home issue is told it; null if none does. */
+/** The cap that stops this raise, as the note says it; null if none does. */
 async function capReached({ deps, agent }: Report, record: AgentRecord, config: Agent): Promise<string | null> {
   if (!(await deps.agentSwitchedOn(agent))) return "its switch is off for this repo";
   const caps = capsOf(config);
@@ -242,11 +241,11 @@ async function capReached({ deps, agent }: Report, record: AgentRecord, config: 
 
 async function overCap(report: Report, record: AgentRecord, cap: string, proposed: number): Promise<CoordinateResult> {
   const what = proposed === 1 ? "an issue, but it wasn't raised" : `${proposed} issues, but none was raised`;
-  await say(report, `🛑 The \`${report.agent}\` agent proposed ${what}: ${cap}.`);
-  return end(report, EVENTS.AGENT_ISSUE_PROPOSED, record, { outcome: "agent_cap_refused", reason: cap }, { refused: cap });
+  const told = noted(record, `🛑 The \`${report.agent}\` agent proposed ${what}: ${cap}.`);
+  return end(report, EVENTS.AGENT_ISSUE_PROPOSED, told, { outcome: "agent_cap_refused", reason: cap }, { refused: cap });
 }
 
-/** Hands the new issue to build triage, where the repo has it on; the line the home issue gets. */
+/** Hands the new issue to build triage, where the repo has it on; its line in the note. */
 async function startTriage({ deps, input }: Report, issue: number): Promise<string> {
   const add = `add \`${LABELS.AI_READY}\` or \`${LABELS.AI_DISCUSSING}\` to go ahead.`;
   if (!(await deps.buildTriageControls()).on) return `🤖 Raised #${issue}. Build triage is off for this repo, so it waits for a person: ${add}`;
@@ -259,9 +258,10 @@ async function startTriage({ deps, input }: Report, issue: number): Promise<stri
   return `🤖 Raised #${issue}, and sent it to build triage.`;
 }
 
-/** Nothing to raise, or a proposal refused as malformed or not this agent's: logged, no comment. */
+/** Nothing to raise (a malformed proposal reads as that too): logged. A proposal refused here is also noted. */
 async function noop(report: Report, reason: string): Promise<CoordinateResult> {
-  const record = await recordOf(report.deps, report.input, report.agent);
+  const kept = await recordOf(report.deps, report.input, report.agent);
+  const record = report.reported === "agent_issue_proposed" ? noted(kept, `🛑 The \`${report.agent}\` agent's report raised nothing: ${reason}.`) : kept;
   return end(report, EVENTS.AGENT_NOOP, record, { outcome: "agent_noop", reason }, { reason });
 }
 
@@ -284,7 +284,16 @@ async function end(
   return result;
 }
 
-const say = ({ deps, input }: Report, text: string) => deps.commentOnIssue(input.owner, input.repo, input.issueNumber, `${text} ${BY}`);
+/** The record with one more note. */
+const noted = (record: AgentRecord, text: string): AgentRecord => ({
+  ...record,
+  notes: [...(record.notes ?? []), { text, at: new Date().toISOString() }].slice(-MAX_AGENT_NOTES),
+});
+
+/** A note on the agent's record about its run: what an issue's own run gets as a comment (routine-signal.ts's blocked). */
+export async function noteOnAgent(deps: Deps, home: IssueRef, agent: string, text: string): Promise<void> {
+  await deps.setAgentRecord(agent, noted(await recordOf(deps, home, agent), text));
+}
 
 /** The agent's record for today: a new Copenhagen date starts its raises at 0. */
 async function recordOf(deps: Deps, home: IssueRef, agent: string): Promise<AgentRecord> {

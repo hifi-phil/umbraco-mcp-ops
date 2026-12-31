@@ -1,21 +1,28 @@
 // A routine's direct signal: a heartbeat extends the watchdog and a
 // completion ends it (timing only, never applied); an explicit outcome is
 // applied like the outcome's comment; blocked is said once on the item;
-// ended is the watchdog's expiry, at once.
+// ended is the watchdog's expiry, at once. A specialist agent's raise outcome
+// counts only with the log_token its own run was fired with (tokenRefusal).
 
 import { parseRoutineSignal, type RoutineSignal, type RoutineUpdate } from "@orchestrator/graph/routines/from-routine";
+import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { EVENTS, type Event } from "@orchestrator/graph/constants/events";
 import { BLOCKED_WATCHDOG_MINUTES, depsFor, type CoordinateResult, type Deps, type PendingFire } from "./types";
 import { coordinateWebhook } from "./webhook";
 import { alreadyApplied, logDeduped } from "./outcome-dedupe";
+import { noteOnAgent } from "./agent";
 import { expirePendingFire, lastStepSentence, recoverOutcome, type WatchdogResult } from "./watchdog";
 
 /** `agent`: a specialist agent's raise run, which has no issue (signal.issue is 0): the signal is for its own DO (agentKey). */
-export type RoutineSignalInput = { owner: string; repo: string; agent?: string; signal: RoutineSignal };
+export type RoutineSignalInput = { owner: string; repo: string; agent?: string; signal: RoutineSignal; token?: AgentToken };
+
+/** What an agent's verified log_token was issued for (work-log.ts), set by index.ts when it was the request's bearer. */
+export type AgentToken = { owner: string; repo: string; agent: string; jti: string };
 
 export type RoutineSignalResult =
   | { outcome: "invalid_signal" }
   | { outcome: "no_pending_fire" } // nothing running for this issue right now — a stray/late signal, harmless
+  | { outcome: "agent_token_refused"; reason: string } // an agent's outcome without a token, or with one issued for something else
   | { outcome: "mismatched_routine"; expected: string; got: string } // a different routine currently owns this issue
   | { outcome: "heartbeat_extended" }
   | { outcome: "completion_acknowledged" }
@@ -41,6 +48,11 @@ export async function coordinateRoutineSignal(
   deps: Deps,
   input: RoutineSignalInput,
 ): Promise<RoutineSignalResult> {
+  const notItsToken = tokenRefusal(input);
+  if (notItsToken) {
+    await logAgentRefused(deps, input, notItsToken);
+    return { outcome: "agent_token_refused", reason: notItsToken };
+  }
   const update = parseRoutineSignal(input.signal);
   if (!update) {
     if (input.signal?.kind === "outcome") await logInvalidOutcome(deps, input);
@@ -50,8 +62,8 @@ export async function coordinateRoutineSignal(
   // A run with no issue: what is logged about it goes on its agent's home issue (0, the repo's own activity, before its first report).
   if (input.agent) update.issue = (await deps.getAgentRecord(input.agent))?.homeIssue ?? 0;
 
-  // Its comment got here first: the fire is already over.
-  if (update.kind === "outcome") {
+  // Its comment got here first: the fire is already over. Not asked of an agent's token: its id says which run it is.
+  if (update.kind === "outcome" && !input.token) {
     const reported = { routine: update.routine, outcome: update.outcome.outcome };
     if (await alreadyApplied(deps, reported)) {
       await logDeduped(deps, { owner: input.owner, repo: input.repo, issueNumber: update.issue, actor: "routine-signal" }, reported);
@@ -72,6 +84,11 @@ export async function coordinateRoutineSignal(
       await logOutcomeRefused(deps, input.owner, input.repo, update, live ? `a different routine is running: ${live.run}` : "no pending fire");
     }
     return refused;
+  }
+  // The run this token was issued for is over: a replay, or a report that came after the watchdog.
+  if (update.kind === "outcome" && input.token && !isRunOf(live, input.token)) {
+    await logOutcomeRefused(deps, input.owner, input.repo, update, "no pending fire for this token's run");
+    return { outcome: "no_pending_fire" };
   }
 
   switch (update.kind) {
@@ -155,6 +172,11 @@ async function noteBlocked(deps: Deps, pending: PendingFire, detail: string): Pr
   await deps.setPendingFire({ ...pending, lastStep: step, lastStepAt: at, blocked: true, dueAt: already ? pending.dueAt ?? dueAt : dueAt });
   await deps.recordStatus(pending, { kind: "step", step, at });
   if (already) return { outcome: "blocked_already_noted" };
+  // An agent's raise run has no issue to say it on: its record.
+  if (pending.agent) {
+    await noteOnAgent(deps, pending, pending.agent, `⏸️ The run is waiting for a permission it can't get unattended: \`${quote(detail)}\`.`);
+    return { outcome: "blocked_noted" };
+  }
   try {
     await depsFor(deps, "routine_blocked" as Event).io.commentOnIssue(
       pending.owner,
@@ -191,6 +213,58 @@ async function endFire(deps: Deps, pending: PendingFire, detail: string): Promis
     (next) => `⚠️ The \`${pending.run}\` routine's session ended without reporting an outcome: \`${quote(detail)}\`.${lastStepSentence(pending)}${next} (Automatic, from the orchestrator.)`,
     "routine-signal",
   );
+}
+
+const RAISE_OUTCOMES: readonly unknown[] = [EVENTS.AGENT_ISSUE_PROPOSED, EVENTS.AGENT_NOOP];
+
+/** The outcome a signal names and whose, before it is validated. */
+function named(signal: RoutineSignal): { outcome?: unknown; agent?: unknown } {
+  const outcome = signal.kind === "outcome" ? signal.outcome : null;
+  return typeof outcome === "object" && outcome !== null ? outcome : {};
+}
+
+/**
+ * Why an outcome may not be reported this way, or null if it may. A
+ * specialist agent's raise outcome (or anything sent to an agent's own DO, or
+ * with an agent's token) needs the log_token of a run of that agent on that
+ * repo: the bearer every routine shares isn't enough. Whether that run is
+ * still out is checked against the pending fire ({@link isRunOf}).
+ */
+function tokenRefusal(input: RoutineSignalInput): string | null {
+  if (input.signal?.kind !== "outcome") return null;
+  const { token } = input;
+  const said = named(input.signal);
+  const raise = RAISE_OUTCOMES.includes(said.outcome);
+  if (!token) return raise || input.agent !== undefined ? "an agent's outcome needs its run's log_token" : null;
+  if (!raise) return "an agent's log_token reports agent_issue_proposed or agent_noop only";
+  if (!sameRepo(token, input)) return "the log_token is for another repo";
+  if (token.agent !== input.agent || token.agent !== said.agent) return "the log_token is for another agent";
+  return null;
+}
+
+const sameRepo = (a: { owner: string; repo: string }, b: { owner: string; repo: string }) =>
+  `${a.owner}/${a.repo}`.toLowerCase() === `${b.owner}/${b.repo}`.toLowerCase();
+
+const isRunOf = (pending: PendingFire, token: AgentToken) =>
+  pending.run === ROUTINES.AGENT && pending.jti === token.jti && pending.agent === token.agent && sameRepo(pending, token);
+
+/** An agent's outcome turned away for its token: a row, where the agent's other rows are. */
+async function logAgentRefused(deps: Deps, input: RoutineSignalInput, reason: string): Promise<void> {
+  const { outcome } = named(input.signal);
+  const event = RAISE_OUTCOMES.includes(outcome) ? (outcome as Event) : ("outcome_invalid" as Event);
+  await deps.logTransition({
+    deliveryId: null,
+    actor: "routine-signal",
+    owner: input.owner,
+    repo: input.repo,
+    issueNumber: input.agent ? ((await deps.getAgentRecord(input.agent))?.homeIssue ?? 0) : 0,
+    fromState: "none",
+    event,
+    toEffect: null,
+    run: ROUTINES.AGENT,
+    droppedReason: `outcome signal refused: ${reason}`,
+    mode: depsFor(deps, event).mode,
+  });
 }
 
 /** An explicit outcome turned away (no fire, or another routine's): a row. */
