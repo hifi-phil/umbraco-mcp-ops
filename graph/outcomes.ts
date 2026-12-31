@@ -13,6 +13,7 @@
 // differently (a native push webhook; a live gate re-check), not because
 // they're unfinished. See 11-outcome-artifact.md.
 
+import { ANY_AGENT_MARKER, isAgentId } from "./agents";
 import { isTier, type Tier } from "./merge-triage";
 import { isVerdict, type Verdict } from "./build-triage";
 
@@ -44,10 +45,81 @@ export type Outcome =
   // LABELS.AUTO_MERGING for LABELS.MERGE_BLOCKED and comments the reason.
   | { outcome: "merge_blocked"; reason: string }
   // issue-discuss-loop reached its round cap: the Worker takes LABELS.AI_DISCUSSING off.
-  | { outcome: "discussion_capped" };
+  | { outcome: "discussion_capped" }
+  // issue-discuss-loop, once a person has agreed the plan the body holds: the
+  // Worker takes LABELS.AI_DISCUSSING off and re-triages (coordinate/agent-discuss.ts).
+  | { outcome: "discussion_agreed" }
+  // A specialist agent (graph/agents.ts), on its home issue: one issue worth
+  // raising, which the Worker creates (coordinate/agent.ts).
+  | ({ outcome: "agent_issue_proposed"; agent: string } & ProposedIssue)
+  // Or several, the parts of one finding that must be built separately.
+  | { outcome: "agent_issue_proposed"; agent: string; issues: ProposedIssue[] }
+  // Or nothing to raise. A malformed proposal reads as this too, so it still
+  // ends the run; `agent` is null when the report names none.
+  | { outcome: "agent_noop"; agent: string | null; reason: string }
+  // The same agent, in the discussion on an issue it raised
+  // (coordinate/agent-discuss.ts): an answer; that the plan is agreed; or a
+  // decision only a person can make.
+  | { outcome: "agent_reply"; agent: string }
+  | { outcome: "agent_plan_agreed"; agent: string }
+  | { outcome: "agent_needs_person"; agent: string; decision: string };
+
+export type ProposedIssue = { title: string; body: string };
+
+/** A proposed issue's limits, inside GitHub's own (256 and 65536). */
+export const MAX_PROPOSED_TITLE = 200;
+export const MAX_PROPOSED_BODY = 60_000;
+/** How many issues one report may propose, and all their titles and bodies
+ * together: the report is one GitHub comment (65536), and as JSON they take
+ * more room than their characters. */
+export const MAX_PROPOSED_ISSUES = 5;
+export const MAX_PROPOSED_TOTAL = 50_000;
 
 export type MergeMethod = "merge" | "squash" | "rebase";
 const MERGE_METHODS: readonly string[] = ["merge", "squash", "rebase"];
+
+/** agent_issue_proposed, checked: its text becomes issues the Worker vouches
+ * for, so it can't carry an outcome or an agent's marker of its own. One bad
+ * item in `issues` makes the whole report malformed. */
+function parseProposal(v: Record<string, unknown>): Outcome {
+  const agent = isAgentId(v.agent) ? v.agent : null;
+  const malformed = (why: string): Outcome => ({ outcome: "agent_noop", agent, reason: `malformed agent_issue_proposed: ${why}` });
+  if (!agent) return malformed("no valid agent id");
+  if (v.issues === undefined) {
+    const issue = parseProposedIssue(v);
+    return typeof issue === "string" ? malformed(issue) : { outcome: "agent_issue_proposed", agent, ...issue };
+  }
+  if (v.title !== undefined || v.body !== undefined) return malformed("it has both issues and a title or body");
+  if (!Array.isArray(v.issues) || v.issues.length < 1 || v.issues.length > MAX_PROPOSED_ISSUES) {
+    return malformed(`issues must be a list of 1 to ${MAX_PROPOSED_ISSUES}`);
+  }
+  const issues: ProposedIssue[] = [];
+  for (const [i, item] of v.issues.entries()) {
+    const issue = parseProposedIssue((item ?? {}) as Record<string, unknown>);
+    if (typeof issue === "string") return malformed(`issue ${i + 1}: ${issue}`);
+    // A create that can't be confirmed is looked up by its title, so two alike couldn't be told apart.
+    if (issues.some((other) => other.title === issue.title)) return malformed(`issue ${i + 1}: the same title as an earlier one`);
+    issues.push(issue);
+  }
+  const total = issues.reduce((sum, { title, body }) => sum + title.length + body.length, 0);
+  if (total > MAX_PROPOSED_TOTAL) return malformed(`the titles and bodies are over ${MAX_PROPOSED_TOTAL} characters in total`);
+  return { outcome: "agent_issue_proposed", agent, issues };
+}
+
+/** One proposed issue, checked; or what is wrong with it. */
+function parseProposedIssue(v: Record<string, unknown>): ProposedIssue | string {
+  // One line, trimmed: as GitHub keeps it, so a retry finds the issue by its exact title.
+  const title = typeof v.title === "string" ? v.title.replace(/\s+/g, " ").trim() : "";
+  const body = typeof v.body === "string" ? v.body : "";
+  if (!title) return "no title";
+  if (title.length > MAX_PROPOSED_TITLE) return `the title is over ${MAX_PROPOSED_TITLE} characters`;
+  if (!body.trim()) return "no body";
+  if (body.length > MAX_PROPOSED_BODY) return `the body is over ${MAX_PROPOSED_BODY} characters`;
+  if (/[`~]{3,}\s*json/i.test(body)) return "the body has a json fence";
+  if (/<!--\s*agent-outcome/i.test(body)) return "the body has an agent-outcome marker";
+  if (ANY_AGENT_MARKER.test(body)) return "the body has a specialist-agent marker";
+  return { title, body };
+}
 
 export function parseOutcomeShape(value: unknown): Outcome | null {
   if (typeof value !== "object" || value === null) return null;
@@ -100,5 +172,14 @@ export function parseOutcomeShape(value: unknown): Outcome | null {
     return { outcome: "merge_blocked", reason: v.reason };
   }
   if (v.outcome === "discussion_capped") return { outcome: "discussion_capped" };
+  if (v.outcome === "discussion_agreed") return { outcome: "discussion_agreed" };
+  if (v.outcome === "agent_issue_proposed") return parseProposal(v);
+  if (v.outcome === "agent_noop" && typeof v.reason === "string") {
+    return { outcome: "agent_noop", agent: isAgentId(v.agent) ? v.agent : null, reason: v.reason.slice(0, 500) };
+  }
+  if ((v.outcome === "agent_reply" || v.outcome === "agent_plan_agreed") && isAgentId(v.agent)) return { outcome: v.outcome, agent: v.agent };
+  if (v.outcome === "agent_needs_person" && isAgentId(v.agent) && typeof v.decision === "string" && v.decision.trim()) {
+    return { outcome: "agent_needs_person", agent: v.agent, decision: v.decision.trim().slice(0, 300) };
+  }
   return null;
 }

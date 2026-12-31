@@ -159,12 +159,14 @@ export const rules: Rule[] = [
   },
   {
     // Each trusted reply fires the next round; the state doesn't change.
-    // Leaving LABELS.AI_DISCUSSING stays human-owned: no outbound rule for that.
+    // Leaving LABELS.AI_DISCUSSING is a person's, bar the round cap
+    // (DISCUSSION_CAPPED), a plan they agreed (DISCUSSION_AGREED) and an agent's own issue (AGENT_PLAN_AGREED and the
+    // two after it, below).
     from: LABELS.AI_DISCUSSING,
     on: EVENTS.DISCUSSION_REPLY,
     to: noop,
     run: ROUTINES.ISSUE_DISCUSS_LOOP,
-    verifiedBy: "external-judgment", // a human wrote the reply
+    verifiedBy: "external-judgment", // a human, or the agent that raised the issue, wrote the reply
   },
   {
     // auto-release-loop's Step 4 closes the issue on publish, with the
@@ -544,6 +546,13 @@ export const rules: Rule[] = [
     to: unlabel,
     verifiedBy: "external-judgment", // issue-discuss-loop's own round cap
   },
+  {
+    // coordinate/ checked who reported it and that no person commented since; it then re-triages the agreed body.
+    from: LABELS.AI_DISCUSSING,
+    on: EVENTS.DISCUSSION_AGREED,
+    to: unlabel,
+    verifiedBy: "external-judgment", // issue-discuss-loop's reading that a person agreed
+  },
 
   // --- the issue's stages after its PR ---
   // A PR whose description closes this issue merged into dev (coordinate/
@@ -611,6 +620,26 @@ export const rules: Rule[] = [
       verifiedBy: "deterministic",
     }),
   ),
+
+  // --- the specialist agents (graph/agents.ts): a home issue never changes state ---
+  // An agent's daily fire: the event's `agent` says whose, the one routine runs it.
+  { from: LABELS.AI_AGENT, on: EVENTS.AGENT_SCHEDULED, to: noop, run: ROUTINES.AGENT, verifiedBy: "deterministic" }, // the repo's switch and the clock
+  // An event's fire (a PR merged into the trigger's base): the same run, for one PR. coordinate/agent-trigger.ts checks the trigger and the dedupe.
+  { from: LABELS.AI_AGENT, on: EVENTS.AGENT_TRIGGERED, to: noop, run: ROUTINES.AGENT, verifiedBy: "deterministic" }, // the agent's trigger, the repo's switch and the merge
+  // The run reported: it's over (no `run`, so the pending fire clears). coordinate/agent.ts raises the issue first.
+  { from: LABELS.AI_AGENT, on: EVENTS.AGENT_ISSUE_PROPOSED, to: noop, verifiedBy: "external-judgment" }, // the agent's proposal
+  { from: LABELS.AI_AGENT, on: EVENTS.AGENT_NOOP, to: noop, verifiedBy: "external-judgment" },
+  // The watchdog only ends the run: never LABELS.AI_STUCK, tomorrow's fire is the retry.
+  { from: LABELS.AI_AGENT, on: EVENTS.WATCHDOG_EXPIRED, to: noop, verifiedBy: "deterministic" },
+
+  // The discussion on an issue an agent raised (coordinate/agent-discuss.ts): the
+  // agent is the other side of it. issue-discuss-loop's comment fires the agent,
+  // whose answer is a DISCUSSION_REPLY and so fires the next round.
+  { from: LABELS.AI_DISCUSSING, on: EVENTS.AGENT_DISCUSS_REQUESTED, to: noop, run: ROUTINES.AGENT, verifiedBy: "deterministic" }, // the comment's signature, the issue's marker and the repo's switch
+  { from: LABELS.AI_DISCUSSING, on: EVENTS.AGENT_DISCUSS_CAPPED, to: label(LABELS.AI_BLOCKED), verifiedBy: "deterministic" }, // the Worker's own count of its replies
+  // coordinate/ checked who reported it and that nobody else spoke last; it then re-triages the agreed body.
+  { from: LABELS.AI_DISCUSSING, on: EVENTS.AGENT_PLAN_AGREED, to: unlabel, verifiedBy: "external-judgment" },
+  { from: LABELS.AI_DISCUSSING, on: EVENTS.AGENT_NEEDS_PERSON, to: label(LABELS.AI_BLOCKED), verifiedBy: "external-judgment" },
 
   // --- a PR into the wrong base (#578) ---
   // A loop PR never targets the repo's default branch (which branch it should
@@ -733,6 +762,12 @@ export const CONTEXTUAL_EVENTS: ReadonlySet<Event> = new Set([
 export function isWatched(state: State): boolean {
   return reduce(state, EVENTS.WATCHDOG_EXPIRED) !== null;
 }
+
+/** The labels an item can carry while a routine fired for it is out, or waiting
+ * out a rate limit. */
+export const FIRING_LABELS: readonly Label[] = [
+  ...new Set(rules.filter((r) => r.run).map((r) => (r.to.kind === "label" ? r.to.value : r.from))),
+].filter((s): s is Label => s !== "none");
 
 export function reduce(current: State, event: Event): Rule | null {
   return rules.find((r) => r.from === current && r.on === event) ?? null;

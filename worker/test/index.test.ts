@@ -348,16 +348,18 @@ describe("index.ts fetch() — GET /transitions (the sandbox's log read)", () =>
 describe("index.ts fetch() — the Scheduler", () => {
   const schedulerNs = () => {
     const calls: string[] = [];
+    const bodies: unknown[] = [];
     const ns = {
       idFromName: (name: string) => ({ toString: () => name }),
       get: () => ({
-        fetch: vi.fn(async (url: string) => {
+        fetch: vi.fn(async (url: string, init?: RequestInit) => {
           calls.push(new URL(url).pathname);
+          if (init?.body) bodies.push(JSON.parse(init.body as string));
           return Response.json({ checked: 0 });
         }),
       }),
     } as unknown as Env["ISSUE_COORDINATOR"];
-    return { ns, calls };
+    return { ns, calls, bodies };
   };
 
   it("every webhook re-arms the sweep's alarm (/ensure) before routing", async () => {
@@ -378,6 +380,15 @@ describe("index.ts fetch() — the Scheduler", () => {
     expect(calls).toEqual(["/sweep"]);
     const { env: noKey } = fakeEnv({ SCHEDULER: ns });
     expect((await worker.fetch(new Request("https://worker.example/sweep", { method: "POST" }), noKey)).status).toBe(404);
+  });
+
+  it('POST /sweep with {"agents":"force"} asks for the agent pass too, still for the sandbox repos only', async () => {
+    const { ns, bodies } = schedulerNs();
+    const { env } = fakeEnv({ SCHEDULER: ns, LOG_READ_SECRET: "log", LOG_READ_REPOS: "hifi-phil/mcp-ops-e2e-testing" });
+    const sweep = (body?: string) => worker.fetch(new Request("https://worker.example/sweep", { method: "POST", headers: { Authorization: "Bearer log" }, body }), env);
+    await sweep();
+    await sweep('{"agents":"force","repos":["someone/else"]}');
+    expect(bodies).toEqual([{ repos: ["hifi-phil/mcp-ops-e2e-testing"] }, { repos: ["hifi-phil/mcp-ops-e2e-testing"], forceAgents: true }]);
   });
 });
 

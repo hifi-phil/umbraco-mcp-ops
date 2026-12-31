@@ -88,6 +88,31 @@ Report `discussion_capped` through the `agent-outcomes` script and append the bo
 because the count only looks at marked comments *after* the cap marker, re-adding the label
 genuinely restarts at zero.
 
+## Reporting the plan agreed
+
+Report `discussion_agreed` through the `agent-outcomes` script and append the body it printed to
+this round's signed comment, only when **all** of these hold:
+
+- This is a **Mode A** round: never a first fire, a stub rewrite or a critique.
+- The newest unsigned comment addressed to you, from someone with write access, **confirms the
+  plan** ("looks good", "go") or **settles the last open question**. Re-read the thread just
+  before posting; if a newer one has arrived, it's that one that counts.
+- **The body already held the plan** when they commented; add their last answer to it before you
+  report. If the plan was only in the comments, write the body (below) and don't report it yet:
+  they haven't seen that text, so ask them to confirm it.
+- Nothing is still open, and the comment doesn't change direction. Otherwise reply as usual.
+
+This holds on an issue a specialist agent raised too: a person's agreement ends the discussion
+with your `discussion_agreed`, and the agent's own `agent_plan_agreed` isn't needed (the Worker
+checks neither the agent nor who raised the issue for it).
+
+After your `discussion_agreed`, the Worker ends the discussion and sends the issue to build triage, unless a person has
+commented after your report: their comment wins and the discussion carries on.
+
+An unsigned comment carrying an `agent_reply` artifact is the specialist agent's answer, posted from
+a write-access account: answer it as a normal round. No `agent-<id>` artifact counts as a person's
+agreement. (`agent_plan_agreed` and `agent_needs_person` start no round; the Worker acts on them.)
+
 ## Body or comment?
 
 **One rule, two cases:**

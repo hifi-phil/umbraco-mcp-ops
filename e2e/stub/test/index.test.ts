@@ -60,6 +60,10 @@ describe("parseFire / parseHint / outcomeComment", () => {
     expect(parseFire("no route here")).toBeNull();
   });
 
+  it("and the specialist agent it names, when it names one", () => {
+    expect(parseFire(text().replace("route=issue-build-loop", "route=agent agent=made-up"))).toEqual({ ...fireFor("agent"), agent: "made-up" });
+  });
+
   it("and the run's log_token, when the fire carries one", () => {
     expect(parseFire(`${text()} Record decisions …: log_token=eyJvIjoiaCJ9.c2ln-_x (never post it anywhere).`)).toEqual({
       ...fireFor("issue-build-loop"),
@@ -192,6 +196,15 @@ describe("act — review-loop", () => {
     const asked = outcomeComment("review-loop", { outcome: "review_findings", findings: 1 });
     const second = fakeGh({ [`GET ${R}/issues/7/comments`]: [{ body: asked }] });
     expect(await act(second, fireFor("review-loop"), "review_findings_once")).toBe("review_passed");
+  });
+
+  it("a fire naming a specialist agent: it is parsed, and the verdict's comment repeats it", async () => {
+    const fire = parseFire(text().replace("route=issue-build-loop", "route=review-loop agent=made-up"));
+    expect(fire).toMatchObject({ ...fireFor("review-loop"), agent: "made-up" });
+    const gh = fakeGh();
+    await act(gh, fire!, "review_pass");
+    expect(verdictOf(gh)).toEqual({ outcome: "review_passed" });
+    expect(JSON.stringify(gh.mock.calls)).toContain("fired with agent made-up.");
   });
 });
 
@@ -393,6 +406,16 @@ describe("act — auto-release-loop, and silent", () => {
     expect(await act(gh, fireFor("build-triage"), null)).toBe("build_triage_rated");
     const rated = gh.mock.calls.find(([m, p]) => m === "POST" && p.endsWith("/issues/7/comments"))!;
     expect((rated[2] as { body: string }).body).toContain('"outcome":"build_triage_rated","verdict":"person"');
+  });
+
+  it("agent -> with agent_propose, proposes one issue as the agent the fire names; else nothing", async () => {
+    const gh = fakeGh({});
+    const fire = { ...fireFor("agent"), agent: "made-up" };
+    expect(await act(gh, fire, "silent")).toBe("none");
+    expect(await act(gh, fire, null)).toBe("none");
+    expect(gh).not.toHaveBeenCalled();
+    expect(await act(gh, fire, "agent_propose")).toBe("agent_issue_proposed");
+    expect((gh.mock.calls[0]![2] as { body: string }).body).toContain('"outcome":"agent_issue_proposed","agent":"made-up","title":"e2e: proposed from #7"');
   });
 
   it("release-publish (the after part) -> tags the release PR's merge commit v<version>, reports release_published with the tag", async () => {

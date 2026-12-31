@@ -214,13 +214,15 @@ async function ensureScheduler(env: Env): Promise<void> {
   }
 }
 
-/** POST /sweep: an on-demand sweep for the e2e sandbox. The same key and
+/** POST /sweep: an on-demand sweep for the e2e sandbox, and with
+ * {"agents":"force"} its specialist agents' daily fires, whatever the hour. The same key and
  * repo list as GET /transitions, so it's off for every other repo. */
 async function handleSweep(request: Request, env: Env): Promise<Response> {
   if (!env.LOG_READ_SECRET || !env.SCHEDULER) return new Response("not found", { status: 404 });
   if (request.headers.get("Authorization") !== `Bearer ${env.LOG_READ_SECRET}`) return new Response("unauthorized", { status: 401 });
   const repos = (env.LOG_READ_REPOS ?? "").split(",").map((r) => r.trim()).filter(Boolean);
-  return scheduler(env).fetch("https://scheduler/sweep", { method: "POST", body: JSON.stringify({ repos }) });
+  const { agents } = ((await request.json().catch(() => null)) ?? {}) as { agents?: string };
+  return scheduler(env).fetch("https://scheduler/sweep", { method: "POST", body: JSON.stringify({ repos, ...(agents === "force" ? { forceAgents: true } : {}) }) });
 }
 
 /**

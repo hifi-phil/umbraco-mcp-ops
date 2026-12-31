@@ -288,6 +288,139 @@ describe("a repo's settings and switches", () => {
     expect(await controls.forRepo(db, "hifi-phil", "umbraco-mcp-ops")).toMatchObject([{ control: "merge_triage", enabled: 1, updated_by: "octo" }]);
   });
 
+  it("each agent in agents.json (as the Scheduler lists them) gets an off-by-default switch, and a person can switch one on", async () => {
+    const db = testDb();
+    const SCHEDULER = {
+      idFromName: (n: string) => n,
+      get: () => ({ fetch: async () => Response.json({ agents: [{ id: "made-up" }, { id: "other-one" }] }) }),
+    } as unknown as DurableObjectNamespace;
+    const html = await (await get(db, `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
+    expect(html).toContain("Agent: made-up");
+    expect(html).toContain("Agent: other-one");
+    expect(html.match(/<span class="tag quiet">Off<\/span>/g)).toHaveLength(9);
+    expect(html).toContain('value="agent:made-up"');
+    const res = await post(db, { repo: OPS, control: "agent:made-up", enabled: "1" }, { ...(await person()), Origin: "http://localhost" });
+    expect(res.status).toBe(303);
+    expect(await controls.forRepo(db, "hifi-phil", "umbraco-mcp-ops")).toMatchObject([{ control: "agent:made-up", enabled: 1, updated_by: "octo" }]);
+    const page = await (await get(db, res.headers.get("Location")!, KEY, { SCHEDULER })).text();
+    expect(page).toContain("Agent: made-up is now on.");
+    expect(page).toContain('<span class="tag positive">On</span>');
+  });
+
+  describe("Specialist agents section", () => {
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Copenhagen" }).format(new Date());
+    const sched = (records: Record<string, unknown>, calls: unknown[] = []) =>
+      ({
+        idFromName: (n: string) => n,
+        get: () => ({
+          fetch: async (url: string, init?: RequestInit) => {
+            if (url.endsWith("/agents")) return Response.json({ agents: [{ id: "made-up", budget: { raisesPerDay: 3 } }, { id: "other-one" }] });
+            calls.push(JSON.parse(String(init?.body)));
+            return Response.json({ records });
+          },
+        }),
+      }) as unknown as DurableObjectNamespace;
+    const withOn = async (ids: string[]) => {
+      const db = testDb();
+      for (const id of ids) await controls.set(db, "hifi-phil", "umbraco-mcp-ops", `agent:${id}`, true, "octo");
+      return db;
+    };
+
+    it("shows home issue, last outcome, open issues and raises over the budget for an agent that is on", async () => {
+      const calls: unknown[] = [];
+      const record = { date: today, raises: 2, openIssues: [41, 42], homeIssue: 40, lastOutcome: { outcome: "agent_noop", reason: "nothing to do", at: new Date().toISOString() } };
+      const SCHEDULER = sched({ "made-up": { home: 40, record } }, calls);
+      const html = await (await get(await withOn(["made-up"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
+      expect(html).toContain("Specialist agents");
+      expect(html).toContain("issues/40");
+      expect(html).toContain("agent_noop");
+      expect(html).toContain("nothing to do");
+      expect(html).toContain("Open issues, as of the last run");
+      expect(html).toContain("issues/41");
+      expect(html).toContain("Raises today: 2 of 3");
+      expect(calls).toEqual([{ owner: "hifi-phil", repo: "umbraco-mcp-ops", ids: ["made-up"] }]);
+    });
+
+    it("is hidden with no agent on, and doesn't ask the Scheduler for records", async () => {
+      const calls: unknown[] = [];
+      const html = await (await get(testDb(), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER: sched({}, calls) })).text();
+      expect(html).not.toContain("Specialist agents");
+      expect(calls).toEqual([]);
+    });
+
+    it("says no home issue when there is none, and 0 raises when the record's date isn't today", async () => {
+      const stale = { date: "2020-01-01", raises: 5, openIssues: [], homeIssue: 7, lastOutcome: null };
+      const SCHEDULER = sched({ "made-up": { home: null, record: null }, "other-one": { home: 7, record: stale } });
+      const html = await (await get(await withOn(["made-up", "other-one"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
+      expect(html).toContain("no home issue");
+      expect(html).toContain("Raises today: 0 of 1");
+      expect(html).not.toContain("Raises today: 5");
+    });
+
+    it("a Scheduler error or a throw shows every agent as status unavailable, and logs it", async () => {
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      const failing = (fetchRecords: () => Promise<Response>) =>
+        ({
+          idFromName: (n: string) => n,
+          get: () => ({ fetch: async (url: string) => (url.endsWith("/agents") ? Response.json({ agents: [{ id: "made-up" }] }) : fetchRecords()) }),
+        }) as unknown as DurableObjectNamespace;
+      for (const SCHEDULER of [failing(async () => new Response("no", { status: 500 })), failing(async () => { throw new Error("down"); })]) {
+        const html = await (await get(await withOn(["made-up"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
+        expect(html).toContain("Status unavailable");
+        expect(html).not.toContain("none yet");
+        expect(html).not.toContain("Raises today");
+      }
+      expect(err).toHaveBeenCalledTimes(2);
+      err.mockRestore();
+    });
+
+    it("a 200 reply with no records, or no entry for an agent, shows status unavailable and logs it", async () => {
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      for (const body of [{}, { records: {} }]) {
+        const SCHEDULER = {
+          idFromName: (n: string) => n,
+          get: () => ({ fetch: async (url: string) => (url.endsWith("/agents") ? Response.json({ agents: [{ id: "made-up" }] }) : Response.json(body)) }),
+        } as unknown as DurableObjectNamespace;
+        const html = await (await get(await withOn(["made-up"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
+        expect(html).toContain("Status unavailable");
+        expect(html).not.toContain("none yet");
+      }
+      expect(err).toHaveBeenCalledTimes(2);
+      err.mockRestore();
+    });
+
+    it("an agent whose record couldn't be read says status unavailable but keeps its home issue link", async () => {
+      const SCHEDULER = sched({ "made-up": { home: 40, record: null, unavailable: true } });
+      const html = await (await get(await withOn(["made-up"]), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
+      expect(html).toContain("Status unavailable");
+      expect(html).toContain("issues/40");
+      expect(html).not.toContain("no home issue");
+      expect(html).not.toContain("none yet");
+    });
+
+    it("adds no transitions query and no D1 prepare calls that grow with the log", async () => {
+      const count = async (n: number) => {
+        const db = await withOn(["made-up"]);
+        for (let i = 0; i < n; i++) await transitions.insert(db, { deliveryId: `d${i}`, owner: "hifi-phil", repo: "umbraco-mcp-ops", issueNumber: 0, fromState: "-", event: "e", toEffect: null, run: null, droppedReason: null, mode: "enforce", actor: null });
+        const seen: string[] = [];
+        const spy = new Proxy(db, { get: (t, k) => (k === "prepare" ? (q: string) => (seen.push(q), t.prepare(q)) : (t as never)[k]) }) as TestDb;
+        await get(spy, `/status/repo?repo=${OPS}`, KEY, { SCHEDULER: sched({ "made-up": { home: null, record: null } }) });
+        return seen;
+      };
+      const few = await count(10);
+      const many = await count(1000);
+      expect(many.length).toBe(few.length);
+      expect(few.filter((q) => /transitions/i.test(q))).toHaveLength(1); // the page's existing activity list, none added
+    });
+  });
+
+  it("the Scheduler can't be reached: the fixed switches still show", async () => {
+    const SCHEDULER = { idFromName: (n: string) => n, get: () => ({ fetch: async () => { throw new Error("down"); } }) } as unknown as DurableObjectNamespace;
+    const html = await (await get(testDb(), `/status/repo?repo=${OPS}`, KEY, { SCHEDULER })).text();
+    expect(html).toContain("Merge triage");
+    expect(html).not.toContain("Agent:");
+  });
+
   it("not an attached repo: a 404 page", async () => {
     const res = await get(testDb(), "/status/repo?repo=evil/repo");
     expect(res.status).toBe(404);

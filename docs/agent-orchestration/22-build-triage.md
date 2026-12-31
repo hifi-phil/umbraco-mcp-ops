@@ -23,6 +23,8 @@ Build triage may use merge triage's path rules as one input (question 5), but no
 - **Only for a trusted author,** checked by the Worker with `trustedAuthor` (write access). An
   outside contributor's issue is never triaged into a build: its text would become a build agent's
   instructions, with push access. This is a GitHub fact, so it belongs in the Worker.
+- **Or for an issue the Worker raised** for a specialist agent ([23](23-specialist-agents.md)), which
+  it hands over itself after checking the agent's proposal.
 - **Not when a person already chose.** An issue that already has `ai-ready` or `ai-discussing` is
   left alone; a person's label always wins.
 

@@ -76,7 +76,8 @@ finishes, the same live re-check `auto-merging` uses.
 - **Red:** `ai-reviewing` is swapped for `auto-reworking` and the Worker fires
   `rework-loop` with the failing checks. Its push brings `ai-reviewing` back.
   Capped at `MAX_CI_FIX_ATTEMPTS`, then `ai-stuck`.
-- **Green:** the Worker fires `review-loop`.
+- **Green:** the Worker fires `review-loop`, naming the specialist agent that raised the issue it closes, if any
+  (`agent=<id>`, [23](23-specialist-agents.md)).
 
 ### Review
 

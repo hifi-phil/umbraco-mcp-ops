@@ -95,10 +95,11 @@ export function hasMarker(snap: Snapshot, loop: string, outcome: string): boolea
   return snap.comments.some((c) => c.includes(`<!-- agent-outcome:${loop} -->`) && c.includes(`"outcome":"${outcome}"`));
 }
 
-export async function openIssue(title: string, body: string, hint: string): Promise<number> {
+export async function openIssue(title: string, body: string, hint: string, labels: string[] = []): Promise<number> {
   const { number } = await gh<{ number: number }>("POST", `${R}/issues`, {
     title: `e2e: ${title}`,
     body: `${body}\n\n<!-- e2e: ${hint} -->`,
+    ...(labels.length > 0 ? { labels } : {}),
   });
   progress(`opened issue #${number} (hint: ${hint})`);
   return number;
@@ -154,6 +155,8 @@ export async function openPr(opts: {
   branch?: string;
   /** Runs after the branch's commits, before the PR opens (e.g. the other side of a conflict). */
   beforePr?: () => Promise<void>;
+  /** An issue the PR's description closes (`Closes #N`). */
+  closes?: number;
 }): Promise<{ number: number; branch: string }> {
   const branch = opts.branch ?? `e2e/${opts.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now()}`;
   if (!opts.branch) {
@@ -165,7 +168,7 @@ export async function openPr(opts: {
     title: `e2e: ${opts.title}`,
     head: branch,
     base: opts.base ?? "dev",
-    body: `An e2e scenario's PR.\n\n<!-- e2e: ${opts.hint} -->`,
+    body: `An e2e scenario's PR.${opts.closes ? `\n\nCloses #${opts.closes}` : ""}\n\n<!-- e2e: ${opts.hint} -->`,
   });
   progress(`opened PR #${number} into ${opts.base ?? "dev"} (hint: ${opts.hint})`);
   return { number, branch };
@@ -376,7 +379,7 @@ export type LogRow = {
   dropped_reason: string | null;
   mode: string;
   created_at: string;
-  /** Who caused it: a GitHub login, or the Worker's own "watchdog", "sweep", "routine-signal". */
+  /** Who caused it: a GitHub login, or the Worker's own "watchdog", "sweep", "scheduler", "routine-signal". */
   actor: string | null;
 };
 
@@ -416,6 +419,34 @@ export async function sweep(): Promise<SweepSummary> {
   const summary = (await res.json()) as SweepSummary;
   progress(`sweep: checked ${summary.checked}, re-fired [${summary.refired.join(", ")}]`);
   return summary;
+}
+
+export type AgentSummary = { fired: string[]; skipped: string[]; errors: string[] };
+
+/** The Scheduler's agent pass for the sandbox, now: whatever the hour, and
+ * even if the agent ran today (POST /sweep with agents forced). */
+export async function forceAgents(): Promise<AgentSummary> {
+  const res = await fetch(`${await orchestratorUrl()}/sweep`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${logReadSecret()}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ agents: "force" }),
+  });
+  if (!res.ok) throw new Error(`POST /sweep (agents) failed: ${res.status} ${await res.text()}`);
+  const { agents } = (await res.json()) as { agents: AgentSummary };
+  progress(`agents: fired [${agents.fired.join(", ")}], skipped [${agents.skipped.join(", ")}]`);
+  return agents;
+}
+
+/** Flips one of the sandbox's switches, as the dashboard's form does. */
+export async function setControl(control: string, on: boolean): Promise<void> {
+  const res = await fetch(`${await orchestratorUrl()}/status/controls`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${tofuSecret("status_secret", "E2E_STATUS_SECRET")}` },
+    body: new URLSearchParams({ repo: REPO, control, enabled: on ? "1" : "0" }),
+    redirect: "manual",
+  });
+  if (res.status !== 303) throw new Error(`POST /status/controls ${control} failed: ${res.status} ${await res.text()}`);
+  progress(`${control} switched ${on ? "on" : "off"}`);
 }
 
 export type StatusRow = {

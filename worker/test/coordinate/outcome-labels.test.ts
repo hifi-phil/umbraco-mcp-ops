@@ -38,6 +38,17 @@ describe("build_succeeded hands its PR the review", () => {
     );
   });
 
+  it("an issue an agent raised passes the agent's name (from its own DO) to the PR's request", async () => {
+    const d = deps([LABELS.AI_READY]);
+    await d.setReviewAgent("one");
+    await coordinateWebhook(d, built());
+    expect(d.forward).toHaveBeenCalledWith(
+      { owner: OWNER, repo: REPO, issueNumber: PR },
+      { action: "orchestrator.review_requested", reviewRequest: { requestedBy: ISSUE, agent: "one" } },
+      `d-outcome:#${PR}`,
+    );
+  });
+
   it("an untrusted commenter's report hands nothing on", async () => {
     const d = deps([LABELS.AI_READY]);
     await coordinateWebhook(d, built("NONE"));
@@ -70,6 +81,26 @@ describe("the PR's side of the hand-off", () => {
     expect(await coordinateWebhook(d, request)).toMatchObject({ outcome: "applied", event: EVENTS.REVIEW_CI_PASSED });
     expect(d.addLabel).toHaveBeenCalledWith(OWNER, REPO, PR, LABELS.AI_REVIEWING);
     expect(d.fireRoutine).toHaveBeenCalledWith(OWNER, REPO, PR, ROUTINES.REVIEW_LOOP);
+  });
+
+  it("a request that names an agent saves it in the PR's own DO, even when review is already on", async () => {
+    const named = input({
+      deliveryId: `d-outcome:#${PR}`,
+      issueNumber: PR,
+      payload: { action: "orchestrator.review_requested", reviewRequest: { requestedBy: ISSUE, agent: "one" } },
+    });
+    const fresh = deps([], { getMergeGateFacts: vi.fn(async () => green) });
+    await coordinateWebhook(fresh, named);
+    expect(fresh.setReviewAgent).toHaveBeenCalledWith("one");
+
+    const already = deps([LABELS.AI_REVIEWING]);
+    await coordinateWebhook(already, named);
+    expect(already.setReviewAgent).toHaveBeenCalledWith("one");
+    expect(await already.getReviewAgent()).toBe("one");
+
+    const plain = deps([]);
+    await coordinateWebhook(plain, request);
+    expect(plain.setReviewAgent, "no name in the request: nothing saved").not.toHaveBeenCalled();
   });
 
   it("CI still running: labelled, nothing fired yet", async () => {

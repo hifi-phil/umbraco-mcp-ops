@@ -16,6 +16,9 @@ import { exportWorkLog, handOffMerged, handOffRelease, handOffReview, prMerged, 
 import { releaseApproved, retryReleasePublish, trustedAuthor } from "./release";
 import { mergeTriageTiered } from "./merge-triage";
 import { buildTriageAfterDiscussion, buildTriageRated, buildTriageRequest } from "./build-triage";
+import { agentReported } from "./agent";
+import { agentRunOut, agentTriggered, handOffAgentTriggers } from "./agent-trigger";
+import { agentDiscussRequest, agentDiscussRequested, agentNeedsPerson, agentPlanAgreed, discussionAgreed } from "./agent-discuss";
 import { parseOutcomeArtifact } from "@orchestrator/graph/github/from-github";
 import { alreadyApplied, logDeduped, rememberApplied, reportedOutcome } from "./outcome-dedupe";
 import { safeRef, targetsDefaultBranch } from "./base-guard";
@@ -48,7 +51,16 @@ export async function coordinateWebhook(
   if (await deps.hasSeenDelivery(input.deliveryId)) return { outcome: "deduped" };
   await deps.markSeenDelivery(input.deliveryId);
   try {
-    return await processWebhook(deps, input);
+    const result = await processWebhook(deps, input);
+    // A scheduled agent fire (scheduler.ts) is one a day under one id, and
+    // "deduped" there means "already fired". A drop (the labels moved
+    // between its check and this read) or a hold fired nothing, so release the claim:
+    // otherwise the next alarm reads "deduped" and records a run that never was.
+    // The same holds for the id of an agent_triggered forward (<delivery>:agent:<id>): a drop fired nothing, so its redelivery must be able to.
+    if ((input.deliveryId.startsWith("agent:") || input.deliveryId.includes(":agent:")) && result.outcome !== "applied" && result.outcome !== "deduped") {
+      await deps.unmarkSeenDelivery(input.deliveryId);
+    }
+    return result;
   } catch (e) {
     await deps.unmarkSeenDelivery(input.deliveryId);
     throw e;
@@ -74,10 +86,17 @@ async function processWebhook(deps: Deps, input: CoordinateInput): Promise<Coord
     }
   }
   // Merged (by anyone, labelled or not): the issues its description closes
-  // move to their next stage. Failing here fails the delivery, so it can be
-  // redelivered; each issue dedupes its hand-off.
+  // move to their next stage. Failing in handOffMerged fails the delivery, so
+  // it can be redelivered; each issue dedupes its hand-off. The agent hand-off
+  // is contained: it must not cost the work-log export or the close below.
   if (input.payload.action === "pull_request.closed") {
     await handOffMerged(deps, input);
+    try {
+      await handOffAgentTriggers(deps, input);
+    } catch (e) {
+      // Not redelivered by GitHub, and not worth losing the work-log export or the close handling below.
+      console.error(`handing off ${input.owner}/${input.repo}#${input.issueNumber}'s agent triggers failed:`, e instanceof Error ? e.message : e);
+    }
     await exportWorkLog(deps, input);
   }
   // Closed by anyone (a merge, a person, a release): off the dashboard,
@@ -111,6 +130,10 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   if (input.payload.action === "issues.unlabeled" && input.payload.label?.name === LABELS.AI_DISCUSSING) {
     input = (await buildTriageAfterDiscussion(deps, input)) ?? input;
   }
+  // issue-discuss-loop spoke on an issue a specialist agent raised: the agent answers.
+  if (input.payload.action === "issue_comment.created") {
+    input = (await agentDiscussRequest(deps, input)) ?? input;
+  }
 
   const botLogin = await deps.botLogin();
   let event = translate(input.payload, botLogin ? { botLogin } : {});
@@ -120,6 +143,28 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   // re-labelled would otherwise run (and merge) the whole release again
   // (e2e #826, 06-10-2026). Reopen it first to retry.
   if (input.payload.action === "issues.labeled" && input.payload.issue?.state === "closed") return { outcome: "closed_issue", event };
+
+  // A label added to a closed or merged PR starts nothing and sets no state
+  // label (#721): a rework on a merged PR has nothing to do, and its watchdog
+  // then left LABELS.AI_STUCK on it. Logged with the reason; LABELS.AUTO_MERGING kept
+  // on a merged PR as the record of the merge lands here too: no fire, no error.
+  const pr = input.payload.pull_request;
+  if (input.payload.action === "pull_request.labeled" && (pr?.merged || pr?.state === "closed")) {
+    await deps.logTransition({
+      deliveryId: input.deliveryId || null,
+      actor: actorOf(input),
+      owner: input.owner,
+      repo: input.repo,
+      issueNumber: input.issueNumber,
+      fromState: "none",
+      event,
+      toEffect: null,
+      run: null,
+      droppedReason: pr.merged ? "pr merged" : "pr closed",
+      mode: depsFor(deps, event).mode,
+    });
+    return { outcome: "closed_issue", event };
+  }
 
   // These outcomes take a label off or swap it, so only a trusted author's
   // report counts (as for release_published).
@@ -291,6 +336,10 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
     // One already there was handled when it was added; a state with no rule
     // for it is logged as dropped, with nothing added.
     if (input.payload.action === "orchestrator.review_requested") {
+      // The specialist agent the build was raised by, kept in this PR's DO before any early return
+      // below, so it is there when review is already on, or the hand-off is later dropped or redelivered.
+      const raisedBy = input.payload.reviewRequest?.agent;
+      if (typeof raisedBy === "string" && raisedBy !== "") await deps.setReviewAgent(raisedBy);
       if (currentLabels.includes(LABELS.AI_REVIEWING)) {
         // On with nothing else tracked: either handled already (a review is
         // pending, below) or added by a delivery that failed before its rule
@@ -408,6 +457,16 @@ async function processEvent(deps: Deps, input: CoordinateInput): Promise<Coordin
   }
 
   if (event === EVENTS.MERGE_TRIAGE_TIERED) return mergeTriageTiered(deps, input, currentLabels);
+  if (event === EVENTS.AGENT_ISSUE_PROPOSED || event === EVENTS.AGENT_NOOP) return agentReported(deps, input, event, currentLabels);
+  if (event === EVENTS.AGENT_TRIGGERED) return agentTriggered(deps, input, currentLabels);
+  // Runs on a home issue are one at a time (agent-trigger.ts): the daily fire waits for a triggered run, and the other way round.
+  if (event === EVENTS.AGENT_SCHEDULED && (await agentRunOut(deps))) {
+    return { outcome: "held", reason: "an agent run is already out on this home issue" };
+  }
+  if (event === EVENTS.AGENT_DISCUSS_REQUESTED) return agentDiscussRequested(deps, input, currentLabels);
+  if (event === EVENTS.DISCUSSION_AGREED) return discussionAgreed(deps, input, currentLabels);
+  if (event === EVENTS.AGENT_PLAN_AGREED) return agentPlanAgreed(deps, input, currentLabels);
+  if (event === EVENTS.AGENT_NEEDS_PERSON) return agentNeedsPerson(deps, input, currentLabels);
   if (event === EVENTS.BUILD_TRIAGE_RATED) return buildTriageRated(deps, input, currentLabels);
 
   if (event === EVENTS.REVIEW_PASSED) {

@@ -5,9 +5,11 @@ import { LABELS } from "@orchestrator/graph/constants/labels";
 import { reduce, rules } from "@orchestrator/graph/graph";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
-import { BLOCKED_WATCHDOG_MINUTES, depsFor, type CoordinateResult, type Deps, type PendingFire } from "./types";
+import { BLOCKED_WATCHDOG_MINUTES, depsFor, type CoordinateInput, type CoordinateResult, type Deps, type PendingFire } from "./types";
 import { coordinateWebhook } from "./webhook";
-import { OUTCOME_ROUTINE_PATTERN } from "./outcome-dedupe";
+import { outcomeRoutine } from "./outcome-dedupe";
+import { recordAgentExpired } from "./agent";
+import { releaseAfterRun } from "./agent-trigger";
 import { applyEvent, deriveState, fireUnwatched, fireWatched, type FireOutcome } from "./apply";
 
 export type WatchdogResult =
@@ -92,8 +94,8 @@ export async function coordinateWatchdogExpired(deps: Deps, now = Date.now()): P
     let fired: FireOutcome;
     try {
       fired = unwatched
-        ? await fireUnwatched(deps, ref, ref.run, true)
-        : await fireWatched(deps, ref, ref.run, ref.retried ? { retried: true } : {}, true);
+        ? await fireUnwatched(deps, ref, ref.run, ref.agent ? { agent: ref.agent } : {}, true)
+        : await fireWatched(deps, ref, ref.run, { ...(ref.retried ? { retried: true } : {}), ...reviewersOf(ref) }, true);
     } catch (e) {
       await reportDeferredFireFailed(deps, pending, e);
       // Nothing is running now: end the status row the deferral left waiting.
@@ -135,7 +137,9 @@ export async function coordinateWatchdogExpired(deps: Deps, now = Date.now()): P
   if (deps.watchdogRetry && !pending.retried && !pending.lastStep && deps.enforced(EVENTS.WATCHDOG_EXPIRED)) {
     const labels = await deps.getLabels(pending.owner, pending.repo, pending.issueNumber);
     const state = deriveState(labels);
-    if (state !== "ambiguous" && reduce(state, EVENTS.WATCHDOG_EXPIRED) !== null) {
+    const expiry = state === "ambiguous" ? null : reduce(state, EVENTS.WATCHDOG_EXPIRED);
+    // Not an agent's home issue (a noop): it runs once a day, and tomorrow is its retry.
+    if (expiry && expiry.to.kind !== "noop") {
       const retried = await retryOnce(deps, pending);
       if (retried) return retried;
     }
@@ -176,12 +180,16 @@ export async function expirePendingFire(
 ): Promise<CoordinateResult> {
   const currentLabels = await deps.getLabels(pending.owner, pending.repo, pending.issueNumber);
   const state = deriveState(currentLabels);
-  const willStick = state !== "ambiguous" && reduce(state, EVENTS.WATCHDOG_EXPIRED) !== null;
+  const expiry = state === "ambiguous" ? null : reduce(state, EVENTS.WATCHDOG_EXPIRED);
+  const willStick = expiry !== null;
   const next = willStick
     ? ` Moving this to \`${LABELS.AI_STUCK}\`; re-add the trigger label to retry.`
     : ` Its current labels don't allow an automatic move to \`${LABELS.AI_STUCK}\` — needs a human look.`;
   // The alert is a write too: only real when watchdog_expired is enforced.
-  await depsFor(deps, EVENTS.WATCHDOG_EXPIRED).io.commentOnIssue(pending.owner, pending.repo, pending.issueNumber, message(next));
+  // None where the expiry changes nothing (an agent's home issue): the run just ends, logged.
+  if (expiry?.to.kind !== "noop") {
+    await depsFor(deps, EVENTS.WATCHDOG_EXPIRED).io.commentOnIssue(pending.owner, pending.repo, pending.issueNumber, message(next));
+  }
 
   // A rework started straight from a label has no CI-fix or review state to
   // say its push is still wanted, so the expiry itself is recorded. Before the
@@ -195,11 +203,17 @@ export async function expirePendingFire(
   // A retried alarm may find the label write already landed: the PR reads
   // AI_STUCK and the expiry's claim must stay.
   if (recordExpiry && result.outcome !== "applied" && state !== LABELS.AI_STUCK) await deps.setReworkExpired(false);
+  if (pending.agent) await recordAgentExpired(deps, pending, pending.agent);
   await deps.clearPendingFire();
   // The watch is over either way: a shadow watchdog or labels with no expiry
   // rule leave the row alone above, and nothing else would stop it reading
   // "running" (a late completion finds no pending fire).
   await deps.recordStatus(pending, { kind: "done" });
+  // An agent's run expired: the next trigger held behind it may fire now (after the row reads done, so it doesn't hide the new run).
+  if (pending.agent) {
+    const home: CoordinateInput = { deliveryId: "", owner: pending.owner, repo: pending.repo, issueNumber: pending.issueNumber, actor, payload: { action: "orchestrator.agent_held_release", agent: pending.agent } };
+    await releaseAfterRun(deps, home, currentLabels, pending.agent);
+  }
   return result;
 }
 
@@ -223,7 +237,7 @@ export async function recoverOutcome(deps: Deps, pending: PendingFire): Promise<
   }
   for (const comment of [...comments].reverse()) {
     if (Date.parse(comment.createdAt) < pending.firedAt) continue;
-    if (comment.body.match(OUTCOME_ROUTINE_PATTERN)?.[1] !== pending.run) continue;
+    if (outcomeRoutine(comment.body) !== pending.run) continue;
     let result;
     try {
       result = await coordinateWebhook(deps, {
@@ -284,6 +298,9 @@ export async function recoverOutcome(deps: Deps, pending: PendingFire): Promise<
   return null;
 }
 
+/** The specialist a review fire named, for sending it again. */
+const reviewersOf = ({ reviewer }: Pick<PendingFire, "reviewer">): Pick<PendingFire, "reviewer"> => (reviewer ? { reviewer } : {});
+
 /** Whether the issue's tracked label is still one that fires `run`: the
  * target of a rule that runs it (or, for a rule that stays put, its source). */
 function stillWanted(state: ReturnType<typeof deriveState>, run: string): boolean {
@@ -299,7 +316,7 @@ async function retryOnce(deps: Deps, pending: PendingFire): Promise<WatchdogResu
   const minutes = deps.watchdogMinutes(pending.run);
   try {
     // Rate-limited: it's pending with its alarm, and already said on the issue.
-    if ((await fireWatched(deps, pending, pending.run, { retried: true })) === "deferred") {
+    if ((await fireWatched(deps, pending, pending.run, { retried: true, ...reviewersOf(pending) })) === "deferred") {
       return { outcome: "deferred_again", run: pending.run };
     }
   } catch (e) {

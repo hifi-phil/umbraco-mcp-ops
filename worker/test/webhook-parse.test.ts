@@ -92,12 +92,28 @@ describe("toWebhookPayload", () => {
       "pull_request",
     );
     expect(payload.action).toBe("pull_request.closed");
-    expect(payload.pull_request).toEqual({ merged: true, body: "Closes #12", merge_commit_sha: "abc123", head_sha: null });
+    expect(payload.pull_request).toEqual({ merged: true, body: "Closes #12", merge_commit_sha: "abc123", head_sha: null, base_ref: null });
+  });
+
+  it("carries a PR's base branch, number and title (the agents a merge into a branch triggers)", () => {
+    const payload = toWebhookPayload(
+      { action: "closed", pull_request: { merged: true, number: 61, title: "Add a tool", base: { ref: "dev" }, head: { sha: "s", ref: "feat/x" } } },
+      "pull_request",
+    );
+    expect(payload.pull_request).toMatchObject({ number: 61, title: "Add a tool", base_ref: "dev", head_sha: "s" });
   });
 
   it("a PR with no description or merge commit -> null for each", () => {
     const payload = toWebhookPayload({ action: "closed", pull_request: { merged: false } }, "pull_request");
-    expect(payload.pull_request).toEqual({ merged: false, body: null, merge_commit_sha: null, head_sha: null });
+    expect(payload.pull_request).toEqual({ merged: false, body: null, merge_commit_sha: null, head_sha: null, base_ref: null });
+  });
+
+  it("carries pull_request.state, so a label on a PR closed unmerged is dropped (#721)", () => {
+    // Shape: a pull_request.labeled delivery for a closed PR (GitHub webhook docs: pull_request.state is "open" | "closed").
+    const closed = toWebhookPayload({ action: "labeled", pull_request: { merged: false, state: "closed" } }, "pull_request");
+    expect(closed.pull_request?.state).toBe("closed");
+    const absent = toWebhookPayload({ action: "labeled", pull_request: { merged: false } }, "pull_request");
+    expect(absent.pull_request).not.toHaveProperty("state");
   });
 
   it("a push: the PR's new head (#594)", () => {

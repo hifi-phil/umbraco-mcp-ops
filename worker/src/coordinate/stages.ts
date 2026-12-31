@@ -6,7 +6,7 @@
 
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { EVENTS } from "@orchestrator/graph/constants/events";
-import { closingIssues } from "@orchestrator/graph/github/closing-refs";
+import { closingIssues, referencedIssues } from "@orchestrator/graph/github/closing-refs";
 import { depsFor, type CoordinateInput, type CoordinateResult, type Deps } from "./types";
 import { exportComment, missingLogComment } from "../work-log";
 import { applyEvent, deriveState } from "./apply";
@@ -26,6 +26,49 @@ export async function handOffMerged(deps: Deps, input: CoordinateInput): Promise
       handOffId(input.deliveryId, issueNumber),
     );
   }
+  await handOffPartial(deps, input);
+}
+
+/** A PR merged that names an issue without closing it (`Refs #N`): if that
+ * issue is LABELS.PR_OPEN and no other open PR closes or names it, it has no PR
+ * left, so LABELS.PR_OPEN comes off and it says the rest is still to do. It does
+ * not move to LABELS.READY_FOR_RELEASE. Issues in any other state are left alone. */
+async function handOffPartial(deps: Deps, input: CoordinateInput): Promise<void> {
+  const pr = input.payload.pull_request;
+  const named = referencedIssues(pr?.body).filter((n) => n !== input.issueNumber);
+  if (named.length === 0) return;
+  const { io } = depsFor(deps, EVENTS.MERGED);
+  let others: { number: number; body: string | null }[] | null = null;
+  for (const issueNumber of named) {
+    // A bare `#N` can name nothing (a number from prose): skip a not-found
+    // (404/422) rather than fail the whole delivery, which would be redelivered
+    // into the same number. Anything else (5xx, rate limit, network) rethrows so
+    // the redelivery retries it.
+    let labels: string[];
+    try {
+      labels = await deps.getLabels(input.owner, input.repo, issueNumber);
+    } catch (err) {
+      if (!/failed: (404|422)\b/.test(err instanceof Error ? err.message : String(err))) throw err;
+      console.error(
+        `handOffPartial: ${input.owner}/${input.repo}#${issueNumber} (named by PR #${input.issueNumber}) not found, skipping`,
+      );
+      continue;
+    }
+    if (!labels.includes(LABELS.PR_OPEN)) continue;
+    others ??= await deps.openPullBodies(input.owner, input.repo);
+    const stillTracked = others.some(
+      (o) => o.number !== input.issueNumber && [...closingIssues(o.body), ...referencedIssues(o.body)].includes(issueNumber),
+    );
+    if (stillTracked) continue;
+    await io.commentOnIssue(
+      input.owner,
+      input.repo,
+      issueNumber,
+      `PR #${input.issueNumber} merged as part of this issue; the rest is still to do.`,
+    );
+    // After the comment, so a retry after a failed comment still finds LABELS.PR_OPEN.
+    await io.removeLabel(input.owner, input.repo, issueNumber, LABELS.PR_OPEN);
+  }
 }
 
 /** A build reported its PR (build_succeeded's `pr`): hand it its review. The
@@ -33,9 +76,11 @@ export async function handOffMerged(deps: Deps, input: CoordinateInput): Promise
  * label would; one that already carries it is left as it is. */
 export async function handOffReview(deps: Deps, input: CoordinateInput, pr: number): Promise<void> {
   if (pr === input.issueNumber) return;
+  // The specialist agent that raised this issue (DO storage), passed to the PR's own DO: its review is fired with it.
+  const agent = await deps.getReviewAgent();
   await deps.forward(
     { owner: input.owner, repo: input.repo, issueNumber: pr },
-    { action: "orchestrator.review_requested", reviewRequest: { requestedBy: input.issueNumber } },
+    { action: "orchestrator.review_requested", reviewRequest: { requestedBy: input.issueNumber, ...(agent ? { agent } : {}) } },
     handOffId(input.deliveryId, pr),
   );
 }

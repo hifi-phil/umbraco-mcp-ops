@@ -5,6 +5,8 @@ import { vi } from "vitest";
 import {
   DEFAULT_CAPS,
   watchdogMinutesFor,
+  type AgentRecord,
+  type HeldTrigger,
   type AppliedOutcome,
   type CiFix,
   type CoordinateInput,
@@ -38,6 +40,11 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
   let releaseMerged: Shipped | null = null;
   let reconcileReported: string | null = null;
   let completed: string | null = null;
+  const agentRecords = new Map<string, AgentRecord>();
+  const triggered = new Map<string, number[]>();
+  const held = new Map<string, HeldTrigger[]>();
+  let reviewAgent: string | null = null;
+  const reviewAgents = new Map<number, string>();
   const appliedOutcomes = new Map<string, AppliedOutcome>();
   return {
     getLabels: vi.fn(async () => []),
@@ -46,6 +53,35 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
     removeLabel: vi.fn(async () => {}),
     closeIssue: vi.fn(async () => {}),
     commentOnIssue: vi.fn(async () => {}),
+    getIssue: vi.fn(async () => null),
+    createIssue: vi.fn(async () => 900),
+    findRaisedIssue: vi.fn(async () => null),
+    agentsConfig: vi.fn(async () => []),
+    agentConfig: vi.fn(async () => null),
+    agentHome: vi.fn(async () => null),
+    getTriggered: vi.fn(async (id: string) => triggered.get(id) ?? []),
+    setTriggered: vi.fn(async (id: string, keys: number[]) => {
+      triggered.set(id, keys);
+    }),
+    getHeld: vi.fn(async (id: string) => held.get(id) ?? []),
+    setHeld: vi.fn(async (id: string, h: HeldTrigger[]) => {
+      held.set(id, h);
+    }),
+    fireBudget: vi.fn(async () => null),
+    agentSwitchedOn: vi.fn(async () => false),
+    anyAgentEverSet: vi.fn(async () => false),
+    getReviewAgent: vi.fn(async () => reviewAgent),
+    setReviewAgent: vi.fn(async (a: string) => {
+      reviewAgent = a;
+    }),
+    reviewAgentOf: vi.fn(async (n: number) => reviewAgents.get(n) ?? null),
+    setReviewAgentOf: vi.fn(async (n: number, a: string) => {
+      reviewAgents.set(n, a);
+    }),
+    getAgentRecord: vi.fn(async (id: string) => agentRecords.get(id) ?? null),
+    setAgentRecord: vi.fn(async (id: string, r: AgentRecord) => {
+      agentRecords.set(id, r);
+    }),
     commentsSince: vi.fn(async () => []),
     fireRoutine: vi.fn(async () => {}),
     logTransition: vi.fn(async () => {}),
@@ -76,6 +112,7 @@ export function fakeDeps(overrides: Partial<Deps> = {}): Deps {
     }),
     forward: vi.fn(async () => {}),
     openWithLabel: vi.fn(async () => []),
+    openPullBodies: vi.fn(async () => []),
     commitInTag: vi.fn(async () => true),
     getPullDetails: vi.fn(async () => ({ headRef: "claude/build", headSha: "abc1234def", baseRef: "dev", defaultBranch: "main", merged: false, open: true })),
     mergeTriageControls: vi.fn(async () => ({ on: false, policy: new Set() as MergePolicy })),

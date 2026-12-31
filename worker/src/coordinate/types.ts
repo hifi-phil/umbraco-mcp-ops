@@ -11,6 +11,7 @@
 
 import type { MergePolicy } from "@orchestrator/graph/merge-triage";
 import type { BuildTriageControls } from "@orchestrator/graph/build-triage";
+import type { Agent } from "@orchestrator/graph/agents";
 import { LABELS, type Label } from "@orchestrator/graph/constants/labels";
 import type { LogEntry } from "../db/log-entries";
 import { type Rule, type State } from "@orchestrator/graph/graph";
@@ -38,6 +39,9 @@ export const LABEL_JUST_ADDED_BY: Partial<Record<Event, Label>> = {
   [EVENTS.LABELLED_AI_REVIEWING]: LABELS.AI_REVIEWING,
 };
 
+/** A merged PR an event-triggered agent is waiting to be fired for. */
+export type HeldTrigger = { pr: number; title: string };
+
 export type TransitionRow = {
   // The GitHub delivery (X-GitHub-Delivery) that caused this row; null for
   // a row nothing delivered: the watchdog's own expiry, and the sweep's rows
@@ -52,7 +56,7 @@ export type TransitionRow = {
   run: string | null;
   droppedReason: string | null; // null only when a rule actually fired
   mode: Mode; // whether this event's writes were real (see Deps.enforced)
-  // Who caused it: the webhook's sender, "watchdog" / "sweep" for the
+  // Who caused it: the webhook's sender, "watchdog" / "sweep" / "scheduler" for the
   // Worker's own, or "routine-signal" for a routine's explicit report; null
   // when unknown.
   actor?: string | null;
@@ -87,6 +91,12 @@ export type PendingFire = {
   repo: string;
   issueNumber: number;
   run: string;
+  // Which specialist agent an agent fire is for (graph/agents.ts): the fire text names it.
+  agent?: string;
+  // The merged PR an event-triggered agent fire is for (agent-trigger.ts): the fire text names it as `pr=`.
+  trigger?: { pr: number };
+  // The specialist agent a review-loop fire asks for a review (agent-review.ts): the fire text names it as `agent=`.
+  reviewer?: string;
   // The last "process" heartbeat for this attempt (03-components.md §3.4),
   // so a watchdog expiry can say where the run got to, not just "timed out".
   lastStep?: string;
@@ -198,7 +208,49 @@ export function capsFor(raw: string | undefined, owner: string, repo: string): C
  * and its outcome comment carry the same fact: whichever comes second finds
  * this and is a logged no-op. Kept until the next fire of that run.
  */
-export type AppliedOutcome = { run: string; firedAt: number | null; outcome: string };
+export type AppliedOutcome = {
+  run: string;
+  firedAt: number | null;
+  outcome: string;
+  // An agent run's outcome applied and the next held trigger was fired at once (agent-trigger.ts): that fire's firedAt.
+  // The outcome's other carrier is still to come, and is this run's, not the next one's.
+  releasedFire?: number;
+};
+
+/** How an agent's last run ended: an outcome it reported, its proposal
+ * refused over a cap, or no outcome at all. */
+export type AgentLastOutcome = {
+  outcome: "agent_issue_proposed" | "agent_noop" | "agent_cap_refused" | "watchdog_expired";
+  reason?: string; // on agent_issue_proposed: why some of its issues weren't raised
+  at: string; // ISO timestamp
+};
+
+/** The issue an agent's proposal (or one item of its `issues`) became, step by step, so a retry after a crash
+ * goes on from there instead of raising a second one. */
+export type AgentRaise = {
+  proposalId: string; // the delivery that started it
+  firedAt: number | null; // the fire it answered: one issue per fire and `index`
+  index?: number; // its place in the report's `issues`; absent (a record from before lists): 0
+  title: string;
+  // triaged: triage asked for, the home-issue line kept in `note`; recorded: that line posted
+  state: "creating" | "created" | "triaged" | "recorded";
+  issueNumber?: number; // from "created" on
+  note?: string; // the home-issue line, from "triaged" on
+};
+
+/** What the Worker keeps per specialist agent, on its home issue's DO: its
+ * caps' counts and what the dashboard shows. */
+export type AgentRecord = {
+  date: string; // the Copenhagen date `raises` counts
+  raises: number;
+  openIssues: number[]; // the issues it raised, open when last checked (at a proposal)
+  homeIssue: number | null;
+  lastOutcome: AgentLastOutcome | null;
+  // How far the last report's raises got: `raise` when there is one, `raiseList` when there are more. Read and
+  // written through raisesOf and withRaises (agent.ts).
+  raise?: AgentRaise;
+  raiseList?: AgentRaise[];
+};
 
 export type Deps = {
   getLabels(owner: string, repo: string, issueNumber: number): Promise<string[]>;
@@ -213,8 +265,44 @@ export type Deps = {
   // filters on last update, so callers filter on `createdAt` themselves),
   // oldest first: the watchdog's look for an outcome whose webhook was lost.
   commentsSince(owner: string, repo: string, issueNumber: number, sinceIso: string): Promise<IssueComment[]>;
-  // Fires the repo's loop-dispatch routine with this route (routines-client.ts).
-  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string): Promise<void>;
+  // An issue as GitHub has it now, or null if it's gone. `author` is who opened it (null if unknown).
+  getIssue(owner: string, repo: string, issueNumber: number): Promise<{ state: string; body: string; author?: string | null } | null>;
+  // Creates an issue with no labels, as the App; its number.
+  createIssue(owner: string, repo: string, issue: { title: string; body: string }): Promise<number>;
+  // The App's own recent open issue with this title and marker, or null.
+  findRaisedIssue(owner: string, repo: string, title: string, marker: string): Promise<number | null>;
+  // Every agent in agents.json as it is now. Throws if it can't be read.
+  agentsConfig(): Promise<Agent[]>;
+  // One specialist agent's agents.json entry as it is now, or null if it isn't there. Throws if it can't be read.
+  agentConfig(id: string): Promise<Agent | null>;
+  // Whether that agent is switched on for this item's repo.
+  agentSwitchedOn(id: string): Promise<boolean>;
+  /** Whether the repo has a switch row for any agent, on or off (the Worker's own D1, no GitHub call). */
+  anyAgentEverSet(): Promise<boolean>;
+  // The specialist agent that raised this issue, or whose raised issue this PR was built for (DO storage;
+  // 23-specialist-agents.md): what the review is fired with. Set on raise, passed on with the build's PR.
+  getReviewAgent(): Promise<string | null>;
+  setReviewAgent(agent: string): Promise<void>;
+  // The same, in another issue's or PR's DO: a read and a write that skip that DO's queue, so a DO
+  // that is itself waiting on a hand-off can be asked (as the dashboard's /agent-record is).
+  reviewAgentOf(issueNumber: number): Promise<string | null>;
+  setReviewAgentOf(issueNumber: number, agent: string): Promise<void>;
+  // The agent's open home issue in this item's repo, or null if it has none (GitHub: its label and marker).
+  agentHome(id: string): Promise<number | null>;
+  // The PR numbers an event-triggered agent was last fired for, newest last, on its home issue (DO storage): the last MAX_TRIGGERED.
+  getTriggered(id: string): Promise<number[]>;
+  setTriggered(id: string, prs: number[]): Promise<void>;
+  // The triggers held back (by the fire budget, a run already out, or a fire the rules rejected), oldest first, on the agent's home issue (DO storage): the last MAX_TRIGGERED.
+  getHeld(id: string): Promise<HeldTrigger[]>;
+  setHeld(id: string, held: HeldTrigger[]): Promise<void>;
+  // Why the repo has no room for an agent fire now (fire-budget.ts), or null when it has. Throws if it can't be read.
+  fireBudget(): Promise<string | null>;
+  // The agent's record, on its home issue (DO storage).
+  getAgentRecord(id: string): Promise<AgentRecord | null>;
+  setAgentRecord(id: string, record: AgentRecord): Promise<void>;
+  // Fires the repo's loop-dispatch routine with this route (routines-client.ts). `agent`: whose run it is, or the specialist that also reviews the PR.
+  // `trigger`: the merged PR an event-triggered agent run is for.
+  fireRoutine(owner: string, repo: string, issueNumber: number, routine: string, agent?: string, trigger?: { pr: number }): Promise<void>;
   logTransition(row: TransitionRow): Promise<void>;
   hasSeenDelivery(deliveryId: string): Promise<boolean>;
   markSeenDelivery(deliveryId: string): Promise<void>;
@@ -247,6 +335,9 @@ export type Deps = {
   forward(ref: IssueRef, payload: WebhookPayload, deliveryId: string): Promise<void>;
   // The open issues or PRs carrying `label` in a repo.
   openWithLabel(owner: string, repo: string, label: string): Promise<number[]>;
+  // The open PRs of a repo with their descriptions, for finding whether
+  // another PR still closes or names an issue.
+  openPullBodies(owner: string, repo: string): Promise<{ number: number; body: string | null }[]>;
   // Whether `ref` (a tag) contains commit `sha`.
   commitInTag(owner: string, repo: string, sha: string, tag: string): Promise<boolean>;
   // The merged PR, and its merge commit, that moved this issue to
@@ -380,6 +471,7 @@ export function shadowDeps(deps: Deps): Deps {
     removeLabel: skip,
     closeIssue: skip,
     commentOnIssue: skip,
+    createIssue: async () => 0,
     fireRoutine: skip,
     mergePull: skip,
     enforced: () => false,
@@ -458,8 +550,9 @@ export type CoordinateInput = {
 export type IssueRef = Pick<CoordinateInput, "owner" | "repo" | "issueNumber">;
 
 /** What the Worker was doing when no webhook caused a row. "routine-signal":
- * a routine's explicit outcome or end (routine-signal.ts). */
-export type Acting = { actor?: "watchdog" | "sweep" | "routine-signal" };
+ * a routine's explicit outcome or end (routine-signal.ts). "scheduler": an
+ * agent's daily fire (scheduler.ts). */
+export type Acting = { actor?: "watchdog" | "sweep" | "routine-signal" | "scheduler" };
 
 /** Who caused a row: what the Worker was doing (`actor`, e.g. the watchdog
  * replaying a lost outcome) if set, else the webhook's sender. */
@@ -469,12 +562,13 @@ export function actorOf(input: IssueRef & Acting): string | null {
 
 export type CoordinateResult =
   | { outcome: "deduped" }
+  | { outcome: "held"; reason: string } // an agent fire waiting for the fire budget or for the run already out; fired by the next release (a run's end, or the Scheduler's pass)
   | { outcome: "no_event" }
   | { outcome: "ambiguous_state" }
   | { outcome: "dropped_no_rule"; from: State; event: Event }
   | { outcome: "ignored"; from: State; event: Event } // a CONTEXTUAL_EVENT outside its states; not logged
   | { outcome: "stale_label"; event: Event } // the label was already gone when its webhook ran; not logged
-  | { outcome: "closed_issue"; event: Event } // a label added to a closed issue: nothing starts; not logged
+  | { outcome: "closed_issue"; event: Event } // a label added to a closed issue: nothing starts; not logged. On a closed or merged PR: nothing starts; logged as dropped
   | { outcome: "manual_override"; change: string; by: string | null } // a person edited a tracked label; logged
   | { outcome: "applied"; from: State; event: Event; rule: Rule };
 

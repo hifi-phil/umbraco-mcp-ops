@@ -17,7 +17,7 @@ export type Signal = (signal: Record<string, unknown>) => Promise<string>;
  * the loop's comments (so only a human's reply starts the next round). */
 export const DISCUSS_SIGNATURE = "<!-- issue-discuss-loop -->";
 
-export type Fire = { route: string; owner: string; repo: string; number: number; logToken?: string };
+export type Fire = { route: string; agent?: string; owner: string; repo: string; number: number; logToken?: string };
 
 /** Adds one work-log entry with the fire's log_token, as log-entry.sh would. */
 export type LogEntry = { kind: "journal" | "decision" | "build"; category?: string; refs?: number[]; body: string };
@@ -40,6 +40,7 @@ export type Action =
   | "review_blocked"
   | "merge_triage_tiered"
   | "build_triage_rated"
+  | "agent_issue_proposed"
   | "heartbeat"
   | "completion"
   | "blocked"
@@ -136,6 +137,8 @@ export async function act(gh: Gh, fire: Fire, hint: string | null, signal?: Sign
       return triage(gh, fire);
     case "build-triage":
       return buildTriage(gh, fire);
+    case "agent":
+      return specialistAgent(gh, fire, hint);
     default:
       return "none";
   }
@@ -292,6 +295,15 @@ async function buildTriage(gh: Gh, f: Fire): Promise<Action> {
   return "build_triage_rated";
 }
 
+/** A specialist agent on its home issue: with the hint agent_propose it proposes
+ * one issue; with any other it says nothing, and the watchdog ends the run. */
+async function specialistAgent(gh: Gh, f: Fire, hint: string | null): Promise<Action> {
+  if (hint !== "agent_propose" || !f.agent) return "none";
+  const title = `e2e: proposed from #${f.number}`;
+  await comment(gh, f, outcomeComment("agent", { outcome: "agent_issue_proposed", agent: f.agent, title, body: "An issue the stub agent proposed." }));
+  return "agent_issue_proposed";
+}
+
 /** merge-triage on a repo with triage switched on: rates every PR tier b, so
  * the orchestrator hands it to a person (no tier b auto-merge by default). */
 async function triage(gh: Gh, f: Fire): Promise<Action> {
@@ -300,6 +312,9 @@ async function triage(gh: Gh, f: Fire): Promise<Action> {
   return "merge_triage_tiered";
 }
 
+/** The specialist agent a review fire named, as the stub's verdict repeats it. */
+export const agentLine = (agent: string): string => `e2e stub (review-loop): fired with agent ${agent}.\n\n`;
+
 async function review(gh: Gh, f: Fire, hint: string | null): Promise<Action> {
   const verdict = async (outcome: Outcome) => {
     // As the real review-loop: findings and a block go in a PR review (a
@@ -307,7 +322,7 @@ async function review(gh: Gh, f: Fire, hint: string | null): Promise<Action> {
     if (outcome.outcome !== "review_passed") {
       await gh("POST", `${base(f)}/pulls/${f.number}/reviews`, { event: "COMMENT", body: `${REVIEW_SIGNATURE}\n${outcome.outcome}` });
     }
-    await comment(gh, f, outcomeComment("review-loop", outcome));
+    await comment(gh, f, (f.agent ? agentLine(f.agent) : "") + outcomeComment("review-loop", outcome));
     return outcome.outcome as Action;
   };
   switch (hint) {

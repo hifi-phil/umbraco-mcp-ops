@@ -6,6 +6,7 @@ import { ALL_LABELS, LABELS, type Label } from "@orchestrator/graph/constants/la
 import { CONTEXTUAL_EVENTS, isWatched, reduce, type Rule, type State } from "@orchestrator/graph/graph";
 import { labelOps } from "@orchestrator/graph/github/to-github";
 import { type Event } from "@orchestrator/graph/constants/events";
+import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import {
   LABEL_JUST_ADDED_BY,
   actorOf,
@@ -30,7 +31,8 @@ import {
  * The exception is a rate limit ({@link FireRateLimited}): that stays armed
  * with `deferUntil`, returns "deferred" instead of throwing, and the
  * watchdog's alarm sends it (its fourth caller, with `redeferral`). A caller
- * that reports "running" must check for "deferred" first.
+ * that reports "running" must check for "deferred" first. An agent's daily
+ * fire is refused like any other instead: the Scheduler tries it again.
  */
 export async function fireWatched(
   deps: Deps,
@@ -43,13 +45,20 @@ export async function fireWatched(
   const alreadyDeferred = await deferredFor(deps, run);
   await deps.setPendingFire({ owner: ref.owner, repo: ref.repo, issueNumber: ref.issueNumber, run, ...extra });
   try {
-    await deps.fireRoutine(ref.owner, ref.repo, ref.issueNumber, run);
+    await send(deps, ref, run, extra);
   } catch (e) {
-    if (e instanceof FireRateLimited) return deferFire(deps, ref, run, e, extra, redeferral || alreadyDeferred);
+    if (e instanceof FireRateLimited && run !== ROUTINES.AGENT) return deferFire(deps, ref, run, e, extra, redeferral || alreadyDeferred);
     await deps.clearPendingFire();
     throw e;
   }
   return "sent";
+}
+
+/** The fire itself, naming the agent it is for (an agent's run, or a review's specialist) only when there is one. */
+function send(deps: Deps, { owner, repo, issueNumber }: IssueRef, run: string, { agent, reviewer, trigger }: Pick<PendingFire, "agent" | "reviewer" | "trigger">): Promise<void> {
+  const named = agent ?? reviewer;
+  if (trigger) return deps.fireRoutine(owner, repo, issueNumber, run, named, trigger);
+  return named ? deps.fireRoutine(owner, repo, issueNumber, run, named) : deps.fireRoutine(owner, repo, issueNumber, run);
 }
 
 /** A new run of `run` starts: the outcome its last run reported
@@ -69,15 +78,17 @@ async function deferredFor(deps: Deps, run: string): Promise<boolean> {
 }
 
 /** An unwatched fire (a discussion): no watchdog, but a rate-limited one is
- * still deferred, and disarmed again once it's out. */
-export async function fireUnwatched(deps: Deps, ref: IssueRef, run: string, redeferral = false): Promise<FireOutcome> {
+ * still deferred, and disarmed again once it's out. `agent`: whose, when `run`
+ * is the agents' routine. Unlike an agent's daily fire this one is deferred:
+ * nothing else would try it again. */
+export async function fireUnwatched(deps: Deps, ref: IssueRef, run: string, { agent }: Pick<PendingFire, "agent"> = {}, redeferral = false): Promise<FireOutcome> {
   await forgetAppliedOutcome(deps, run);
   const alreadyDeferred = await deferredFor(deps, run);
   await deps.clearPendingFire();
   try {
-    await deps.fireRoutine(ref.owner, ref.repo, ref.issueNumber, run);
+    await send(deps, ref, run, { agent });
   } catch (e) {
-    if (e instanceof FireRateLimited) return deferFire(deps, ref, run, e, { unwatched: true }, redeferral || alreadyDeferred);
+    if (e instanceof FireRateLimited) return deferFire(deps, ref, run, e, { unwatched: true, ...(agent ? { agent } : {}) }, redeferral || alreadyDeferred);
     throw e;
   }
   return "sent";
@@ -124,12 +135,15 @@ async function deferFire(
 
 /** The shared reduce() -> labelOps() -> fire/log tail, once an Event has
  * been decided (however it was decided) and the current labels are
- * already in hand. */
+ * already in hand. `detail` goes in the log row, beside the rule's effect;
+ * `reviewers` on the rule's fire. */
 export async function applyEvent(
   allDeps: Deps,
   input: IssueRef & Acting,
   event: Event,
   currentLabels: string[],
+  detail: Record<string, unknown> = {},
+  reviewers: Pick<PendingFire, "reviewer"> = {},
 ): Promise<CoordinateResult> {
   const { io: deps, mode } = depsFor(allDeps, event);
   // Present when a webhook caused this; the watchdog passes its pending fire.
@@ -204,7 +218,11 @@ export async function applyEvent(
     // Armed before the fire (Phase 9): a crash between deciding to fire and
     // firing leaves the watchdog to notice, never a silent lost attempt.
     try {
-      fired = watched ? await fireWatched(deps, input, rule.run) : await fireUnwatched(deps, input, rule.run);
+      // An agent's fire names which agent (the event's payload; translate() checked it).
+      const agent = rule.run === ROUTINES.AGENT ? (input as Partial<CoordinateInput>).payload?.agent : undefined;
+      const triggered = agent ? (input as Partial<CoordinateInput>).payload?.agentTrigger : undefined;
+      const whose = { ...(agent ? { agent } : {}), ...(triggered ? { trigger: { pr: triggered.pr } } : {}), ...reviewers };
+      fired = watched ? await fireWatched(deps, input, rule.run, whose) : await fireUnwatched(deps, input, rule.run, whose);
     } catch (e) {
       await reportRefusedFire(deps, input, { deliveryId, actor, mode, current, event, rule }, e);
       throw e;
@@ -221,7 +239,7 @@ export async function applyEvent(
     issueNumber: input.issueNumber,
     fromState: current,
     event,
-    toEffect: JSON.stringify(rule.to),
+    toEffect: JSON.stringify({ ...rule.to, ...detail }),
     run: rule.run ?? null,
     droppedReason: null,
     mode,
@@ -240,7 +258,7 @@ export async function applyEvent(
  * running, and the sweep may not re-fire it for hours. So it's said where a
  * person looks: a log row with the reason, and a comment on the issue. The
  * delivery still fails (the caller rethrows), so it can be redelivered.
- * The comment is the webhook path's only: the sweep and other retries keep
+ * The comment is the webhook path's only: the sweep, the Scheduler and other retries keep
  * the log row but stay quiet, or a persistent refusal would repeat it.
  * Reporting never masks the refusal: its own errors are only logged.
  */
@@ -268,7 +286,7 @@ async function reportRefusedFire(
   } catch (report) {
     console.error("refused-fire log failed:", report instanceof Error ? report.message : report);
   }
-  if (!at.deliveryId || at.actor === "sweep") return;
+  if (!at.deliveryId || at.actor === "sweep" || at.actor === "scheduler") return;
   // Only the label this event's webhook added can be re-added to retry; a
   // rule's target (e.g. AUTO_REWORKING after a failed gate) would start a
   // different transition.

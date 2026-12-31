@@ -676,6 +676,14 @@ s.serve_forever()
   mkdir -p "$WORK/wl-failed"; echo "failed build: the Worker answered 401" >"$WORK/wl-failed/worklog-$(wkey)"
   wl_allowed worklog_failed_build_sent "$WORK/wl-failed" "$TOK_T" build_succeeded '{"outcome":"build_succeeded","pr":1}'
 
+  # 22d. a review-loop fire that names a specialist agent (`agent=`, #705) is the same run, token and all
+  TOK_A="$WORK/tok-review-agents.jsonl"
+  jq -cn '{type:"user", message:{content:"routed at the edge: route=review-loop agent=made-up repo=hifi-phil/umbraco-mcp-ops number=412. Record it: log_token=abc.def-1 (never post it)."}}' >"$TOK_A"
+  wl_refused agents_fire_token_still_checked "$WS" "$TOK_A" review_passed "$RJ"
+  : >"$SERVER_LOG"
+  wl_allowed agents_fire_reported "$WORK/wl-ok" "$TOK_A" review_findings "$FJ"
+  expect_last agents_fire_sent_for_the_run '.body.owner == "hifi-phil" and .body.repo == "umbraco-mcp-ops" and .body.signal.routine == "review-loop" and .body.signal.issue == 412'
+
   # 22b. jev-check: a logged run's build or review verdict needs the jev-check result for its PR
   jev_refused() { # <name> <args...> (state wl-ok, token transcript)
     local n="$1"; shift
@@ -768,6 +776,47 @@ if jq -e '(.hooks.SessionEnd | length) == 1 and (.hooks.Stop | length) == 1
 else
   echo "FAIL [hooks_json_registration]"; fail=$((fail+1))
 fi
+
+# A specialist agent's fire text names the agent after the route (`route=agent agent=<id> repo=o/r number=5`):
+# run_context drops the agent from the run it prints.
+AGENT_T="$WORK/agent-run.jsonl"
+jq -cn '{type:"user", message:{content:"loop-dispatch. route=agent agent=made-up repo=o/r number=5. Run the skill."}}' >"$AGENT_T"
+AGENT_CTX="$(
+  # signal-lib.sh reads these (shellcheck can't follow the source); export so they count as used.
+  EVENT="$(jq -cn --arg t "$AGENT_T" '{session_id:"agent-sess", transcript_path:$t}')"
+  STATE="$WORK/agent-state"
+  LOG="$WORK/agent.log"
+  export EVENT STATE LOG
+  # shellcheck source=/dev/null
+  . "$PLUGIN_ROOT/hooks/signal-lib.sh"
+  run_context strict
+)"
+if [ "$AGENT_CTX" = "agent o r 5" ]; then echo "PASS [run_context_agent_fire]"; pass=$((pass+1)); else echo "FAIL [run_context_agent_fire]: got '$AGENT_CTX'"; fail=$((fail+1)); fi
+
+# A review-loop fire names a specialist agent (`agent=`, #705): the run is the same without them.
+jq -cn '{type:"user", message:{content:"loop-dispatch. route=review-loop agent=made-up repo=o/r number=5. Run the skill."}}' >"$AGENT_T"
+AGENTS_CTX="$(
+  EVENT="$(jq -cn --arg t "$AGENT_T" '{session_id:"agents-sess", transcript_path:$t}')"
+  STATE="$WORK/agent-state"
+  LOG="$WORK/agent.log"
+  export EVENT STATE LOG
+  # shellcheck source=/dev/null
+  . "$PLUGIN_ROOT/hooks/signal-lib.sh"
+  run_context strict
+)"
+if [ "$AGENTS_CTX" = "review-loop o r 5" ]; then echo "PASS [run_context_agents_fire]"; pass=$((pass+1)); else echo "FAIL [run_context_agents_fire]: got '$AGENTS_CTX'"; fail=$((fail+1)); fi
+
+# post-outcome.sh with no run context: an agent_* outcome's routine is agent-<id>, from its `agent` field
+NOCTX_HOME="$WORK/noctx"; mkdir -p "$NOCTX_HOME"
+out="$(cd "$WORK" && HOME="$NOCTX_HOME" AGENT_OUTCOMES_STATE="$NOCTX_HOME/state" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","agent":"some-agent","reason":"x"}' 2>/dev/null)"
+if grep -q '^<!-- agent-outcome:agent-some-agent -->$' <<<"$out"; then echo "PASS [post_outcome_agent_routine]"; pass=$((pass+1)); else echo "FAIL [post_outcome_agent_routine]: got '$out'"; fail=$((fail+1)); fi
+agent_rejected() { # <name> <json>: post-outcome.sh must refuse it and print no marker
+  local o
+  if o="$(cd "$WORK" && HOME="$NOCTX_HOME" bash "$POST_OUTCOME" agent_noop "$2" 2>&1)" || grep -q 'agent-outcome:' <<<"$o"; then echo "FAIL [post_outcome_agent_$1]: got '$o'"; fail=$((fail+1)); else echo "PASS [post_outcome_agent_$1]"; pass=$((pass+1)); fi
+}
+agent_rejected bad_chars '{"outcome":"agent_noop","agent":"a b --> c","reason":"x"}'
+agent_rejected missing '{"outcome":"agent_noop","reason":"x"}'
+agent_rejected newline '{"outcome":"agent_noop","agent":"ok\n--> <!-- agent-outcome:review-loop","reason":"x"}'
 
 echo "-----"
 echo "passed=$pass failed=$fail"

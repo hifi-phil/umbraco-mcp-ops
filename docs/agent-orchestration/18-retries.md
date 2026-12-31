@@ -19,7 +19,8 @@ they stay out of each other's way, and what still needs a person.
 | **Fire call** | `routines-client.ts` | The routines API errors or times out when a run is started | Up to 3 attempts, on a 5xx or a network error. Network level only. |
 | **Alarm retry** | Cloudflare, for the DO's `alarm()` | The watchdog's own code throws part-way through an expiry | Cloudflare runs the alarm again. The watchdog clears its pending fire **last**, so a re-run picks up where it failed. |
 | **Sweep** | `reconcile.ts`, every few minutes | A trigger label with **no watchdog running**: a fire that never got out, or a watchdog that was lost | Fires the routine again, once per idle stretch (twice its timeout). |
-| **Watchdog retry** | `watchdog.ts` | A run that **was** fired and watched, but went silent without ever reporting a step | Fires it once more, with a 🔁 comment. A second silent expiry goes to `ai-stuck`. |
+| **Watchdog retry** | `watchdog.ts` | A run that **was** fired and watched, but went silent without ever reporting a step | Fires it once more, with a 🔁 comment. A second silent expiry goes to `ai-stuck`. Not for a specialist agent: its run just ends. |
+| **Agent pass** | `scheduler.ts`, on the sweep's alarm | A specialist agent's daily fire didn't go out: a rate limit, an error, or no room for it ([23](23-specialist-agents.md)) | Tries it again at the next alarm, the same Copenhagen date. |
 | **Loop caps** | `coordinate/` (CI fixes, review rounds) | The work itself fails: CI is red, the review has findings | Hands it to `rework-loop`, a limited number of times, then `merge-blocked` or `ai-stuck`. |
 | **Idempotent steps** | release merge, hand-offs, deliveries | The same event arrives twice | Doing it again is a no-op: a delivery is deduped by its id, a hand-off by its own, a release PR "already merged at the reviewed commit" counts as done. |
 

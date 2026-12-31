@@ -78,7 +78,8 @@ triggering label / is still open. If not, **quiet no-op**.
 
 If the fire text carries a `log_token=…`, tell the loop its fire text carries it ("record the work log with the work-log
 skill"). Never retype or echo the token: `log-entry.sh` reads it from the fire text itself. A `sha=…` on a merge-flow route goes to merge-flow
-too: the head it may merge.
+too: the head it may merge. An `agent=<id>` on a review-loop route goes to review-loop too: the
+specialist agent that also reviews the PR (not a run of that agent's own skill).
 
 Invoke the matched skill exactly as its own dedicated routine would, scoped to the
 specific issue/PR, and **follow that skill's instructions verbatim**:
@@ -96,13 +97,16 @@ specific issue/PR, and **follow that skill's instructions verbatim**:
 - `route=build-triage` on an `ai-build-triaging` issue (only ever from the orchestrator, when a
   trusted author opened it on a repo with build triage switched on) → **`/build-triage`** for that
   issue.
+- `route=agent agent=<id>` (only ever from the orchestrator) → the skill **`agent-<id>`** for that
+  number, whatever the label (it follows `specialist-agent` for raise or discuss). If no such skill
+  is installed: quiet no-op.
 - `auto-releasing` issue → **`/auto-release-loop`**, version taken from the issue title.
 - `route=release-publish` on an `auto-releasing` issue (only ever from the orchestrator,
   after it merged the release PR) → **`/release-publish`**, or the publish skill the
   repo's `CLAUDE.md` names instead.
 - `ai-discussing` issue, or a comment on one → **`/issue-discuss-loop`** for that issue. It
   discusses only: no code, no PR, and it never clears its own label (the human owns
-  `ai-discussing`; at the round cap the Worker removes it after `discussion_capped`), so
+  `ai-discussing`; the Worker removes it after `discussion_agreed` or `discussion_capped`), so
   **don't expect the label to be gone afterwards** and don't remove it here.
 
 **One event → one loop.** Do not chain (don't build *then* merge *then* release in a

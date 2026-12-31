@@ -24,12 +24,14 @@
 // carry — that's the same category as the CI-aggregation stub below, not
 // an outcome artifact.
 
+import { isAgentId } from "../agents";
 import { EVENTS, type Event } from "../constants/events";
 import { LABELS } from "../constants/labels";
 import { parseOutcomeShape } from "../outcomes";
 
 export const BOT_LOGIN = "umbraco-mcp-ops[bot]"; // the default; the Worker passes its GitHub App's real login to translate()
 export const COMMENT_SIGNATURE = "<!-- issue-discuss-loop -->"; // real marker, from issue-discuss-loop's SKILL.md
+const CAPPED_SIGNATURE = "<!-- issue-discuss-loop:capped -->"; // its round-cap comment's
 
 // Matches any loop's outcome marker (plugins/agent-outcomes's format),
 // regardless of which routine wrote it — the outcome name inside the JSON
@@ -68,7 +70,17 @@ export type WebhookPayload = {
   review?: { state: "approved" | "changes_requested" | "commented" };
   // head_sha: the PR's head as of this event. The Worker pins merges to the head
   // a person approved with LABELS.AUTO_MERGING (#594).
-  pull_request?: { merged?: boolean; body?: string | null; merge_commit_sha?: string | null; head_sha?: string | null };
+  // number, title, base_ref: what a merge into a branch is handed on by (coordinate/agent-trigger.ts).
+  pull_request?: {
+    merged?: boolean;
+    state?: string;
+    body?: string | null;
+    merge_commit_sha?: string | null;
+    head_sha?: string | null;
+    number?: number;
+    title?: string;
+    base_ref?: string | null;
+  };
   // The Worker's own hand-offs between items (coordinate/), never a GitHub
   // payload: a merged PR's commit to each issue it closes, and a published
   // release's version to each issue waiting for one.
@@ -76,12 +88,23 @@ export type WebhookPayload = {
   release?: { version: string; tag: string };
   // A build's PR, handed its review (build_succeeded's `pr`): the Worker adds
   // LABELS.AI_REVIEWING there and runs the CI gate, as a person's label would.
-  reviewRequest?: { requestedBy: number };
+  reviewRequest?: { requestedBy: number; agent?: string };
+  // The specialist agent (graph/agents.ts) this fire is for: its daily run, or
+  // an answer in the discussion on an issue it raised.
+  agent?: string;
+  // What an event-triggered agent fire (AGENT_TRIGGERED) is for: the merged PR and its title.
+  agentTrigger?: { pr: number; title: string };
   check_suite?: { conclusion: "success" | "failure" | null; status: "completed" | "in_progress" };
 };
 
 function isOwnBot(sender: WebhookPayload["sender"], botLogin: string): boolean {
   return sender?.login === botLogin;
+}
+
+/** A round issue-discuss-loop posted. Not its round-cap comment (which carries
+ * another marker), nor a loop's outcome that quotes the signature. */
+export function isDiscussRound(body: string): boolean {
+  return body.includes(COMMENT_SIGNATURE) && !body.includes(CAPPED_SIGNATURE) && !OUTCOME_MARKER_PATTERN.test(body);
 }
 
 function hasOwnSignatureMarker(body: string | undefined): boolean {
@@ -158,14 +181,17 @@ export function translate(payload: WebhookPayload, { botLogin = BOT_LOGIN }: { b
       // Self-trigger guard, content-marker case — see 03-components.md §3.3.
       // issue-discuss-loop posts as the maintainer's own account on purpose,
       // so identity filtering (above) can't catch its own comments; the
-      // signed marker is the only thing that does.
-      if (hasOwnSignatureMarker(payload.comment?.body)) return null;
+      // signed marker is the only thing that does. The one signed comment read
+      // is the round that reports the plan agreed.
+      const outcome = parseOutcomeArtifact(payload.comment?.body);
+      if (hasOwnSignatureMarker(payload.comment?.body)) {
+        return outcome?.outcome === "discussion_agreed" ? EVENTS.DISCUSSION_AGREED : null;
+      }
 
       // A loop's structured outcome artifact — see 11-outcome-artifact.md.
       // Deliberately not identity-guarded: this comment is posted under
       // the same bot identity a future reducer would use, but it's the
       // loop's own new fact, not an echo of anything we wrote.
-      const outcome = parseOutcomeArtifact(payload.comment?.body);
       if (outcome) {
         switch (outcome.outcome) {
           case "build_succeeded":
@@ -194,6 +220,18 @@ export function translate(payload: WebhookPayload, { botLogin = BOT_LOGIN }: { b
             return EVENTS.MERGE_BLOCKED;
           case "discussion_capped":
             return EVENTS.DISCUSSION_CAPPED;
+          case "discussion_agreed":
+            return EVENTS.DISCUSSION_AGREED;
+          case "agent_issue_proposed":
+            return EVENTS.AGENT_ISSUE_PROPOSED;
+          case "agent_noop":
+            return EVENTS.AGENT_NOOP;
+          case "agent_plan_agreed":
+            return EVENTS.AGENT_PLAN_AGREED;
+          case "agent_needs_person":
+            return EVENTS.AGENT_NEEDS_PERSON;
+          // No case for agent_reply, on purpose: an agent's answer is an
+          // ordinary reply, so it falls through to isDiscussionReply below.
         }
       }
 
@@ -263,6 +301,12 @@ export function translate(payload: WebhookPayload, { botLogin = BOT_LOGIN }: { b
       return payload.reviewRequest ? EVENTS.LABELLED_AI_REVIEWING : null;
     case "orchestrator.released":
       return payload.release ? EVENTS.RELEASED : null;
+    case "orchestrator.agent_scheduled":
+      return isAgentId(payload.agent) ? EVENTS.AGENT_SCHEDULED : null;
+    case "orchestrator.agent_triggered":
+      return isAgentId(payload.agent) && payload.agentTrigger ? EVENTS.AGENT_TRIGGERED : null;
+    case "orchestrator.agent_discuss_requested":
+      return isAgentId(payload.agent) ? EVENTS.AGENT_DISCUSS_REQUESTED : null;
 
     default:
       return null;
