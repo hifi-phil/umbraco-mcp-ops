@@ -7,6 +7,8 @@
 //   selected one's log (?open=owner/repo/N); ?format=json: issue_status rows
 // - GET /status/repo?repo=o/r: a repo's controls and its activity
 // - POST /status/controls: switches a control (same origin only)
+// - GET /status/agents?repo=o/r: a repo's specialist agents and their settings
+// - POST /status/agent-settings: changes or resets one (same origin only)
 // - GET /status/issue: the old log page, now a redirect into the list
 // - /auth/login, /auth/callback, /auth/logout, /auth/signed-out
 //
@@ -16,6 +18,7 @@ import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { handleCallback, handleLogin, handleLogout, readSession, signInConfigured, signedOut } from "../auth";
 import { controlText, controlsFor, isControl, reposWithControlOff, setControl } from "../controls";
+import * as agentSettings from "../db/agent-settings";
 import * as issueStatus from "../db/issue-status";
 import * as itemsDb from "../db/items";
 import * as logEntries from "../db/log-entries";
@@ -36,9 +39,10 @@ import {
   type DashboardEnv,
   type Item,
 } from "./model";
+import { AgentsPage, hourText, type AgentSettingsRow } from "./views/agents";
 import { ListPage } from "./views/list";
 import { MessagePage, RepoPage, type AgentStatus } from "./views/repo";
-import { copenhagen } from "@orchestrator/graph/agents";
+import { agentControl, copenhagen, type Agent } from "@orchestrator/graph/agents";
 import { htmlResponse } from "./views/respond";
 
 type Vars = {
@@ -152,12 +156,15 @@ dashboard.get("/status/issue", (c) => {
 
 // --- a repository's controls ------------------------------------------------------
 
+/** An agent as the Scheduler lists it: only the id is relied on. */
+type ListedAgent = Pick<Agent, "id"> & Partial<Agent>;
+
 /** The specialist agents in agents.json, from the Scheduler's cache; none if it can't be reached. */
-async function agentList(env: DashboardEnv): Promise<{ id: string; budget?: Record<string, number> }[]> {
+async function agentList(env: DashboardEnv): Promise<ListedAgent[]> {
   if (!env.SCHEDULER) return [];
   try {
     const res = await env.SCHEDULER.get(env.SCHEDULER.idFromName("scheduler")).fetch("https://scheduler/agents");
-    return res.ok ? ((await res.json()) as { agents: { id: string; budget?: Record<string, number> }[] }).agents : [];
+    return res.ok ? ((await res.json()) as { agents: ListedAgent[] }).agents : [];
   } catch {
     return [];
   }
@@ -216,12 +223,13 @@ dashboard.get("/status/repo", async (c) => {
   return htmlResponse(<RepoPage repo={full} controls={controls} sweepEnforced={enforced} now={Date.now()} user={c.get("user")} saved={savedText} activity={activity} agents={agentSwitches.map(({ id, on }) => ({ id, paused: !on, status: statuses[id] ?? missingStatus(owner, repo, id), raisesPerDay: agents.find((a) => a.id === id)?.budget?.raisesPerDay ?? 1 }))} today={copenhagen(Date.now()).date} />);
 });
 
+/** Whether a write may go ahead. A person's form must come from this page: a
+ * cross-site form post would carry their session cookie (SameSite=Lax doesn't
+ * stop top-level POSTs in every browser), but never this origin. */
+const sameOrigin = (c: Context<{ Bindings: DashboardEnv; Variables: Vars }>): boolean => c.get("script") || c.req.header("Origin") === new URL(c.req.url).origin;
+
 dashboard.post("/status/controls", async (c) => {
-  const url = new URL(c.req.url);
-  // A person's form must come from this page: a cross-site form post would
-  // carry their session cookie (SameSite=Lax doesn't stop top-level POSTs
-  // in every browser), but never this origin.
-  if (!c.get("script") && c.req.header("Origin") !== url.origin) return c.text("forbidden", 403);
+  if (!sameOrigin(c)) return c.text("forbidden", 403);
   const form = await c.req.formData().catch(() => null);
   const full = pickRepo(c.get("repos"), String(form?.get("repo") ?? ""));
   const control = String(form?.get("control") ?? "");
@@ -231,6 +239,51 @@ dashboard.post("/status/controls", async (c) => {
   await setControl(c.env.DB, owner, repo, control, enabled === "1", c.get("who"));
   const back = new URLSearchParams({ repo: full, saved: `${control}-${enabled === "1" ? "on" : "off"}` });
   return c.body(null, 303, { Location: `/status/repo?${back}`, "Cache-Control": "no-store" });
+});
+
+// --- a repository's agents ----------------------------------------------------------
+
+dashboard.get("/status/agents", async (c) => {
+  const env = c.env;
+  const full = pickRepo(c.get("repos"), c.req.query("repo") ?? null);
+  if (!full) {
+    return htmlResponse(
+      <MessagePage title="Agents" user={c.get("user")} message="That isn't an attached repository." action={{ href: "/status", label: "Back to the list" }} />,
+      404,
+    );
+  }
+  const [owner, repo] = full.split("/") as [string, string];
+  const agents = await agentList(env);
+  const [controls, settings] = await Promise.all([controlsFor(env.DB, owner, repo, agents), agentSettings.forRepo(env.DB, owner, repo)]);
+  const rows = agents.map(({ id, schedule, trigger }): AgentSettingsRow => {
+    const row = settings.find((s) => s.agent === id && s.setting === "schedule");
+    const own = row ? agentSettings.parseHour(row.value) : null;
+    return {
+      id,
+      on: controls.find((x) => x.control === agentControl(id))?.enabled ?? false,
+      trigger: trigger ?? null,
+      schedule: typeof schedule === "number" ? { hour: own ?? schedule, fallback: schedule, changed: row && own !== null ? { by: row.updated_by, at: row.updated_at } : null } : null,
+    };
+  });
+  const saved = rows.find((r) => r.id === c.req.query("saved"));
+  const savedText = saved?.schedule ? `${saved.id} now runs daily from ${hourText(saved.schedule.hour)}${saved.schedule.changed ? "" : ", the default"}.` : null;
+  return htmlResponse(<AgentsPage repo={full} agents={rows} now={Date.now()} user={c.get("user")} saved={savedText} />);
+});
+
+dashboard.post("/status/agent-settings", async (c) => {
+  if (!sameOrigin(c)) return c.text("forbidden", 403);
+  const form = await c.req.formData().catch(() => null);
+  const full = pickRepo(c.get("repos"), String(form?.get("repo") ?? ""));
+  const setting = String(form?.get("setting") ?? "");
+  const value = String(form?.get("value") ?? "");
+  if (!full || setting !== "schedule" || (value !== "reset" && agentSettings.parseHour(value) === null)) return c.text("bad request", 400);
+  const id = String(form?.get("agent") ?? "");
+  const agent = (await agentList(c.env)).find((a) => a.id === id);
+  // Only an agent with a schedule in agents.json can have its own hour.
+  if (typeof agent?.schedule !== "number") return c.text("bad request", 400);
+  const [owner, repo] = full.split("/") as [string, string];
+  await agentSettings.set(c.env.DB, { owner, repo, agent: id, setting, value: value === "reset" ? null : value, fallback: String(agent.schedule), by: c.get("who") });
+  return c.body(null, 303, { Location: `/status/agents?${new URLSearchParams({ repo: full, saved: id })}`, "Cache-Control": "no-store" });
 });
 
 dashboard.all("/status/*", (c) => c.text("not found", 404));

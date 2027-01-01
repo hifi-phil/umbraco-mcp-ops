@@ -237,13 +237,17 @@ export function tone(state: string): string {
 export function effectText(toEffect: string | null): string {
   if (!toEffect) return "";
   try {
-    const e = JSON.parse(toEffect) as { kind?: string; value?: string; change?: string; control?: string; enabled?: boolean; held?: string; by?: string; agent?: string; pr?: number };
+    const e = JSON.parse(toEffect) as { kind?: string; value?: string; change?: string; control?: string; enabled?: boolean; held?: string; by?: string; agent?: string; pr?: number; setting?: string; from?: string | null; to?: string | null; default?: string };
     if (e.kind === "label" && e.value) return `→ ${e.value}`;
     if (e.kind === "unlabel") return "label removed";
     if (e.kind === "close") return "closed";
     if (e.kind === "manual" && e.change) return `by hand: ${e.change}`;
     if (e.kind === "noop" && e.agent) return `agent ${e.agent}${e.pr ? ` for PR #${e.pr}` : ""}`;
     if (e.kind === "noop") return e.held ? `nothing (held: ${e.held})` : "no change";
+    if (e.setting) {
+      const value = (v: string | null | undefined) => v ?? `${e.default} (default)`;
+      return `${e.agent} ${e.setting}: ${value(e.from)} → ${value(e.to)}${e.by ? ` by ${e.by}` : ""}`;
+    }
     if (e.control) return `${e.control} turned ${e.enabled ? "on" : "off"}${e.by ? ` by ${e.by}` : ""}`;
     return toEffect;
   } catch {

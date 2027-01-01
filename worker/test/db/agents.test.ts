@@ -6,6 +6,7 @@ import { LABELS } from "@orchestrator/graph/constants/labels";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { setControl } from "../../src/controls";
 import { TRIGGER_LABELS } from "../../src/coordinate";
+import * as agentSettings from "../../src/db/agent-settings";
 import { ID, OWNER, REPO, world } from "./agent-world";
 
 const FIRED = `route=${ROUTINES.AGENT} agent=${ID} repo=${OWNER}/${REPO}`;
@@ -207,6 +208,95 @@ describe("the daily fire", () => {
     at("2026-12-28T01:05:00Z");
     await sweep({ forceAgents: true });
     expect(w.fires, "again the same day, not a duplicate of the first").toEqual([FIRED, FIRED]);
+  });
+});
+
+describe("a repo's own hour (agent_settings)", () => {
+  const setHour = (w: ReturnType<typeof world>, value: string | null, agent = ID) =>
+    agentSettings.set(w.DB, { owner: OWNER, repo: REPO, agent, setting: "schedule", value, fallback: "6", by: "octo" });
+
+  it("is used in place of agents.json's, later or earlier; a reset goes back to agents.json's", async () => {
+    const w = world([]);
+    await w.turn(true);
+    await setHour(w, "9");
+    await w.scheduler.alarm(); // 06:10
+    expect(w.fires, "due by agents.json, not by the repo's hour").toEqual([]);
+    await setHour(w, null);
+    await w.scheduler.alarm();
+    expect(w.fires, "reset").toEqual([FIRED]);
+    w.agent().store.delete("pendingFire"); // the run ended
+    await setHour(w, "3");
+    at("2026-12-29T02:10:00Z"); // 03:10, before agents.json's
+    await w.scheduler.alarm();
+    expect(w.fires).toEqual([FIRED, FIRED]);
+  });
+
+  it("changed after today's run: nothing more today, and the new hour tomorrow", async () => {
+    const w = world([]);
+    await w.turn(true);
+    await w.scheduler.alarm();
+    w.agent().store.delete("pendingFire"); // the run ended
+    await setHour(w, "9");
+    at("2026-12-28T08:30:00Z");
+    expect(await w.scheduler.agents()).toEqual({ fired: [], skipped: [], errors: [] });
+    at("2026-12-29T07:30:00Z"); // 08:30
+    await w.scheduler.alarm();
+    expect(w.fires).toHaveLength(1);
+    at("2026-12-29T08:05:00Z");
+    await w.scheduler.alarm();
+    expect(w.fires).toHaveLength(2);
+  });
+
+  it("another repo's, or another agent's, changes nothing", async () => {
+    const w = world([]);
+    await w.turn(true);
+    await setHour(w, "9", "second-one");
+    await agentSettings.set(w.DB, { owner: OWNER, repo: "another", agent: ID, setting: "schedule", value: "9", fallback: "6", by: "octo" });
+    await w.scheduler.alarm();
+    expect(w.fires).toEqual([FIRED]);
+  });
+
+  it("a row for an agent with no schedule in agents.json doesn't give it one", async () => {
+    const w = world([]);
+    w.agentsJson = JSON.stringify([{ id: ID, trigger: { event: "pr_merged", base: "dev" } }]);
+    await w.turn(true);
+    await setHour(w, "0");
+    expect(await w.scheduler.agents()).toEqual({ fired: [], skipped: [], errors: [] });
+  });
+
+  /** The world's database, seeing each statement; a read of the settings fails while `broken`. */
+  const spied = (w: ReturnType<typeof world>) => {
+    const spy = { sql: [] as string[], broken: false };
+    const prepare = w.DB.prepare.bind(w.DB);
+    w.DB.prepare = ((q: string) => {
+      spy.sql.push(q);
+      if (spy.broken && q.includes("agent_settings")) throw new Error("D1 down");
+      return prepare(q);
+    }) as typeof w.DB.prepare;
+    return spy;
+  };
+
+  it("settings are read once a pass, however many agents", async () => {
+    const w = world([]);
+    w.agentsJson = JSON.stringify(["a", "b", "c"].map((id) => ({ id, schedule: 6 })));
+    for (const id of ["a", "b", "c"]) await setControl(w.DB, OWNER, REPO, agentControl(id), true, "octo");
+    const spy = spied(w);
+    expect((await w.scheduler.agents()).fired).toHaveLength(3);
+    expect(spy.sql.filter((q) => q.includes("agent_settings"))).toHaveLength(1);
+  });
+
+  it("can't be read: no daily fire and one error, held triggers still released; the next pass fires", async () => {
+    const w = world([]);
+    w.agentsJson = JSON.stringify([{ id: ID, schedule: 6, trigger: { event: "pr_merged", base: "dev" } }]);
+    await w.turn(true);
+    const spy = spied(w);
+    spy.broken = true;
+    expect(await w.scheduler.agents()).toEqual({ fired: [], skipped: [], errors: ["agent settings: D1 down"] });
+    w.agent().store.set(`agentHeld:${ID}`, [{ pr: 50, title: "t" }]);
+    expect(await w.scheduler.agents()).toMatchObject({ fired: [`${OWNER}/${REPO} ${ID} PR #50`] });
+    w.agent().store.delete("pendingFire"); // that run ended
+    spy.broken = false;
+    expect(await w.scheduler.agents()).toMatchObject({ fired: [`${OWNER}/${REPO} ${ID}`], errors: [] });
   });
 });
 
