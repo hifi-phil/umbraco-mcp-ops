@@ -262,14 +262,18 @@ describe("coordinateRoutineSignal — outcome, blocked and ended", () => {
     expect(result).toMatchObject({ outcome: "outcome_reported", result: { outcome: "applied", event: EVENTS.BUILD_BLOCKED } });
   });
 
-  it("build_blocked by signal: the label moves and the reason is commented once, made safe and cut", async () => {
-    const deps = liveDeps([LABELS.AI_READY]);
-    await deps.setPendingFire(pending);
+  it.each([
+    { outcome: "build_blocked", routine: ROUTINES.ISSUE_BUILD_LOOP, start: LABELS.AI_READY, event: EVENTS.BUILD_BLOCKED },
+    { outcome: "review_blocked", routine: ROUTINES.REVIEW_LOOP, start: LABELS.AI_REVIEWING, event: EVENTS.REVIEW_BLOCKED },
+    { outcome: "release_blocked", routine: ROUTINES.AUTO_RELEASE_LOOP, start: LABELS.AUTO_RELEASING, event: EVENTS.RELEASE_BLOCKED },
+  ])("$outcome by signal: applied, and the reason is commented once, made safe and cut", async ({ outcome, routine, start, event }) => {
+    const deps = liveDeps([start]);
+    await deps.setPendingFire({ ...pending, run: routine });
     const reason = "push refused `x`\n" + "y".repeat(600);
 
-    const result = await coordinateRoutineSignal(deps, signalInput(outcomeSignal({ outcome: "build_blocked", reason })));
+    const result = await coordinateRoutineSignal(deps, signalInput(outcomeSignal({ outcome, reason }, routine)));
 
-    expect(result).toMatchObject({ outcome: "outcome_reported", result: { outcome: "applied", event: EVENTS.BUILD_BLOCKED } });
+    expect(result).toMatchObject({ outcome: "outcome_reported", result: { outcome: "applied", event } });
     expect(deps.commentOnIssue).toHaveBeenCalledOnce();
     const body = vi.mocked(deps.commentOnIssue).mock.calls[0]![3];
     expect(vi.mocked(deps.commentOnIssue).mock.calls[0]!.slice(0, 3)).toEqual(["hifi-phil", "umbraco-mcp-ops", 412]);
@@ -303,7 +307,9 @@ describe("coordinateRoutineSignal — outcome, blocked and ended", () => {
     const deps = liveDeps([LABELS.AI_READY]);
     await deps.setPendingFire(pending);
     const body = [`<!-- agent-outcome:${ROUTINES.ISSUE_BUILD_LOOP} -->`, "```json", JSON.stringify({ outcome: "build_blocked", reason: "nope" }), "```"].join("\n");
-    await coordinateWebhook(deps, input({ deliveryId: "own", issueNumber: 412, payload: { action: "issue_comment.created", sender: { login: "phil", type: "User" }, comment: { body, author_association: "OWNER" } } }));
+    const result = await coordinateWebhook(deps, input({ deliveryId: "own", issueNumber: 412, payload: { action: "issue_comment.created", sender: { login: "phil", type: "User" }, comment: { body, author_association: "OWNER" } } }));
+    expect(result).toMatchObject({ outcome: "applied", event: EVENTS.BUILD_BLOCKED });
+    expect(deps.addLabel).toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 412, LABELS.AI_BLOCKED);
     expect(deps.commentOnIssue).not.toHaveBeenCalled();
   });
 
