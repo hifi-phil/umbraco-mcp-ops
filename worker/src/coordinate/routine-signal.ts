@@ -145,6 +145,7 @@ async function applyOutcome(
     },
   });
   if (result.outcome !== "applied") return { outcome: "outcome_reported", result };
+  await sayBlockedReason(deps, pending, update.outcome);
   const now = await deps.getPendingFire();
   if (now?.run === pending.run && now.firedAt === pending.firedAt && now.dueAt === pending.dueAt) {
     await deps.clearPendingFire();
@@ -153,6 +154,30 @@ async function applyOutcome(
   // Unless the rule fired a new run (which a mark would hide from the sweep).
   if (!(await deps.getPendingFire())) await deps.markCompleted(new Date().toISOString());
   return { outcome: "outcome_reported", result };
+}
+
+const BLOCKED_OUTCOMES: readonly string[] = [EVENTS.BUILD_BLOCKED, EVENTS.REVIEW_BLOCKED, EVENTS.RELEASE_BLOCKED];
+
+/**
+ * A blocked outcome that arrived by signal has no comment of the agent's own
+ * on the item, so the Worker says the reason. Once the outcome applied, so a
+ * deduped or dropped signal says nothing; a comment that fails to post is
+ * logged and leaves the label change standing.
+ */
+async function sayBlockedReason(deps: Deps, pending: PendingFire, outcome: { outcome: string }): Promise<void> {
+  if (!BLOCKED_OUTCOMES.includes(outcome.outcome)) return;
+  const reason = (outcome as { reason?: unknown }).reason;
+  if (typeof reason !== "string") return;
+  try {
+    await depsFor(deps, outcome.outcome as Event).io.commentOnIssue(
+      pending.owner,
+      pending.repo,
+      pending.issueNumber,
+      `🛑 \`${pending.run}\` reported \`${outcome.outcome}\`: \`${quote(reason)}\`. (Automatic, from the orchestrator.)`,
+    );
+  } catch (e) {
+    console.error(`blocked reason comment failed for ${pending.owner}/${pending.repo}#${pending.issueNumber}:`, e instanceof Error ? e.message : e);
+  }
 }
 
 /**
