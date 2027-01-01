@@ -81,13 +81,38 @@ describe("script-issue helpers", () => {
     expect(calls.filter((c) => c.method === "PATCH")).toEqual([]);
   });
 
+  it("openWithMarker asks for open issues only", async () => {
+    await openWithMarker(MARK);
+    expect(calls[0]?.url).toContain("state=open");
+  });
+
   it("waitListed resolves once the number is in the open list", async () => {
     listing = [{ number: 9, body: MARK }];
     await expect(waitListed(9, MARK, 5_000)).resolves.toBeUndefined();
   });
 
+  it("waitListed keeps polling until a lagging list shows the number", async () => {
+    vi.useFakeTimers();
+    listing = [];
+    let settled = false;
+    const p = waitListed(9, MARK, 5_000).then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+    listing = [{ number: 9, body: MARK }];
+    await vi.advanceTimersByTimeAsync(1000);
+    await p;
+    expect(settled).toBe(true);
+    expect(calls.filter((c) => c.method === "GET").length).toBeGreaterThanOrEqual(2);
+  });
+
   it("waitListed throws at the timeout when the number never shows", async () => {
+    vi.useFakeTimers();
     listing = [{ number: 4, body: MARK }];
-    await expect(waitListed(9, MARK, 0)).rejects.toThrow("#9 not in the open issue list");
+    const p = waitListed(9, MARK, 2_500);
+    const assertion = expect(p).rejects.toThrow("#9 not in the open issue list");
+    await vi.advanceTimersByTimeAsync(4_000);
+    await assertion;
   });
 });
