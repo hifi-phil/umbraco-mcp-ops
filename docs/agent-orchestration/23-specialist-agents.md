@@ -40,7 +40,7 @@ Agents are data, in `plugins/specialist-agents/agents.json` in this repo:
 | Field | Meaning |
 |---|---|
 | `id` | Kebab-case. Its skill is `agent-<id>`, which holds only the speciality; the rules every agent shares are in the one `specialist-agent` skill (below). |
-| `schedule` | The Copenhagen hour a daily run starts from. Left out: it never runs on a schedule. |
+| `schedule` | The Copenhagen hour a daily run starts from, unless the repo set its own (*Settings per repo*). Left out: it never runs on a schedule. |
 | `hooks` | `raise`, `discuss` and `review`. |
 | `budget` | `raisesPerDay` and `openIssues`: how many issues it may raise in a day, and have open at once, on each repo. Whole numbers; one left out is 1. |
 | `trigger` | Optional. An event that fires the agent besides its schedule: `{"event": "pr_merged", "base": "dev"}`, a PR merged into `base` (see *Fired by an event*). |
@@ -80,6 +80,22 @@ Each agent has one switch per repo: `agent:<id>` in `repo_controls`, listed on t
 page from the agents.json (the Scheduler's cached copy), so a new agent gets a switch with no code
 change. All are off by default. The switch is the only way to turn an agent off.
 
+## Settings per repo
+
+A repo's **Agents** page on the dashboard (`/status/agents?repo=<o/r>`, linked from the repo page) lists every agent with its
+switch state, what fires it, and its settings there. The first setting is `schedule`: the hour (0 to 23, Copenhagen) its
+daily run starts from on that repo, in place of `agents.json`'s.
+
+- **Stored** in D1, `agent_settings` (one row per repo, agent and setting; `worker/src/db/agent-settings.ts`). No row means
+  the `agents.json` value, and resetting deletes the row. Other settings can be added without a new table.
+- **Only a time-triggered agent** (one with a `schedule` in `agents.json`) can have an hour. A write for any other is
+  refused, and a row left from when it had a schedule is ignored.
+- **A change applies at the Scheduler's next pass**, with no release. The Scheduler reads the settings once per pass. An
+  agent that already ran that Copenhagen date doesn't run again that day. If the settings can't be read, that pass makes no daily fires
+  and logs an error; held triggers are still released.
+- **Who can change it:** as for a switch, a signed-in person from the dashboard's own origin, or the Bearer key. Each change is logged as
+  `agent_setting_changed` under the repo's activity, with who made it and the old and new values.
+
 ## The agent's own Durable Object
 
 An agent's state on a repo is in a Durable Object of its own, `agent:<id>:<owner>/<repo>` (`agentKey` in
@@ -100,7 +116,7 @@ isn't carried over, so an agent's daily count starts again.
 ## The daily fire
 
 The Scheduler's alarm (every 15 minutes, hourly when the repos are quiet) runs one agent pass after
-the sweep. For each agent in the config, and each repo with its switch on, once the agent's hour has passed in Copenhagen and it
+the sweep. For each agent in the config, and each repo with its switch on, once the agent's hour (the repo's setting, else `agents.json`'s) has passed in Copenhagen and it
 hasn't run that date (an agent with no schedule is never fired this way), the Worker:
 
 1. checks the fire budget (below);

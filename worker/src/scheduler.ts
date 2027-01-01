@@ -25,6 +25,7 @@ import { agentKey, fireBudgetWait, type HeldTrigger, TRIGGER_LABELS, type Coordi
 import { openWithLabel, type GitHubEnv } from "./github-client";
 import { reposWithControlOff, reposWithControlOn } from "./controls";
 import { agentsConfig, type AgentsEnv, type CachedAgents } from "./agents-config";
+import * as agentSettings from "./db/agent-settings";
 import * as transitions from "./db/transitions";
 
 export type SchedulerEnv = GitHubEnv & AgentsEnv & {
@@ -277,7 +278,8 @@ export class Scheduler {
 
   /**
    * The specialist agents' daily fires: each agent, on each repo that switched
-   * it on, once its hour has passed and it hasn't run today (Copenhagen). The
+   * it on, once its hour (the repo's own setting, else agents.json's) has passed
+   * and it hasn't run today (Copenhagen). The
    * fire is the agent's own DO's (it applies the rule, fires and watches),
    * and only an accepted one counts as today's: anything else (a rate limit
    * included) is tried again at the next alarm. `force` (e2e) ignores the hour
@@ -292,6 +294,16 @@ export class Scheduler {
     } catch (e) {
       summary.errors.push(`agents.json: ${errorText(e)}`);
       return summary;
+    }
+    if (agents.length === 0) return summary;
+    // The hours repos set for themselves, read once for the whole pass. Can't
+    // read them: no daily fire this time rather than one at an hour someone
+    // moved it from; the next alarm tries again.
+    let hours: Map<string, number> | null = null;
+    try {
+      hours = await agentSettings.scheduleHours(this.env.DB);
+    } catch (e) {
+      summary.errors.push(`agent settings: ${errorText(e)}`);
     }
     for (const agent of agents) {
       let on: Set<string>;
@@ -315,7 +327,12 @@ export class Scheduler {
               summary.errors.push(`${full} ${agent.id}: held triggers: ${errorText(e)}`);
             }
           }
-          if (!force && !isDue(agent.schedule, now, await this.ctx.storage.get<string>(ranKey))) continue;
+          if (!force) {
+            if (hours === null) continue;
+            // An agent with no schedule in agents.json has none, whatever a row says.
+            const schedule = agent.schedule === null ? null : (hours.get(agentSettings.settingKey(full, agent.id)) ?? agent.schedule);
+            if (!isDue(schedule, now, await this.ctx.storage.get<string>(ranKey))) continue;
+          }
           const [owner, repo] = full.split("/") as [string, string];
           // The routine is shared with every lane, and builds and a rate limit come first.
           const wait = await this.fireBudget(owner, repo);

@@ -553,6 +553,8 @@ is out now, the run's last heartbeat step, and its CI-fix reworks.
     view can be shared, and survives the 5-minute refresh
   - `/status/repo?repo=…`: the repo's controls (below) and its
     repository-level activity (`control_changed` rows)
+  - `/status/agents?repo=…`: the repo's specialist agents, each with its
+    switch state, what fires it, and its settings (below)
 - **Kind and title:** `items` in D1 (`migrations/0006_items.sql`), filled
   from every webhook that carries an issue or PR: whether it's an issue or
   a PR, its title, its GitHub state. Display only. An item with no title
@@ -580,6 +582,12 @@ is out now, the run's last heartbeat step, and its CI-fix reworks.
     nothing that time, rather than a repo someone turned off.
   - More controls (an agent or routine each) are one entry in `CONTROLS`
     plus the place that reads it.
+- **Per-repo agent settings:** `agent_settings` in D1
+  (`migrations/0013_agent_settings.sql`, `src/db/agent-settings.ts`),
+  changed on the repo's Agents page under the same rules as a control, and
+  logged as an `agent_setting_changed` row (issue 0). No row means the value
+  in `agents.json`. Today: `schedule`, the hour of a daily run
+  (`docs/agent-orchestration/23-specialist-agents.md`).
 - **Setting up sign-in:** it goes through the Worker's GitHub App
   (`src/auth.ts`), so there's no second OAuth app. In the App's settings:
   1. General -> Callback URL: `tofu output -raw sign_in_callback_url`.
