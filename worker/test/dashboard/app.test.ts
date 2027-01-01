@@ -88,6 +88,13 @@ describe("who gets in", () => {
     expect(html).not.toMatch(/<script/i);
   });
 
+  it("a favicon, inline, that the content security policy lets load", async () => {
+    const res = await get(testDb(), "/status", await person());
+    expect(res.headers.get("Content-Security-Policy")).toContain("img-src data:");
+    const icon = (await res.text()).match(/<link rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml,([^"]+)"/);
+    expect(decodeURIComponent(icon![1])).toMatch(/^<svg .*<\/svg>$/);
+  });
+
   it("a session signed with another key isn't one", async () => {
     const forged = `ao_session=${encodeURIComponent(await signSession({ login: "x", email: "x@umbraco.dk", exp: Math.floor(Date.now() / 1000) + 60 }, "other"))}`;
     expect((await get(testDb(), "/status", { Cookie: forged })).status).toBe(302);
