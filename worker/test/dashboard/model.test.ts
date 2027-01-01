@@ -123,6 +123,8 @@ describe("formatting", () => {
     expect(effectText('{"kind":"noop","held":"mode_shadow"}')).toBe("nothing (held: mode_shadow)");
     expect(effectText(`{"kind":"manual","change":"-${LABELS.AI_BLOCKED}"}`)).toBe(`by hand: -${LABELS.AI_BLOCKED}`);
     expect(effectText('{"control":"sweep","enabled":false,"by":"octo"}')).toBe("sweep turned off by octo");
+    expect(effectText('{"agent":"made-up","setting":"schedule","from":null,"to":"9","default":"6","by":"octo"}')).toBe("made-up schedule: 6 (default) → 9 by octo");
+    expect(effectText('{"agent":"made-up","setting":"schedule","from":"9","to":null,"default":"6","by":"octo"}')).toBe("made-up schedule: 9 → 6 (default) by octo");
     expect(effectText(null)).toBe("");
     expect(effectText("not json")).toBe("not json");
   });

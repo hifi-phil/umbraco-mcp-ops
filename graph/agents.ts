@@ -13,7 +13,7 @@ const HOOKS: readonly AgentHook[] = ["raise", "discuss", "review"];
 
 export type Agent = {
   id: string; // kebab-case; its skill is `agent-<id>`
-  schedule: number | null; // the Copenhagen hour a daily run starts from; null: none
+  schedule: number | null; // the Copenhagen hour a daily run starts from, unless a repo set its own (worker/src/db/agent-settings.ts); null: none
   hooks: AgentHook[];
   budget: Record<string, number>; // e.g. { raisesPerDay: 1, openIssues: 1 }
   trigger?: AgentTrigger; // an event that fires it besides its schedule

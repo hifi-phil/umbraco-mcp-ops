@@ -68,7 +68,7 @@ export function controlText(control: Control): { name: string; about: string; de
   const id = agentOfControl(control) ?? control;
   return {
     name: `Agent: ${id}`,
-    about: `Fires the ${id} specialist agent on this repository, on the schedule or event in agents.json, and lets it raise issues within its budget there, and answer in their discussions and review the PRs built from its issues if its config lists that. Off until switched on.`,
+    about: `Fires the ${id} specialist agent on this repository, on its schedule or event, and lets it raise issues within its budget there, and answer in their discussions and review the PRs built from its issues if its config lists that. Off until switched on.`,
     default: false,
   };
 }

@@ -64,11 +64,13 @@ export function parseFire(text: string): Fire | null {
   return { route: m[1]!, owner: m[3]!, repo: m[4]!, number: Number(m[5] ?? 0), ...(m[5] ? {} : { noNumber: true }), ...(m[2] ? { agent: m[2] } : {}), ...(logToken ? { logToken } : {}) };
 }
 
-/** The issue whose hint scripts an agent's run with no number: the newest open one a scenario opened with the agent's
+/** The issue whose hint scripts an agent's run with no number: the highest-numbered open one a scenario opened with the agent's
  * script marker. Only the stub looks for it: the Worker knows no issue for the run. */
 export async function findScript(gh: Gh, fire: Fire): Promise<number | null> {
   const open = (await gh("GET", `/repos/${fire.owner}/${fire.repo}/issues?state=open&sort=created&direction=desc&per_page=100`)) as { number: number; body: string | null }[];
-  return open.find((i) => i.body?.includes(agentScript(fire.agent!)))?.number ?? null;
+  const mine = open.filter((i) => i.body?.includes(agentScript(fire.agent!))).map((i) => i.number);
+  // The highest number, not the list's first: the list's order can lag behind a new issue.
+  return mine.length > 0 ? Math.max(...mine) : null;
 }
 
 /** The work log's POST /log, with the fire's token (work-log.ts). */

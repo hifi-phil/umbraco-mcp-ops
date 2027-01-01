@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  findScript,
   handleFire,
   handleWebhook,
   outcomeComment,
@@ -84,6 +85,14 @@ describe("parseFire / parseHint / outcomeComment", () => {
     expect((init!.headers as Record<string, string>).Authorization).toBe("Bearer t.s");
     expect(JSON.parse(init!.body as string)).toMatchObject({ agent: "made-up", signal: { kind: "outcome", routine: "agent", issue: 0, outcome: { outcome: "agent_noop", agent: "made-up" } } });
     expect((await handleFire(fireRequest({ text: raise() }), env, () => {}, fakeGh({ [`GET ${R}/issues?state=open`]: [] }), 0)).status).toBe(400);
+  });
+
+  it("findScript takes the highest-numbered open script issue for the agent, whatever the list's order", async () => {
+    const open = [{ number: 3, body: agentScript("made-up") }, { number: 9, body: agentScript("someone-else") }, { number: 7, body: agentScript("made-up") }, { number: 5, body: agentScript("made-up") }];
+    const gh = fakeGh({ [`GET ${R}/issues?state=open`]: open });
+    const fire = { ...fireFor("agent", 0), agent: "made-up", noNumber: true as const };
+    expect(await findScript(gh, fire)).toBe(7);
+    expect(await findScript(fakeGh({ [`GET ${R}/issues?state=open`]: [] }), fire)).toBeNull();
   });
 
   it("and the run's log_token, when the fire carries one", () => {

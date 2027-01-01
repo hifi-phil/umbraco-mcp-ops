@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { dashboard } from "../../src/dashboard/app";
 import type { DashboardEnv } from "../../src/dashboard/model";
 import { signSession } from "../../src/auth";
+import * as agentSettings from "../../src/db/agent-settings";
 import * as controls from "../../src/db/controls";
 import * as issueStatus from "../../src/db/issue-status";
 import * as items from "../../src/db/items";
@@ -86,6 +87,13 @@ describe("who gets in", () => {
     expect(html.startsWith("<!doctype html>")).toBe(true);
     expect(html).toMatch(/octo<a href="\/auth\/logout">Sign out<\/a>/);
     expect(html).not.toMatch(/<script/i);
+  });
+
+  it("a favicon, inline, that the content security policy lets load", async () => {
+    const res = await get(testDb(), "/status", await person());
+    expect(res.headers.get("Content-Security-Policy")).toContain("img-src data:");
+    const icon = (await res.text()).match(/<link rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml,([^"]+)"/);
+    expect(decodeURIComponent(icon![1])).toMatch(/^<svg .*<\/svg>$/);
   });
 
   it("a session signed with another key isn't one", async () => {
@@ -470,6 +478,84 @@ describe("a repo's settings and switches", () => {
     ];
     for (const [body, headers, code] of cases) expect((await post(db, body, headers)).status, JSON.stringify([body, headers])).toBe(code);
     expect(await controls.forRepo(db, "hifi-phil", "umbraco-mcp-ops")).toEqual([]);
+  });
+});
+
+describe("a repo's agents and their settings", () => {
+  const SCHEDULER = {
+    idFromName: (n: string) => n,
+    get: () => ({
+      fetch: async () =>
+        Response.json({ agents: [{ id: "daily", schedule: 6 }, { id: "on-merge", schedule: null, trigger: { event: "pr_merged", base: "dev" } }] }),
+    }),
+  } as unknown as DurableObjectNamespace;
+  const page = async (db: TestDb, path = `/status/agents?repo=${OPS}`) => (await get(db, path, KEY, { SCHEDULER })).text();
+  const post = (db: TestDb, body: Record<string, string>, headers: Record<string, string>) =>
+    dashboard.request("/status/agent-settings", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", ...headers }, body: new URLSearchParams(body).toString() }, env(db, { SCHEDULER }));
+  const HOUR = { repo: OPS, agent: "daily", setting: "schedule", value: "9" };
+  const rows = (db: TestDb) => agentSettings.forRepo(db, "hifi-phil", "umbraco-mcp-ops");
+
+  it("the repo page links to it", async () => {
+    expect(await (await get(testDb(), `/status/repo?repo=${OPS}`)).text()).toContain(`href="/status/agents?repo=${encodeURIComponent(OPS)}"`);
+  });
+
+  it("each agent's switch and what fires it; an hour form only for the time-triggered one, at agents.json's hour", async () => {
+    const db = testDb();
+    await controls.set(db, "hifi-phil", "umbraco-mcp-ops", "agent:daily", true, "octo");
+    const html = await page(db);
+    expect(html).toMatch(/daily <span class="tag positive">On<\/span>/);
+    expect(html).toMatch(/on-merge <span class="tag quiet">Off<\/span>/);
+    expect(html).toContain("Fired by: a daily schedule<");
+    expect(html).toContain("Fired by: a pull request merged into dev<");
+    expect(html).toContain("Runs daily from 06:00 (Copenhagen time).");
+    expect(html).toContain("Default: from agents.json");
+    expect(html.match(/<select/g)).toHaveLength(1);
+    expect(html).toMatch(/<option value="6" selected[^>]*>/);
+    expect(html).not.toContain("Reset to default");
+  });
+
+  it("a person changes the hour, sees whose it is and the default, and resets it; both are logged", async () => {
+    const db = testDb();
+    const headers = { ...(await person()), Origin: "http://localhost" };
+    const res = await post(db, HOUR, headers);
+    expect(res.status).toBe(303);
+    expect(res.headers.get("Location")).toBe(`/status/agents?repo=${encodeURIComponent(OPS)}&saved=daily`);
+    expect(await rows(db)).toMatchObject([{ agent: "daily", setting: "schedule", value: "9", updated_by: "octo" }]);
+    const changed = await page(db, res.headers.get("Location")!);
+    expect(changed).toContain("daily now runs daily from 09:00.");
+    expect(changed).toMatch(/<option value="9" selected[^>]*>/);
+    expect(changed).toContain("Set for this repository by octo, just now. The default in agents.json is 06:00.");
+    expect(changed).toContain("Reset to default");
+    expect((await post(db, { ...HOUR, value: "reset" }, headers)).status).toBe(303);
+    expect(await rows(db)).toEqual([]);
+    expect(await page(db)).toContain("Runs daily from 06:00 (Copenhagen time).");
+    const activity = await (await get(db, `/status/repo?repo=${OPS}`)).text();
+    expect(activity).toContain("daily schedule: 6 (default) → 9 by octo");
+    expect(activity).toContain("daily schedule: 9 → 6 (default) by octo");
+  });
+
+  it("refuses, writing and logging nothing: signed out, another origin (or none), a repo not attached, an unknown agent or setting, a trigger-only agent, a bad hour", async () => {
+    const db = testDb();
+    const p = await person();
+    const cases: [Record<string, string>, Record<string, string>, number][] = [
+      [HOUR, { Origin: "http://localhost" }, 401],
+      [HOUR, { ...p, Origin: "https://evil.io" }, 403],
+      [HOUR, p, 403],
+      [{ ...HOUR, repo: "evil/repo" }, KEY, 400],
+      [{ ...HOUR, agent: "nobody" }, KEY, 400],
+      [{ ...HOUR, setting: "budget" }, KEY, 400],
+      [{ ...HOUR, agent: "on-merge" }, KEY, 400],
+      [{ ...HOUR, agent: "on-merge", value: "reset" }, KEY, 400],
+      ...["24", "-1", "6.5", "", "noon"].map((value): [Record<string, string>, Record<string, string>, number] => [{ ...HOUR, value }, KEY, 400]),
+    ];
+    for (const [body, headers, code] of cases) expect((await post(db, body, headers)).status, JSON.stringify([body, headers])).toBe(code);
+    expect(await rows(db)).toEqual([]);
+    expect(await transitions.forRepo(db, "hifi-phil", "umbraco-mcp-ops")).toEqual([]);
+  });
+
+  it("not an attached repo: a 404; agents.json can't be read: the page says so", async () => {
+    expect((await get(testDb(), "/status/agents?repo=evil/repo", KEY, { SCHEDULER })).status).toBe(404);
+    expect(await (await get(testDb(), `/status/agents?repo=${OPS}`)).text()).toContain("No agents: agents.json lists none");
   });
 });
 

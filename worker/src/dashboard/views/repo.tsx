@@ -82,7 +82,10 @@ export function RepoPage({
           </div>
         ))}
       </div>
-      <p class="sub below-small">Each specialist agent in agents.json gets its own switch here.</p>
+      <p class="sub below-small">
+        Each specialist agent in agents.json gets its own switch here. Their schedules are on the{" "}
+        <a href={`/status/agents?repo=${encodeURIComponent(full)}`}>Agents page</a>.
+      </p>
       {agents.length > 0 && (
         <>
           <h2>Specialist agents</h2>
