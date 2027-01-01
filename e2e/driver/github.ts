@@ -111,6 +111,29 @@ export async function openIssue(title: string, body: string, hint: string, label
   return number;
 }
 
+/** The open issues carrying `marker` in their body (an agent's script marker), newest first. */
+export async function openWithMarker(marker: string): Promise<number[]> {
+  const open = await gh<{ number: number; body: string | null; pull_request?: unknown }[]>("GET", `${R}/issues?state=open&sort=created&direction=desc&per_page=100`);
+  return open.filter((i) => !i.pull_request && i.body?.includes(marker)).map((i) => i.number);
+}
+
+/** Closes every open issue carrying `marker`, so a stub that looks for the newest one can't find an earlier scenario's or attempt's. */
+export async function closeWithMarker(marker: string): Promise<void> {
+  for (const n of await openWithMarker(marker)) {
+    await gh("PATCH", `${R}/issues/${n}`, { state: "closed", state_reason: "not_planned" });
+    progress(`closed stale script issue #${n}`);
+  }
+}
+
+/** Waits until `number` shows in the open list the stub reads (GitHub's list lags a new issue by seconds). */
+export async function waitListed(number: number, marker: string, timeoutMs = 60_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await openWithMarker(marker)).includes(number)) {
+    if (Date.now() > deadline) throw new Error(`#${number} not in the open issue list after ${timeoutMs / 1000} s`);
+    await sleep(1000);
+  }
+}
+
 export async function addLabel(number: number, label: string): Promise<void> {
   await gh("POST", `${R}/issues/${number}/labels`, { labels: [label] });
   progress(`#${number} +${label}`);

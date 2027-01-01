@@ -16,6 +16,8 @@ import type { Outcome } from "@orchestrator/graph/outcomes";
 import {
   addLabel,
   cleanUp,
+  closeWithMarker,
+  waitListed,
   comment,
   devSha,
   gh,
@@ -198,7 +200,10 @@ async function firedAgent(t: Track, hint: string, agentId = shippedAgents()[0]?.
   const id = agentId;
   if (!id) throw new Error("plugins/specialist-agents/agents.json lists no agent");
   const from = new Date(Date.now() - 5_000).toISOString().replace(/\.\d+Z$/, "Z");
+  // Only this run's issue may script it: close any an earlier scenario or attempt left open, then wait for the new one to be listed.
+  await closeWithMarker(agentScript(id));
   const script = t.n(await openIssue("agent script", `What the stub's ${id} agent does in this scenario.\n\n${agentScript(id)}`, hint));
+  await waitListed(script, agentScript(id));
   const run: AgentRun = { id, script, since: Math.max(0, ...(await transitions(0)).map((r) => r.id)) };
   await setControl(agentControl(id), true);
   try {
