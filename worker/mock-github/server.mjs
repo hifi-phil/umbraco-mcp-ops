@@ -73,9 +73,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "POST" && parts[0] === "mock" && parts[1] === "reset") {
     resetState();
-    // The shape of the API's answer to a fire (routines-fire reference): the Worker records the session.
-    const session = `session_MOCK${Date.now()}`;
-    return sendJson(res, 200, { type: "routine_fire", claude_code_session_id: session, claude_code_session_url: `https://claude.ai/code/${session}` });
+    return sendJson(res, 200, { ok: true });
   }
 
   if (req.method === "GET" && parts[0] === "mock" && parts[1] === "state") {
@@ -151,17 +149,13 @@ const server = http.createServer(async (req, res) => {
     const body = await readJsonBody(req);
     const { owner, repo, prNumber, senderLogin } = body;
     firePrSynchronize(owner, repo, prNumber, { login: senderLogin ?? "external-tester", type: "User" });
-    // The shape of the API's answer to a fire (routines-fire reference): the Worker records the session.
-    const session = `session_MOCK${Date.now()}`;
-    return sendJson(res, 200, { type: "routine_fire", claude_code_session_id: session, claude_code_session_url: `https://claude.ai/code/${session}` });
+    return sendJson(res, 200, { ok: true });
   }
   if (req.method === "POST" && parts[0] === "mock" && parts[1] === "simulate-pr-merge") {
     const body = await readJsonBody(req);
     const { owner, repo, prNumber, senderLogin } = body;
     firePrMerged(owner, repo, prNumber, { login: senderLogin ?? "external-tester", type: "User" });
-    // The shape of the API's answer to a fire (routines-fire reference): the Worker records the session.
-    const session = `session_MOCK${Date.now()}`;
-    return sendJson(res, 200, { type: "routine_fire", claude_code_session_id: session, claude_code_session_url: `https://claude.ai/code/${session}` });
+    return sendJson(res, 200, { ok: true });
   }
 
   // Fires the native check_suite.completed webhook that drives the real
@@ -174,9 +168,7 @@ const server = http.createServer(async (req, res) => {
       login: senderLogin ?? "external-tester",
       type: "User",
     });
-    // The shape of the API's answer to a fire (routines-fire reference): the Worker records the session.
-    const session = `session_MOCK${Date.now()}`;
-    return sendJson(res, 200, { type: "routine_fire", claude_code_session_id: session, claude_code_session_url: `https://claude.ai/code/${session}` });
+    return sendJson(res, 200, { ok: true });
   }
 
   // Sets the facts getMergeGateFacts's real composition (getPull +
