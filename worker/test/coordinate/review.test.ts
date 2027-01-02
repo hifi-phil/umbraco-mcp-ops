@@ -71,6 +71,22 @@ describe(`${LABELS.AI_REVIEWING} added: the label, then the CI gate`, () => {
     }
   });
 
+  it("a finished check still marked in_progress (#789) doesn't hold the gate: green fires review-loop, red goes to rework", async () => {
+    const withStuck = (conclusion: "success" | "failure") =>
+      gateFacts({
+        checkRuns: [
+          { status: "completed", conclusion: "success", name: "test" },
+          { status: "in_progress", conclusion, name: "leftover text" },
+        ],
+      });
+    const ok = deps([LABELS.AI_REVIEWING], withStuck("success"));
+    expect(await coordinateWebhook(ok, labelled(LABELS.AI_REVIEWING))).toMatchObject({ outcome: "applied", event: EVENTS.REVIEW_CI_PASSED });
+    expectFiredOnce(ok, ROUTINES.REVIEW_LOOP);
+    const bad = deps([LABELS.AI_REVIEWING], withStuck("failure"));
+    expect(await coordinateWebhook(bad, labelled(LABELS.AI_REVIEWING))).toMatchObject({ event: EVENTS.REVIEW_CI_FAILED });
+    expectFiredOnce(bad, ROUTINES.REWORK_LOOP);
+  });
+
   it(`CI red: rework-loop fixes it first, a counted CI fix that comes back to ${LABELS.AI_REVIEWING}`, async () => {
     const d = deps([LABELS.AI_REVIEWING], red);
     expect(await coordinateWebhook(d, labelled(LABELS.AI_REVIEWING))).toMatchObject({ event: EVENTS.REVIEW_CI_FAILED });

@@ -109,6 +109,26 @@ describe("coordinateWebhook — check_suite.completed, the real merge-gate aggre
     expect(deps.addLabel).not.toHaveBeenCalled();
   });
 
+  it(`completed, in ${LABELS.AUTO_MERGING}, a finished check still marked in_progress (#789) counts as finished`, async () => {
+    const run = (conclusion: "success" | "failure") =>
+      fakeDeps({
+        getLabels: vi.fn(async () => [LABELS.AUTO_MERGING]),
+        getMergeGateFacts: vi.fn(async () =>
+          gateFacts({
+            headSha: "sha-1",
+            checkRuns: [
+              { name: "build", status: "completed", conclusion: "success" },
+              { name: "leftover text", status: "in_progress", conclusion },
+            ],
+          }),
+        ),
+      });
+    expect(await coordinateWebhook(run("success"), checkSuiteInput())).toMatchObject({ outcome: "applied", event: EVENTS.MERGE_GATE_PASSED });
+    const failing = run("failure");
+    expect(await coordinateWebhook(failing, checkSuiteInput())).toMatchObject({ outcome: "applied", event: EVENTS.MERGE_GATE_FAILED_SOFT });
+    expect(failing.commentOnIssue).toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 412, expect.stringContaining("CI failing: leftover text"));
+  });
+
   it(`completed, in ${LABELS.AUTO_MERGING}, a required check genuinely failed -> ${LABELS.AUTO_MERGING} swapped for ${LABELS.AUTO_REWORKING}, with a comment`, async () => {
     const deps = fakeDeps({
       getLabels: vi.fn(async () => [LABELS.AUTO_MERGING]),
