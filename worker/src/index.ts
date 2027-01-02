@@ -11,7 +11,7 @@
 
 import { required } from "./required";
 import { IssueCoordinator } from "./issue-coordinator";
-import { extractItemMeta, extractRoutingInfo, toWebhookPayload, verifySignature, type RoutingInfo } from "./webhook-parse";
+import { extractClosedIssues, extractItemMeta, extractRoutingInfo, toWebhookPayload, verifySignature, type RoutingInfo } from "./webhook-parse";
 import { openPullsForCommit } from "./github-client";
 import { isAgentId } from "@orchestrator/graph/agents";
 import { agentKey, type CoordinateInput, type RoutineSignalInput } from "./coordinate";
@@ -20,6 +20,7 @@ import { Scheduler } from "./scheduler";
 import { Hono } from "hono";
 import { dashboard } from "./dashboard/app";
 import { upsertMeta } from "./db/items";
+import * as prCloses from "./db/pr-closes";
 import * as transitions from "./db/transitions";
 import { handleLogAdd, handleLogRead, verifyLogToken, type LogClaims } from "./work-log";
 
@@ -132,7 +133,7 @@ async function handleWebhook(request: Request, env: Env): Promise<Response> {
   const routing = extractRoutingInfo(body) ?? (eventType === "check_suite" ? await routeByCommit(env, body) : null);
   if (!routing) return Response.json({ ok: true, dropped: "no routable issue/PR number" });
 
-  await recordItem(env, routing, body);
+  await Promise.all([recordItem(env, routing, body), recordClosedIssues(env, routing, body)]);
   const payload = toWebhookPayload(body, eventType);
   const forward = (issueNumber: number) => {
     const input: CoordinateInput = { deliveryId, owner: routing.owner, repo: routing.repo, issueNumber, payload };
@@ -198,6 +199,19 @@ async function recordItem(env: Env, routing: NonNullable<RoutingInfo>, body: Rec
     await upsertMeta(env.DB, routing.owner, routing.repo, issueNumber, meta);
   } catch (e) {
     console.error("item write failed:", e instanceof Error ? e.message : e);
+  }
+}
+
+/** The issues this PR closes (migrations/0015), for the dashboard's record
+ * of a build. Display only; never fails the webhook. */
+async function recordClosedIssues(env: Env, routing: NonNullable<RoutingInfo>, body: Record<string, unknown>): Promise<void> {
+  const [pr] = routing.issueNumbers;
+  const issues = extractClosedIssues(body);
+  if (!issues || pr === undefined) return;
+  try {
+    await prCloses.set(env.DB, routing.owner, routing.repo, pr, issues);
+  } catch (e) {
+    console.error(`closed issues write failed for ${routing.owner}/${routing.repo}#${pr}:`, e instanceof Error ? e.message : e);
   }
 }
 

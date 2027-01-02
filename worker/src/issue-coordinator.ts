@@ -110,6 +110,19 @@ async function respond(run: () => Promise<unknown>): Promise<Response> {
   }
 }
 
+/** What the dashboard's record shows of an item that only its DO holds (POST /live). Times are ISO. */
+export type LiveState = {
+  /** The run it waits for: one the routines API rate-limited, to be started at `startsAt`, or one that's out now. */
+  waiting:
+    | { kind: "rate_limited"; routine: string; startsAt: string }
+    | { kind: "running"; routine: string; watchdogDueAt: string | null; blocked: boolean }
+    | null;
+  approvedHead: string | null; // the commit approved for merging
+  ciFixes: number; // CI fixes and review-loop's rounds: since the review last passed (or started over)
+  reviewLoopReworks: number;
+  requestedReworks: number; // rounds asked for from outside the orchestrator
+};
+
 const PENDING_FIRE_KEY = "pendingFire";
 const CI_FIX_KEY = "ciFix";
 const REVIEW_REWORKS_KEY = "reviewReworks"; // review rework rounds on this PR (MAX_REVIEW_REWORKS)
@@ -202,6 +215,9 @@ export class IssueCoordinator {
       return Response.json({ record, held });
     }
 
+    // The dashboard opening this item's record: a read, so it doesn't queue.
+    if (new URL(request.url).pathname === "/live") return Response.json(await this.live());
+
     // Another item's DO reading or saving this item's specialist agent (Deps.reviewAgentOf / setReviewAgentOf).
     // Not queued: the caller may be in the middle of a hand-off while this item waits on it. Saving is idempotent.
     if (new URL(request.url).pathname === "/review-agent") {
@@ -245,6 +261,24 @@ export class IssueCoordinator {
       const pending = await this.ctx.storage.get<PendingFire>(PENDING_FIRE_KEY);
       await coordinateWatchdogExpired(this.deps(pending ?? undefined));
     });
+  }
+
+  /** Named fields only: the pending fire also holds a token's id. */
+  private async live(): Promise<LiveState> {
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const pending = await this.ctx.storage.get<PendingFire>(PENDING_FIRE_KEY);
+    const waiting = (): LiveState["waiting"] => {
+      if (!pending) return null;
+      if (pending.deferUntil !== undefined) return { kind: "rate_limited", routine: pending.run, startsAt: iso(pending.deferUntil) };
+      return { kind: "running", routine: pending.run, watchdogDueAt: pending.dueAt === undefined ? null : iso(pending.dueAt), blocked: pending.blocked === true };
+    };
+    return {
+      waiting: waiting(),
+      approvedHead: (await this.ctx.storage.get<string>(APPROVED_HEAD_KEY)) ?? null,
+      ciFixes: (await this.ctx.storage.get<CiFix>(CI_FIX_KEY))?.attempts ?? 0,
+      reviewLoopReworks: (await this.ctx.storage.get<ReviewLoop>(REVIEW_LOOP_KEY))?.botRounds ?? 0,
+      requestedReworks: (await this.ctx.storage.get<number>(REVIEW_REWORKS_KEY)) ?? 0,
+    };
   }
 
   /** Reads (or, with `agent`, saves and reads) another item's specialist agent, straight in its DO. */

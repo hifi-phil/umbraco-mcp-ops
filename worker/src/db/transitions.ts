@@ -108,6 +108,21 @@ export async function forIssue(
   return results;
 }
 
+/** The newest `limit` rows of some items in one repo, newest first, each with
+ * its item. Reads those items' rows only (idx_transitions_issue). */
+export async function forItems(db: D1Database, owner: string, repo: string, items: number[], limit: number): Promise<(LogRow & { item: number })[]> {
+  if (items.length === 0) return [];
+  const { results } = await db
+    .prepare(
+      `SELECT issue_number AS item, ${LOG_COLUMNS} FROM transitions
+        WHERE owner = ? AND repo = ? AND issue_number IN (${items.map(() => "?").join(", ")})
+        ORDER BY id DESC LIMIT ?`,
+    )
+    .bind(lower(owner), lower(repo), ...items, limit)
+    .all<LogRow & { item: number }>();
+  return results;
+}
+
 /** A repo's own rows (issue 0: control changes, the specialist agents' runs), newest first. */
 export async function forRepo(db: D1Database, owner: string, repo: string, limit = 50): Promise<LogRow[]> {
   return forIssue(db, owner, repo, 0, { newestFirst: true, limit });

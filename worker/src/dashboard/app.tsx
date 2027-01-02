@@ -4,7 +4,7 @@
 // Umbraco email); scripts send `Authorization: Bearer <STATUS_SECRET>`.
 //
 // - GET /status: every issue and PR with a log, filtered by pills, with the
-//   selected one's log (?open=owner/repo/N); ?format=json: issue_status rows
+//   selected one's record, its issue and PRs together (?open=owner/repo/N); ?format=json: issue_status rows
 // - GET /status/repo?repo=o/r: a repo's controls and its activity
 // - POST /status/controls: switches a control (same origin only)
 // - GET /status/agents?repo=o/r: a repo's specialist agents and their settings
@@ -21,8 +21,6 @@ import { controlText, controlsFor, isControl, reposWithControlOff, setControl } 
 import * as agentSettings from "../db/agent-settings";
 import * as issueStatus from "../db/issue-status";
 import * as itemsDb from "../db/items";
-import * as logEntries from "../db/log-entries";
-import type { LogEntry } from "../db/log-entries";
 import * as transitions from "../db/transitions";
 import { githubConfigured, type GitHubEnv } from "../github-client";
 import { BACKFILL_MAX, backfillItems } from "../items";
@@ -39,6 +37,7 @@ import {
   type DashboardEnv,
   type Item,
 } from "./model";
+import { buildRecord } from "./record";
 import { AgentsPage, hourText, type AgentSettingsRow } from "./views/agents";
 import { ListPage } from "./views/list";
 import { MessagePage, RepoPage, type AgentStatus } from "./views/repo";
@@ -129,17 +128,9 @@ dashboard.get("/status", async (c) => {
   // Repos whose sweep is switched off are flagged on their pill.
   const sweepOff = await reposWithControlOff(env.DB, "sweep").catch(() => new Set<string>());
 
-  let selected: { item: Item | null; log: transitions.LogRow[]; workLog: LogEntry[] } | null = null;
-  if (filters.open) {
-    // Only an opened item reads its logs: one indexed read each.
-    const [owner, repo] = filters.open.repo.split("/") as [string, string];
-    const [log, workLog] = await Promise.all([
-      transitions.forIssue(env.DB, owner, repo, filters.open.n, { newestFirst: true, limit: 300 }),
-      logEntries.forItems(env.DB, owner, repo, [filters.open.n]).catch(() => []),
-    ]);
-    const open = filters.open;
-    selected = { item: all.find((i) => i.repo === open.repo && i.n === open.n) ?? null, log, workLog };
-  }
+  // Only an opened item reads logs, by item: its whole build's record.
+  const [owner, repo] = (filters.open?.repo.split("/") ?? []) as [string, string];
+  const selected = filters.open ? await buildRecord(env, owner, repo, filters.open.n) : null;
   return htmlResponse(
     <ListPage items={all} filters={filters} repos={repos} sandbox={c.get("sandbox")} sweepOff={[...sweepOff]} selected={selected} now={Date.now()} user={c.get("user")} />,
   );

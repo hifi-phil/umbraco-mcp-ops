@@ -34,6 +34,16 @@ export async function list(db: D1Database, limit = 500): Promise<StatusRow[]> {
   return results;
 }
 
+/** The rows of some items in one repo (the primary key): those that are open and tracked. */
+export async function forItems(db: D1Database, owner: string, repo: string, items: number[]): Promise<StatusRow[]> {
+  if (items.length === 0) return [];
+  const { results } = await db
+    .prepare(`SELECT ${COLUMNS} FROM issue_status WHERE owner = ? AND repo = ? AND issue_number IN (${items.map(() => "?").join(", ")})`)
+    .bind(owner.toLowerCase(), repo.toLowerCase(), ...items)
+    .all<StatusRow>();
+  return results;
+}
+
 export async function remove(db: D1Database, k: Key): Promise<void> {
   await db.prepare(`DELETE FROM issue_status ${WHERE}`).bind(...key(k)).run();
 }

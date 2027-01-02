@@ -148,12 +148,13 @@ describe("GET /status — the list", () => {
     expect(prs).not.toContain('<span class="num">#1</span>');
   });
 
-  it("?open= shows that item's log, newest first, and who caused each row", async () => {
+  it("?open= shows that item's label changes, oldest first, and who caused each row", async () => {
     const db = await seeded();
     await log(db, 3, "labelled_ai_ready", { actor: "hifi-phil" });
     const html = await (await get(db, `/status?open=${OPS}/3`)).text();
-    expect(html).toMatch(/Transitions <span class="muted">\(2, newest first\)/);
-    expect(html.indexOf("labelled_ai_ready</code>")).toBeLessThan(html.indexOf("watchdog_expired</code>"));
+    expect(html).toMatch(/Timeline <span class="muted">\(2, oldest first\)/);
+    const panel = html.slice(html.indexOf("Timeline <span"));
+    expect(panel.indexOf("watchdog_expired</code>")).toBeLessThan(panel.indexOf("labelled_ai_ready</code>"));
     expect(html).toContain('by <span class="person">hifi-phil</span>');
     expect(html).toContain("by the watchdog");
   });
@@ -200,7 +201,7 @@ describe("GET /status — the list", () => {
     expect((await items.listSummaries(db)).find((i) => i.issue_number === 1)).toMatchObject({ title: "Looked up", gh_state: "closed" });
   });
 
-  it("a list load never reads the transition log, or the work log", async () => {
+  it("a list load never reads the transition log, the work log, the runs or the PR links", async () => {
     const db = testDb();
     await log(db, 1, "labelled_ai_ready");
     const sql: string[] = [];
@@ -208,7 +209,7 @@ describe("GET /status — the list", () => {
     db.prepare = ((q: string) => (sql.push(q), prepare(q))) as typeof db.prepare;
     await get(db, "/status");
     expect(sql.some((q) => /FROM transitions/.test(q))).toBe(false);
-    expect(sql.some((q) => /FROM log_entries/.test(q))).toBe(false);
+    expect(sql.some((q) => /FROM (log_entries|runs|pr_closes)/.test(q))).toBe(false);
   });
 
   const entry = (db: TestDb, item: number, kind: "journal" | "decision" | "build", body: string, refs?: number[]) =>
@@ -233,22 +234,23 @@ describe("GET /status — the list", () => {
     expect(html).toContain('<span class="work-log-count">1 decision, 2 journal entries, 1 build entry</span>');
   });
 
-  it("?open= shows that item's work log too, oldest first: each entry's kind, category, id, refs and text", async () => {
+  it("?open= shows that item's work log too, decisions first: each entry's kind, category, id, refs and text", async () => {
     const db = await seeded();
     const journal = await entry(db, 3, "journal", "Decided: <cursors>.\nWhy: rows.");
     await entry(db, 3, "decision", "Cursors — it matters", [journal]);
     await entry(db, 3, "build", "Commit: abc");
     const html = await (await get(db, `/status?open=${OPS}/3`)).text();
-    expect(html).toMatch(/Work log <span class="muted">\(3, oldest first\)/);
-    expect(html).toContain('<span class="tag quiet">journal · assumption</span> <span class="muted">#1</span><pre class="entry">Decided: &lt;cursors&gt;.\nWhy: rows.</pre>');
-    expect(html).toContain('<span class="tag default">decision · assumption</span> <span class="muted">#2</span><span class="sub"> from journal #1</span>');
+    expect(html).toMatch(/Decisions <span class="muted">\(1\)/);
+    expect(html).toContain('<span class="tag quiet">journal · assumption</span> <span class="muted">#1</span>');
+    expect(html).toContain('<pre class="entry">Decided: &lt;cursors&gt;.\nWhy: rows.</pre>');
+    expect(html).toContain('<span class="tag default">decision · assumption</span> <span class="muted">#2</span>');
+    expect(html.indexOf("Cursors — it matters")).toBeLessThan(html.indexOf("Decided:"));
     expect(html.indexOf("Decided:")).toBeLessThan(html.indexOf("Commit: abc"));
-    expect(html.indexOf("Work log")).toBeLessThan(html.indexOf("Transitions"));
   });
 
-  it("?open= an item with no work log says so", async () => {
+  it("?open= an item with no decisions says so", async () => {
     const html = await (await get(await seeded(), `/status?open=${OPS}/3`)).text();
-    expect(html).toContain("Nothing in the work log yet.");
+    expect(html).toContain("No decisions logged.");
   });
 
   it("?format=json: the issue_status rows (scripts, e2e)", async () => {
