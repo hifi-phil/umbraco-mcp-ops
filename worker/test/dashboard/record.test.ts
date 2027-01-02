@@ -187,6 +187,14 @@ describe("which issues and PRs are in it", () => {
     expect(side(await page(db, 5)).match(/no session recorded/g)).toHaveLength(1);
   });
 
+  it("an item with no stored kind but a PR-only event is a PR; one with only an issue event stays unknown", async () => {
+    const db = testDb();
+    await moved(db, 6, "labelled_auto_merging", "2026-10-01 10:00:00", "merge-flow");
+    await moved(db, 7, "labelled_ai_ready", "2026-10-01 10:00:00", "issue-build-loop");
+    expect((await record(db, 6)).items).toMatchObject([{ n: 6, kind: "pr" }]);
+    expect((await record(db, 7)).items).toMatchObject([{ n: 7, kind: null }]);
+  });
+
   it("more linked items than the limit: the opened one is kept, and the page says some are missing", async () => {
     const db = testDb();
     for (let pr = 100; pr < 100 + MAX_RECORD_ITEMS + 5; pr++) await closes(db, pr, [1]);
