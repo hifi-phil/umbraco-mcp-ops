@@ -262,6 +262,64 @@ describe("coordinateRoutineSignal — outcome, blocked and ended", () => {
     expect(result).toMatchObject({ outcome: "outcome_reported", result: { outcome: "applied", event: EVENTS.BUILD_BLOCKED } });
   });
 
+  it.each([
+    { outcome: "build_blocked", routine: ROUTINES.ISSUE_BUILD_LOOP, start: LABELS.AI_READY, event: EVENTS.BUILD_BLOCKED },
+    { outcome: "review_blocked", routine: ROUTINES.REVIEW_LOOP, start: LABELS.AI_REVIEWING, event: EVENTS.REVIEW_BLOCKED },
+    { outcome: "release_blocked", routine: ROUTINES.AUTO_RELEASE_LOOP, start: LABELS.AUTO_RELEASING, event: EVENTS.RELEASE_BLOCKED },
+  ])("$outcome by signal: applied, and the reason is commented once, made safe and cut", async ({ outcome, routine, start, event }) => {
+    const deps = liveDeps([start]);
+    await deps.setPendingFire({ ...pending, run: routine });
+    const reason = "push refused `x`\n" + "y".repeat(600);
+
+    const result = await coordinateRoutineSignal(deps, signalInput(outcomeSignal({ outcome, reason }, routine)));
+
+    expect(result).toMatchObject({ outcome: "outcome_reported", result: { outcome: "applied", event } });
+    expect(deps.commentOnIssue).toHaveBeenCalledOnce();
+    const body = vi.mocked(deps.commentOnIssue).mock.calls[0]![3];
+    expect(vi.mocked(deps.commentOnIssue).mock.calls[0]!.slice(0, 3)).toEqual(["hifi-phil", "umbraco-mcp-ops", 412]);
+    expect(body).toContain("push refused  x y");
+    expect(body).not.toContain("y".repeat(301));
+    expect(body).not.toMatch(/push refused `x`/);
+  });
+
+  it("a blocked outcome's signal repeated after it applied is deduped and posts no second comment", async () => {
+    const deps = liveDeps([LABELS.AI_READY]);
+    await deps.setPendingFire(pending);
+    const sig = signalInput(outcomeSignal({ outcome: "build_blocked", reason: "nope" }));
+    await coordinateRoutineSignal(deps, sig);
+    await deps.setPendingFire(pending);
+    await coordinateRoutineSignal(deps, sig);
+    expect(deps.commentOnIssue).toHaveBeenCalledOnce();
+  });
+
+  it("a blocked reason comment that fails to post is logged; the label change stands", async () => {
+    const deps = liveDeps([LABELS.AI_READY], { commentOnIssue: vi.fn().mockRejectedValue(new Error("403")) });
+    await deps.setPendingFire(pending);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await coordinateRoutineSignal(deps, signalInput(outcomeSignal({ outcome: "build_blocked", reason: "nope" })));
+    expect(result).toMatchObject({ outcome: "outcome_reported", result: { outcome: "applied" } });
+    expect(deps.addLabel).toHaveBeenCalled();
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining("hifi-phil/umbraco-mcp-ops#412"), "403");
+    spy.mockRestore();
+  });
+
+  it("a blocked outcome that arrives as the agent's own comment posts nothing from the Worker", async () => {
+    const deps = liveDeps([LABELS.AI_READY]);
+    await deps.setPendingFire(pending);
+    const body = [`<!-- agent-outcome:${ROUTINES.ISSUE_BUILD_LOOP} -->`, "```json", JSON.stringify({ outcome: "build_blocked", reason: "nope" }), "```"].join("\n");
+    const result = await coordinateWebhook(deps, input({ deliveryId: "own", issueNumber: 412, payload: { action: "issue_comment.created", sender: { login: "phil", type: "User" }, comment: { body, author_association: "OWNER" } } }));
+    expect(result).toMatchObject({ outcome: "applied", event: EVENTS.BUILD_BLOCKED });
+    expect(deps.addLabel).toHaveBeenCalledWith("hifi-phil", "umbraco-mcp-ops", 412, LABELS.AI_BLOCKED);
+    expect(deps.commentOnIssue).not.toHaveBeenCalled();
+  });
+
+  it("a non-blocked outcome posts no reason comment", async () => {
+    const deps = liveDeps([LABELS.AI_READY]);
+    await deps.setPendingFire(pending);
+    await coordinateRoutineSignal(deps, signalInput(outcomeSignal()));
+    expect(deps.commentOnIssue).not.toHaveBeenCalled();
+  });
+
   it("the comment first, then the outcome -> deduped, logged, nothing applied twice", async () => {
     const deps = liveDeps([LABELS.AI_READY]);
     await deps.setPendingFire(pending);
