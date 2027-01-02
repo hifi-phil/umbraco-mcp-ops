@@ -50,3 +50,9 @@ the e2e suite, via `.github/workflows/deploy.yml` from `release-tag.yml`,
 with no approval step. State is encrypted in a private state
 repo; nobody runs `tofu apply` after a release. See
 `docs/agent-orchestration/19-deploy.md`.
+
+Checking a deploy: the `release-tag.yml` run on `main` holds both the deploy and
+the e2e run. A failed e2e after a good `tofu apply` means the code **is live**:
+read the failing scenario's log. Then watch the first real run that uses the
+change, in the Worker's D1 `transitions` table. Plan and apply errors are in
+`19-deploy.md`'s troubleshooting table.
