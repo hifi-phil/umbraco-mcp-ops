@@ -5,7 +5,7 @@
 import { ALL_LABELS, LABELS } from "@orchestrator/graph/constants/labels";
 import { reduce, type State } from "@orchestrator/graph/graph";
 import { translate } from "@orchestrator/graph/github/from-github";
-import { deriveMergeGateOutcome, failedCheckNames, hardBlockReason } from "@orchestrator/graph/github/merge-gate";
+import { deriveMergeGateOutcome, failedCheckNames, hardBlockReason, isCheckFinished } from "@orchestrator/graph/github/merge-gate";
 import { EVENTS, type Event } from "@orchestrator/graph/constants/events";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { actorOf, depsFor, type CoordinateInput, type CoordinateResult, type Deps, type PullDetails } from "./types";
@@ -745,7 +745,7 @@ async function handleCheckSuiteCompleted(deps: Deps, input: CoordinateInput): Pr
   // dropped the red CI for good (nothing else re-checks it), so an unknown
   // `mergeable` counts as "no known conflict", as hardBlockReason reads it.
   const facts = await settledGateFacts(deps, input);
-  if (facts.checkRuns.some((c) => c.status !== "completed")) return { outcome: "no_event" };
+  if (facts.checkRuns.some((c) => !isCheckFinished(c))) return { outcome: "no_event" };
 
   const reason = hardBlockReason(facts) ?? unapprovedHeadReason(await deps.getApprovedHead(), facts.headSha);
   if (reason) return blockMerge(deps, input, currentLabels, reason);

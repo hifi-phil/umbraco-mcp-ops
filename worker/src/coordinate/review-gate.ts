@@ -5,7 +5,7 @@
 
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
-import { failedCheckNames, type MergeGateFacts } from "@orchestrator/graph/github/merge-gate";
+import { failedCheckNames, isCheckFinished, type MergeGateFacts } from "@orchestrator/graph/github/merge-gate";
 import { EVENTS } from "@orchestrator/graph/constants/events";
 import { actorOf, depsFor, type Acting, type CoordinateInput, type CoordinateResult, type Deps, type IssueRef } from "./types";
 import { applyEvent } from "./apply";
@@ -47,7 +47,7 @@ export async function reviewGate(deps: Deps, input: IssueRef & Acting, currentLa
   if (facts.mergeable === false) return handReviewToRework(deps, input, currentLabels, facts, "conflict");
   // No checks yet is "CI hasn't started", not "CI passed": a PR labelled the
   // moment it opens would otherwise be reviewed before CI ran.
-  if (facts.checkRuns.length === 0 || facts.checkRuns.some((c) => c.status !== "completed")) return { outcome: "no_event" };
+  if (facts.checkRuns.length === 0 || facts.checkRuns.some((c) => !isCheckFinished(c))) return { outcome: "no_event" };
   if (failedCheckNames(facts).length > 0) return handReviewToRework(deps, input, currentLabels, facts, "ci");
   const agent = await agentReviewing(deps, input);
   return applyEvent(deps, input, EVENTS.REVIEW_CI_PASSED, currentLabels, agent ? { agent } : {}, agent ? { reviewer: agent } : {});

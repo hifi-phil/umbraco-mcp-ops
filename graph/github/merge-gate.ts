@@ -55,11 +55,21 @@ export type MergeGateFacts = {
 
 const NON_FAILING_CONCLUSIONS: readonly CheckRunConclusion[] = ["success", "neutral", "skipped"];
 
+/**
+ * One rule for "this check run is done": GitHub sometimes leaves a finished
+ * run at `status: "in_progress"` while it already carries a `conclusion`
+ * (and `completed_at`), so a conclusion counts as finished whatever the status
+ * says. No conclusion and a status other than "completed" is still running.
+ */
+export function isCheckFinished(c: { status: CheckRunStatus | string; conclusion?: CheckRunConclusion | string }): boolean {
+  return c.status === "completed" || (c.conclusion !== null && c.conclusion !== undefined);
+}
+
 /** Names of the completed checks that failed, for the rework hand-off
  * comment ("unnamed check" when GitHub didn't send one). */
 export function failedCheckNames(facts: MergeGateFacts): string[] {
   return facts.checkRuns
-    .filter((c) => c.status === "completed" && !NON_FAILING_CONCLUSIONS.includes(c.conclusion))
+    .filter((c) => isCheckFinished(c) && !NON_FAILING_CONCLUSIONS.includes(c.conclusion))
     .map((c) => c.name ?? "unnamed check");
 }
 
@@ -83,7 +93,7 @@ export function hardBlockReason(facts: MergeGateFacts): "merge conflict" | "chan
 }
 
 export function deriveMergeGateOutcome(facts: MergeGateFacts): MergeGateOutcome {
-  if (facts.checkRuns.some((c) => c.status !== "completed")) return "still_pending";
+  if (facts.checkRuns.some((c) => !isCheckFinished(c))) return "still_pending";
   if (facts.mergeable === null) return "still_pending";
 
   // Hard: needs a human, per Step 4's own two named cases.

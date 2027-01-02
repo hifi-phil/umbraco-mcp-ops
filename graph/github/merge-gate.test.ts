@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveMergeGateOutcome, hardBlockReason, type MergeGateFacts } from "./merge-gate";
+import { deriveMergeGateOutcome, failedCheckNames, hardBlockReason, isCheckFinished, type MergeGateFacts } from "./merge-gate";
 import { LABELS } from "../constants/labels";
 
 function facts(overrides: Partial<MergeGateFacts> = {}): MergeGateFacts {
@@ -93,5 +93,38 @@ describe("deriveMergeGateOutcome", () => {
 
   it("a merely-commented review doesn't block anything", () => {
     expect(deriveMergeGateOutcome(facts({ latestReviewState: "commented" }))).toBeNull();
+  });
+});
+
+// GitHub sometimes leaves a finished check run at status "in_progress" while it
+// already carries a conclusion (#789); that conclusion must count as finished.
+describe("a check run finished by its conclusion, whatever its status says (#789)", () => {
+  const stuck = (conclusion: "success" | "failure") => ({ name: "leftover text", status: "in_progress" as const, conclusion });
+  const done = { name: "build", status: "completed" as const, conclusion: "success" as const };
+
+  it("isCheckFinished: a conclusion or status completed is finished; neither is not", () => {
+    expect(isCheckFinished({ status: "in_progress", conclusion: "success" })).toBe(true);
+    expect(isCheckFinished({ status: "queued", conclusion: "failure" })).toBe(true);
+    expect(isCheckFinished({ status: "completed", conclusion: "success" })).toBe(true);
+    expect(isCheckFinished({ status: "in_progress", conclusion: null })).toBe(false);
+    expect(isCheckFinished({ status: "queued", conclusion: null })).toBe(false);
+  });
+
+  it("in_progress + success among completed checks: the gate passes", () => {
+    expect(deriveMergeGateOutcome(facts({ checkRuns: [done, stuck("success")] }))).toBeNull();
+    expect(failedCheckNames(facts({ checkRuns: [done, stuck("success")] }))).toEqual([]);
+  });
+
+  it("in_progress + failure: soft, and named as failed", () => {
+    expect(deriveMergeGateOutcome(facts({ checkRuns: [done, stuck("failure")] }))).toBe("soft");
+    expect(failedCheckNames(facts({ checkRuns: [done, stuck("failure")] }))).toEqual(["leftover text"]);
+  });
+
+  it("in_progress with no conclusion still waits", () => {
+    expect(deriveMergeGateOutcome(facts({ checkRuns: [done, { name: "slow", status: "in_progress", conclusion: null }] }))).toBe("still_pending");
+  });
+
+  it("no checks yet isn't a failure of the helper: an empty list has nothing pending", () => {
+    expect(deriveMergeGateOutcome(facts({ checkRuns: [] }))).toBeNull();
   });
 });
