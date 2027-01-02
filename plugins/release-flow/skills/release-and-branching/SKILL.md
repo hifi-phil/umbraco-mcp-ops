@@ -37,7 +37,8 @@ A PR an agent loop builds or works on (not a release PR):
 
 - **Its base (`<base>`)** is the integration branch for the issue's line: the one the repo's
   `CLAUDE.md` names (Step 1), else `dev`, or `vN/dev` when the issue names a version line
-  (`vN` in its title or body, or a `vN` label). Never the default branch or `main`/`vN/main`.
+  (`vN` in its title or body, or a `vN` label). For a title starting `port #<n> to v<N>`, that
+  `v<N>` is the line; ignore any other version in the title. Never the default branch or `main`/`vN/main`.
   If `<base>` isn't on the remote, stop and report blocked; never fall back to `main`.
 - **A build starts from `<base>`.** Its session's branch was cut from the default branch, so
   before the first commit: `git fetch origin <base>`, then
