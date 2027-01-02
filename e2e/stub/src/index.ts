@@ -183,7 +183,9 @@ export async function handleFire(
       return act(gh, fire, parseHint(body), signalFor(fire.owner, fire.repo, fire), fire.logToken ? logWriter(env, fire.logToken) : undefined);
     }),
   );
-  return Response.json({ accepted: true, route: fire.route, number: fire.number });
+  // Plus the routines API's own fields, so the Worker's run row gets a session id (a made-up one).
+  const session = `session_E2E_STUB_${crypto.randomUUID()}`;
+  return Response.json({ accepted: true, route: fire.route, number: fire.number, type: "routine_fire", claude_code_session_id: session, claude_code_session_url: `https://claude.ai/code/${session}` });
 }
 
 export async function verifySignature(secret: string, rawBody: string, header: string | null): Promise<boolean> {

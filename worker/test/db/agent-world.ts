@@ -48,7 +48,9 @@ export function world(items: Item[], env: Partial<IssueCoordinatorEnv & Schedule
         w.fires.push(/route=\S+( agent=\S+)? repo=\S+( number=\d+)?/.exec(text)![0]);
         // Each agent raise run's log_token, oldest first: what its report is sent with.
         if (text.includes(`route=${ROUTINES.AGENT} `) && !text.includes(" number=")) w.tokens.push(/log_token=(\S+)/.exec(text)?.[1] ?? "");
-        return Response.json({});
+        // The API's answer to a fire (routines-fire reference), each fire its own session: session_1, session_2…
+        const session = `session_${w.fires.length}`;
+        return Response.json({ type: "routine_fire", claude_code_session_id: session, claude_code_session_url: `https://claude.ai/code/${session}` });
       }
       const { pathname, searchParams } = new URL(url);
       // The App's own endpoints, for a world whose env configures it (GITHUB_APP_ID).

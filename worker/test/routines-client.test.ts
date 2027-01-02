@@ -79,6 +79,52 @@ describe("dispatchText", () => {
   });
 });
 
+describe("fireRoutine — the session a fire started", () => {
+  const SESSION = "session_01HJKLMNOPQRSTUVWXYZ";
+  // The API reference's example of a successful fire.
+  const documented = { type: "routine_fire", claude_code_session_id: SESSION, claude_code_session_url: `https://claude.ai/code/${SESSION}` };
+  const fire = () => fireRoutine(env, "hifi-phil", "umbraco-mcp-ops", 126, "merge-flow");
+
+  it("returns the session id and url from the documented body, after one request", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(documented), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await fire()).toEqual({ sessionId: SESSION, sessionUrl: `https://claude.ai/code/${SESSION}` });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  // A 2xx is a fire that started a session. Whatever its body, it is never fired again.
+  it.each([
+    ["an empty body", ""],
+    ["a body that isn't JSON", "<html>ok</html>"],
+    ["JSON without the fields", JSON.stringify({ type: "routine_fire" })],
+    ["JSON that is null", "null"],
+    ["JSON that is a string", '"ok"'],
+    ["fields of the wrong type", JSON.stringify({ claude_code_session_id: 7, claude_code_session_url: { a: 1 } })],
+  ])("%s: a successful fire with no session, and exactly one request", async (_name, text) => {
+    const fetchMock = vi.fn(async () => new Response(text, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await fire()).toEqual({ sessionId: "", sessionUrl: "" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a body that fails to read is the same: one request, no session, no retry", async () => {
+    const broken = new ReadableStream({
+      pull() {
+        throw new Error("connection reset");
+      },
+    });
+    const fetchMock = vi.fn(async () => new Response(broken, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await fire()).toEqual({ sessionId: "", sessionUrl: "" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("only the id given: the url stays empty", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ claude_code_session_id: SESSION }), { status: 200 })));
+    expect(await fire()).toEqual({ sessionId: SESSION, sessionUrl: "" });
+  });
+});
+
 describe("fireRoutine", () => {
   it("POSTs to the repo's Fire URL with its token, the routines beta headers and {text}", async () => {
     const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));

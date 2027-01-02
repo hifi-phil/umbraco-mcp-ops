@@ -231,6 +231,13 @@ challenge step only works if journal entries are specific.
   decision is one line), `created_at`. Indexed on (`owner`, `repo`,
   `item`, `created_at`).
   One table keeps an item's timeline a single query.
+- **D1 migration `0014_runs`: the session of each run**, `runs`: `id`, `owner`,
+  `repo`, `item` (0 for a run with no issue number), `routine`, `session_id`,
+  `session_url` (empty when the routines API's answer has none), `fired_at`.
+  One row per successful fire, whichever path fired it (the coordinator's
+  `fireRoutine`), append-only, indexed on (`owner`, `repo`, `item`). The fire's
+  2xx body is read outside the retry loop, so a body that is empty or not JSON
+  is a fire without a session, never a second fire. Not posted in comments.
 - **The token:** when the Worker fires a routine (merge-flow excepted: it logs nothing) it adds `log_token=…` to
   the fire text: an HMAC over owner, repo, item, routine and an expiry
   (twice the routine's watchdog), signed with `ROUTINE_SIGNAL_SECRET`, so

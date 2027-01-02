@@ -58,6 +58,7 @@ import * as issueStatus from "./db/issue-status";
 import * as transitions from "./db/transitions";
 import { appBotLogin, appConfigured } from "./github-app";
 import { fireRoutine } from "./routines-client";
+import * as runs from "./db/runs";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import type { GitHubEnv } from "./github-client";
 import type { RoutinesEnv } from "./routines-client";
@@ -371,7 +372,15 @@ export class IssueCoordinator {
         }
         // merge-flow merges only the head a person approved (#594).
         const sha = routine === ROUTINES.MERGE_FLOW ? ((await this.ctx.storage.get<string>(APPROVED_HEAD_KEY)) ?? undefined) : undefined;
-        await fireRoutine(this.env, owner, repo, noNumber ? null : issueNumber, routine, token, sha, agent, trigger);
+        const session = await fireRoutine(this.env, owner, repo, noNumber ? null : issueNumber, routine, token, sha, agent, trigger);
+        // The run's session, for the work log's readers. The fire is out: a failed write must not fail it (a retry would
+        // start a second run) nor the transition.
+        const item = noNumber ? 0 : issueNumber;
+        try {
+          await runs.add(this.env.DB, { owner, repo, item, routine, sessionId: session.sessionId, sessionUrl: session.sessionUrl });
+        } catch (e) {
+          console.error(`run write failed for ${owner}/${repo}#${item} (${routine}):`, e instanceof Error ? e.message : e);
+        }
       },
       workLogFor: (owner: string, repo: string, items: number[]) => logEntries.forItems(this.env.DB, owner, repo, items),
       builtByLoop: (owner: string, repo: string, issues: number[]) => transitions.builtByLoop(this.env.DB, owner, repo, issues),

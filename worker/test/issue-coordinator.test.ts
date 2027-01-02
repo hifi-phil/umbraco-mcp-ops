@@ -57,6 +57,7 @@ function fakeDb() {
       bind: vi.fn((...args: unknown[]) => {
         if (sql.includes("issue_status")) status.push({ sql, args });
         else if (sql.includes("INTO items")) summary.push({ sql, args });
+        else if (sql.includes("INTO runs")) return { first: vi.fn(async () => ({ id: 1 })) }; // the run's session (db/runs.ts; runs-fires.test.ts checks it)
         else inserted.push(args);
         return { run: vi.fn(async () => ({ success: true })) };
       }),

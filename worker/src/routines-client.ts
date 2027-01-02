@@ -74,6 +74,28 @@ export function dispatchText(route: string, owner: string, repo: string, issueNu
   );
 }
 
+/** The Claude Code session a fire started. Both fields are '' when the API's
+ * answer didn't carry them. */
+export type RoutineSession = { sessionId: string; sessionUrl: string };
+
+const NO_SESSION: RoutineSession = { sessionId: "", sessionUrl: "" };
+
+/** The session in a successful fire's body ({"type":"routine_fire",
+ * "claude_code_session_id":…, "claude_code_session_url":…}). Never throws: each
+ * fire starts a new session and the API has no idempotency key, so a body that
+ * is empty, isn't JSON or lacks the fields must not reach the retry loop, which
+ * would fire a second run. Such a fire is a success with no session. */
+async function sessionOf(res: Response): Promise<RoutineSession> {
+  try {
+    const body: unknown = JSON.parse(await res.text());
+    if (typeof body !== "object" || body === null) return NO_SESSION;
+    const { claude_code_session_id: id, claude_code_session_url: url } = body as Record<string, unknown>;
+    return { sessionId: typeof id === "string" ? id : "", sessionUrl: typeof url === "string" ? url : "" };
+  } catch {
+    return NO_SESSION;
+  }
+}
+
 export async function fireRoutine(
   env: RoutinesEnv,
   owner: string,
@@ -84,7 +106,7 @@ export async function fireRoutine(
   sha?: string,
   agent?: string,
   trigger?: { pr: number },
-): Promise<void> {
+): Promise<RoutineSession> {
   const target = routineTargetFor(env, owner, repo);
   const body = JSON.stringify({ text: dispatchText(route, owner, repo, issueNumber, logToken, sha, agent, trigger) });
 
@@ -104,7 +126,7 @@ export async function fireRoutine(
         },
         body,
       });
-      if (res.ok) return;
+      if (res.ok) return await sessionOf(res);
       const text = await res.text();
       lastError = `${res.status} ${text}`;
       if (res.status === 429) {
