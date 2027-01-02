@@ -127,6 +127,9 @@ next alarm. On a quiet repo a run can start up to an hour late.
 
 - **Skips are logged** as `agent_skipped` under the repo's activity on the dashboard, once a day per
   reason: `2 or more builds in flight`, `a rate-limited fire is still waiting`, or `an agent run is already out on this repo`.
+- **A failed pass is logged** as `agent_pass_failed` under the same activity, with the agent and the error, once a day per
+  reason (an error that differs only in a request id or a time is the same reason). The next alarm still tries again. An
+  `agents.json` or a switch that can't be read is only in Workers Logs: the Worker can't tell which agent or repo it is for.
 - **The run ends with its outcome** (below). If it reports none, the watchdog ends it:
   a `watchdog_expired` row, with no comment, label change or retry. Tomorrow's fire is the retry.
 - **The sweep ignores agents.** It looks for issues with a trigger label, and a run has no issue.

@@ -433,30 +433,38 @@ export async function openPullBodies(env: GitHubEnv, owner: string, repo: string
 
 type ListedIssue = { number: number; updated_at: string; title: string; state: "open" | "closed"; body: string | null; labels: { name: string }[]; pull_request?: unknown };
 
-/** Every issue and PR carrying `label`, open ones only or closed too. */
-async function listOpenWithLabel(env: GitHubEnv, owner: string, repo: string, label: string): Promise<ListedIssue[]> {
+/** The repo's open issues and PRs, every page; only those carrying `label` when one is given. */
+async function listOpen(env: GitHubEnv, owner: string, repo: string, label?: string): Promise<ListedIssue[]> {
   const found: ListedIssue[] = [];
   for (let page = 1; ; page++) {
-    const res = await gh(
-      env,
-      "GET",
-      `/repos/${owner}/${repo}/issues?state=open&per_page=100&page=${page}&labels=${encodeURIComponent(label)}`,
-    );
+    const filter = label === undefined ? "" : `&labels=${encodeURIComponent(label)}`;
+    const res = await gh(env, "GET", `/repos/${owner}/${repo}/issues?state=open&per_page=100&page=${page}${filter}`);
     const issues = (await res.json()) as ListedIssue[];
     found.push(...issues);
     if (issues.length < 100) return found;
   }
 }
 
-/** Open issues and PRs carrying `label` (the sweep's candidates). */
+/** Open issues and PRs carrying `label`. For several labels at once, openItems reads the repo only once. */
 export async function openWithLabel(
   env: GitHubEnv,
   owner: string,
   repo: string,
   label: string,
 ): Promise<{ number: number; updatedAt: string; title: string }[]> {
-  return (await listOpenWithLabel(env, owner, repo, label)).map((i) => ({ number: i.number, updatedAt: i.updated_at, title: i.title }));
+  return (await listOpen(env, owner, repo, label)).map((i) => ({ number: i.number, updatedAt: i.updated_at, title: i.title }));
 }
+
+export type OpenItem = { number: number; updatedAt: string; labels: string[] };
+
+/** Every open issue and PR with its labels, in one read of the repo: the Scheduler's, which looks for many labels (withLabel). */
+export async function openItems(env: GitHubEnv, owner: string, repo: string): Promise<OpenItem[]> {
+  return (await listOpen(env, owner, repo)).map((i) => ({ number: i.number, updatedAt: i.updated_at, labels: i.labels.map((l) => l.name) }));
+}
+
+/** The items carrying `label`, in any case, as GitHub's own `labels` filter matches it. */
+export const withLabel = (items: OpenItem[], label: string): OpenItem[] =>
+  items.filter((i) => i.labels.some((l) => l.toLowerCase() === label.toLowerCase()));
 
 /** A text file's content on `ref` through the contents API; null if it isn't there (404). Throws if GitHub answers with anything else than a file (a directory, `encoding: "none"` for a file over 1 MB). */
 export async function getFile(env: GitHubEnv, owner: string, repo: string, path: string, ref: string): Promise<string | null> {

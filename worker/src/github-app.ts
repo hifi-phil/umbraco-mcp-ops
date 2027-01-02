@@ -93,19 +93,31 @@ export function appBotLogin(env: GitHubAppEnv): Promise<string> {
 const cache = new Map<string, { token: string; expiresAt: number }>();
 const REFRESH_MS = 5 * 60_000;
 
+// The fetches under way, by the same key: parallel calls share one (2 requests, not 2 each). Only a
+// finished token goes in `cache`; a failed fetch is dropped, so the next call tries again.
+const fetching = new Map<string, Promise<string>>();
+// How long a call waits on another's fetch before it makes its own. Workers cancels a request's I/O when
+// that request ends, so a fetch another request started may never settle.
+export const SHARED_FETCH_WAIT_MS = 5_000;
+
 /**
  * Drops owner/repo's cached token, so the next call gets a fresh one. For a
  * 403: a token keeps the permissions it was issued with for its whole hour,
  * so one cached before the App was granted more (found 04-10-2026: Contents
- * write accepted mid-run) goes on being refused until it expires.
+ * write accepted mid-run) goes on being refused until it expires. A fetch
+ * under way is dropped too: whoever waits on it gets its token, but it isn't
+ * cached and no later call joins it.
  */
 export function forgetInstallationToken(owner: string, repo: string): void {
-  cache.delete(`${owner}/${repo}`.toLowerCase());
+  const key = `${owner}/${repo}`.toLowerCase();
+  cache.delete(key);
+  fetching.delete(key);
 }
 
 /** For tests. */
 export function resetInstallationTokenCache(): void {
   cache.clear();
+  fetching.clear();
   botLogin = undefined;
 }
 
@@ -121,12 +133,37 @@ async function appFetch(env: GitHubAppEnv, method: string, path: string, jwt: st
   });
 }
 
-/** A token for the App's installation on owner/repo. */
+/** A token for the App's installation on owner/repo: the cached one, the one being fetched, or a fresh one. */
 export async function installationToken(env: GitHubAppEnv, owner: string, repo: string, now = Date.now()): Promise<string> {
   const key = `${owner}/${repo}`.toLowerCase();
   const hit = cache.get(key);
   if (hit && hit.expiresAt - REFRESH_MS > now) return hit.token;
 
+  const shared = fetching.get(key);
+  if (shared) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const gaveUp = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), SHARED_FETCH_WAIT_MS)));
+    const token = await Promise.race([shared, gaveUp]).finally(() => clearTimeout(timer));
+    if (token !== null) return token;
+    if (fetching.get(key) === shared) fetching.delete(key);
+    return installationToken(env, owner, repo);
+  }
+
+  // `fetching` still holding this fetch means nobody called forgetInstallationToken meanwhile.
+  const mine: Promise<string> = issueToken(env, owner, repo, now)
+    .then(({ token, expiresAt }) => {
+      if (fetching.get(key) === mine) cache.set(key, { token, expiresAt });
+      return token;
+    })
+    .finally(() => {
+      if (fetching.get(key) === mine) fetching.delete(key);
+    });
+  fetching.set(key, mine);
+  return mine;
+}
+
+/** A new token from GitHub: 2 requests. */
+async function issueToken(env: GitHubAppEnv, owner: string, repo: string, now: number): Promise<{ token: string; expiresAt: number }> {
   const jwt = await appJwt(required(env.GITHUB_APP_ID, "GITHUB_APP_ID"), required(env.GITHUB_APP_PRIVATE_KEY, "GITHUB_APP_PRIVATE_KEY"), Math.floor(now / 1000));
   const installation = await appFetch(env, "GET", `/repos/${owner}/${repo}/installation`, jwt);
   if (installation.status === 404) throw new Error(`the GitHub App isn't installed on ${owner}/${repo}`);
@@ -136,6 +173,5 @@ export async function installationToken(env: GitHubAppEnv, owner: string, repo: 
   const issued = await appFetch(env, "POST", `/app/installations/${id}/access_tokens`, jwt);
   if (!issued.ok) throw new Error(`GitHub App token for ${owner}/${repo} failed: ${issued.status} ${await issued.text()}`);
   const { token, expires_at } = (await issued.json()) as { token: string; expires_at: string };
-  cache.set(key, { token, expiresAt: Date.parse(expires_at) });
-  return token;
+  return { token, expiresAt: Date.parse(expires_at) };
 }

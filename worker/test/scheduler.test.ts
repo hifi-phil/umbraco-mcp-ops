@@ -54,11 +54,14 @@ function fakeEnv(
   return { env, inserted, asked };
 }
 
+/** An open issue with {@link LABELS.AI_READY}, as GitHub lists it. */
+const ready = (number: number) => ({ number, labels: [{ name: LABELS.AI_READY }] });
+
 /** GitHub: issue #7 has {@link LABELS.AI_READY} on the ops repo; nothing else anywhere. */
 const github = () =>
   vi.fn(async (url: string) => {
-    if (url.includes("/repos/hifi-phil/umbraco-mcp-ops/issues?") && url.includes(`labels=${LABELS.AI_READY}`)) {
-      return Response.json([{ number: 7 }]);
+    if (url.includes("/repos/hifi-phil/umbraco-mcp-ops/issues?")) {
+      return Response.json([ready(7)]);
     }
     return Response.json([]);
   });
@@ -92,8 +95,8 @@ describe("Scheduler", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url.includes("/repos/hifi-phil/umbraco-mcp-ops/issues?") && url.includes(`labels=${LABELS.AI_READY}`)
-          ? Response.json([{ number: 1 }, { number: 2 }, { number: 3 }])
+        url.includes("/repos/hifi-phil/umbraco-mcp-ops/issues?")
+          ? Response.json([ready(1), ready(2), ready(3)])
           : Response.json([]),
       ),
     );
@@ -201,8 +204,8 @@ describe("Scheduler", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url.includes("/repos/hifi-phil/umbraco-mcp-ops/issues?") && url.includes(`labels=${LABELS.AI_READY}`)
-          ? Response.json([{ number: 1 }, { number: 2 }, { number: 3 }])
+        url.includes("/repos/hifi-phil/umbraco-mcp-ops/issues?")
+          ? Response.json([ready(1), ready(2), ready(3)])
           : Response.json([]),
       ),
     );
@@ -221,8 +224,8 @@ describe("Scheduler", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
-        url.includes("/repos/hifi-phil/umbraco-mcp-ops/issues?") && url.includes(`labels=${LABELS.AI_READY}`)
-          ? Response.json([{ number: 1 }, { number: 2 }])
+        url.includes("/repos/hifi-phil/umbraco-mcp-ops/issues?")
+          ? Response.json([ready(1), ready(2)])
           : Response.json([]),
       ),
     );
