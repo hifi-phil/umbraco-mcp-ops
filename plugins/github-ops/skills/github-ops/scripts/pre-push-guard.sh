@@ -26,6 +26,7 @@ guard_allows() {
 if ! guard_allows; then
   echo "pre-push guard: a raw git push is refused in this session. Push the current branch with:" >&2
   echo "  bash ~/.claude/skills/github-ops/scripts/push-branch.sh   (-C <dir> for another repo)" >&2
+  echo "Run it as a command of its own, with nothing joined to it (no && or ;). The current branch is fine as it is: no rename or delete first." >&2
   exit 1
 fi
 
