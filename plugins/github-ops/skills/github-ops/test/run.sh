@@ -226,6 +226,7 @@ refused() { # refused <name> <command...>: exits non-zero, names push-branch.sh,
   out="$("$@" 2>&1)" && { no "$name" "push went through: $out"; return; }
   [[ "$out" == *"push-branch.sh"* ]] && [ -z "$(nsha claude/guard-test)" ] && ok "$name" || no "$name" "$out"
 }
+out="$(git -C "$W" push origin claude/guard-test 2>&1)"; [[ "$out" == *"command of its own"* && "$out" == *"no rename or delete"* ]] && ok guard_message_says_run_alone || no guard_message_says_run_alone "$out"
 refused guard_refuses_plain_push git -C "$W" push origin claude/guard-test
 refused guard_refuses_dash_u bash -c "cd '$W' && git push -u origin claude/guard-test"
 refused guard_refuses_force_with_lease git -C "$W" push --force-with-lease origin claude/guard-test
