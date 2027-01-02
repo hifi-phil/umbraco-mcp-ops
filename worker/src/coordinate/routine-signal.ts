@@ -263,6 +263,7 @@ function tokenRefusal(input: RoutineSignalInput): string | null {
   if (!token) return raise || input.agent !== undefined ? "an agent's outcome needs its run's log_token" : null;
   if (!raise) return "an agent's log_token reports agent_issue_proposed or agent_noop only";
   if (!sameRepo(token, input)) return "the log_token is for another repo";
+  if (said.agent === undefined) return "the outcome has no `agent` field";
   if (token.agent !== input.agent || token.agent !== said.agent) return "the log_token is for another agent";
   return null;
 }
