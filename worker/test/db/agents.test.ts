@@ -143,7 +143,8 @@ describe("the daily fire", () => {
     await w.turn(false);
     await w.scheduler.alarm();
     expect(w.fires).toEqual([]);
-    expect(new Set(w.listed), "only the sweep's own labels").toEqual(new Set(TRIGGER_LABELS));
+    const lists = vi.mocked(fetch).mock.calls.filter(([url]) => new URL(url as string).pathname.endsWith("/issues"));
+    expect(lists, "only the sweep's own list, one per alarm").toHaveLength(2);
   });
 
   it("on: the first alarm after the hour fires the agent's route, once that Copenhagen date, then again the next", async () => {
@@ -347,7 +348,8 @@ describe("a rate-limited (429) agent fire", () => {
     await w.scheduler.alarm();
     expect(w.agent().store.has("pendingFire")).toBe(false);
     expect(w.comments).toEqual([]);
-    expect((await w.log(0)).map((r) => r.dropped_reason)).toEqual([expect.stringContaining("fire refused:")]);
+    expect((await w.log(0)).map((r) => r.event), "the refusal, and the failed pass").toEqual(["agent_scheduled", "agent_pass_failed"]);
+    expect((await w.log(0))[0]!.dropped_reason).toContain("fire refused:");
     w.fireStatus = 200;
     await w.scheduler.alarm();
     expect(w.fires).toEqual([FIRED]);

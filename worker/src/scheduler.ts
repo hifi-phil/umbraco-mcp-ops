@@ -22,7 +22,7 @@
 import { agentControl, copenhagen, isDue, type Agent } from "@orchestrator/graph/agents";
 import { ROUTINES } from "@orchestrator/graph/constants/routines";
 import { agentKey, fireBudgetWait, type HeldTrigger, TRIGGER_LABELS, type CoordinateInput, type CoordinateResult, type ReconcileResult } from "./coordinate";
-import { openWithLabel, type GitHubEnv } from "./github-client";
+import { openItems, withLabel, type GitHubEnv, type OpenItem } from "./github-client";
 import { reposWithControlOff, reposWithControlOn } from "./controls";
 import { agentsConfig, type AgentsEnv, type CachedAgents } from "./agents-config";
 import * as agentSettings from "./db/agent-settings";
@@ -66,6 +66,13 @@ export type SweepSummary = {
 export type AgentSummary = { fired: string[]; skipped: string[]; errors: string[] };
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** How much of an error a failed agent pass's row keeps. */
+const MAX_ERROR_CHARS = 500;
+
+/** An error without what changes each time it happens (a GitHub request id, a time, "try again in 30m21s"), so its repeats
+ * count as one reason. A plain three-digit number stays: it is usually the HTTP status, which tells two errors apart. */
+const sameError = (error: string) => error.replace(/[\w:.-]*\d[\w:.-]*/g, (word) => (/^\d{3}$/.test(word) ? word : "#"));
 
 export const DEFAULT_SWEEP_MINUTES = 15;
 export const DEFAULT_SWEEP_IDLE_MINUTES = 60;
@@ -221,8 +228,9 @@ export class Scheduler {
       const [owner, repo] = full.split("/") as [string, string];
       let candidates: Map<number, string>;
       try {
-        const found = (await Promise.all(TRIGGER_LABELS.map((l) => openWithLabel(this.env, owner, repo, l)))).flat();
-        candidates = new Map(found.map((c) => [c.number, c.updatedAt]));
+        // One list for all the labels: a request per label is too many for Workers Free's 50 per invocation.
+        const open = await openItems(this.env, owner, repo);
+        candidates = new Map(TRIGGER_LABELS.flatMap((l) => withLabel(open, l)).map((c) => [c.number, c.updatedAt]));
       } catch (e) {
         summary.errors.push(`${full}: ${e instanceof Error ? e.message : e}`);
         continue;
@@ -282,7 +290,8 @@ export class Scheduler {
    * and it hasn't run today (Copenhagen). The
    * fire is the agent's own DO's (it applies the rule, fires and watches),
    * and only an accepted one counts as today's: anything else (a rate limit
-   * included) is tried again at the next alarm. `force` (e2e) ignores the hour
+   * included) is tried again at the next alarm, and a failure is logged in the
+   * repo's activity (logAgentFailure). `force` (e2e) ignores the hour
    * and today's run, nothing else.
    */
   async agents(only?: string[], { force = false, now = Date.now() }: { force?: boolean; now?: number } = {}): Promise<AgentSummary> {
@@ -300,10 +309,12 @@ export class Scheduler {
     // read them: no daily fire this time rather than one at an hour someone
     // moved it from; the next alarm tries again.
     let hours: Map<string, number> | null = null;
+    let hoursError = "";
     try {
       hours = await agentSettings.scheduleHours(this.env.DB);
     } catch (e) {
-      summary.errors.push(`agent settings: ${errorText(e)}`);
+      hoursError = `agent settings: ${errorText(e)}`;
+      summary.errors.push(hoursError);
     }
     for (const agent of agents) {
       let on: Set<string>;
@@ -314,26 +325,31 @@ export class Scheduler {
         continue;
       }
       for (const full of this.repos(only).filter((r) => on.has(r.toLowerCase()))) {
+        const [owner, repo] = full.split("/") as [string, string];
         const ranKey = `agentRan:${full.toLowerCase()}:${agent.id}`;
         // One failing repo is recorded and skipped, not the end of the pass.
         try {
           // Held triggers go first, every pass and whatever the agent's hour: they were merged already.
           if (agent.trigger) {
-            const [o, r] = full.split("/") as [string, string];
             try {
-              for (const h of await this.releaseHeld(o, r, agent)) summary.fired.push(`${full} ${agent.id} PR #${h.pr}`);
+              for (const h of await this.releaseHeld(owner, repo, agent)) summary.fired.push(`${full} ${agent.id} PR #${h.pr}`);
             } catch (e) {
               // Not the daily fire's loss: it is recorded, and the next pass releases them.
-              summary.errors.push(`${full} ${agent.id}: held triggers: ${errorText(e)}`);
+              const error = `held triggers: ${errorText(e)}`;
+              summary.errors.push(`${full} ${agent.id}: ${error}`);
+              await this.logAgentFailure(owner, repo, agent, error, today);
             }
           }
           if (!force) {
-            if (hours === null) continue;
+            if (hours === null) {
+              const ranToday = (await this.ctx.storage.get<string>(ranKey)) === today;
+              if (agent.schedule !== null && !ranToday) await this.logAgentFailure(owner, repo, agent, hoursError, today);
+              continue;
+            }
             // An agent with no schedule in agents.json has none, whatever a row says.
             const schedule = agent.schedule === null ? null : (hours.get(agentSettings.settingKey(full, agent.id)) ?? agent.schedule);
             if (!isDue(schedule, now, await this.ctx.storage.get<string>(ranKey))) continue;
           }
-          const [owner, repo] = full.split("/") as [string, string];
           // The routine is shared with every lane, and builds and a rate limit come first.
           const wait = await this.fireBudget(owner, repo);
           if (wait !== null) {
@@ -352,6 +368,7 @@ export class Scheduler {
           summary.fired.push(`${full} ${agent.id}`);
         } catch (e) {
           summary.errors.push(`${full} ${agent.id}: ${errorText(e)}`);
+          await this.logAgentFailure(owner, repo, agent, errorText(e), today);
         }
       }
     }
@@ -360,9 +377,11 @@ export class Scheduler {
 
   /** Why the repo has no room for an agent fire now (coordinate/fire-budget.ts, the rule merge-triggered fires follow too), or null. */
   private async fireBudget(owner: string, repo: string): Promise<string | null> {
+    // Listed once per check, whatever number of labels the rule asks about.
+    let open: Promise<OpenItem[]> | undefined;
     return fireBudgetWait(
       {
-        openWithLabel: async (o, r, label) => (await openWithLabel(this.env, o, r, label)).map((i) => i.number),
+        openWithLabel: async (o, r, label) => withLabel(await (open ??= openItems(this.env, o, r)), label).map((i) => i.number),
         deferred: async (n) => {
           const res = await this.coordinator(owner, repo, n).fetch("https://issue-coordinator/deferred", { method: "POST" });
           // Unknown isn't "none": no fire this time.
@@ -405,23 +424,44 @@ export class Scheduler {
 
   /** A skipped agent, in the repo's own activity (issue 0): once a day per reason, not every alarm. */
   private async logAgentSkip(owner: string, repo: string, agent: Agent, reason: string, today: string): Promise<void> {
-    const key = `agentSkip:${owner}/${repo}:${agent.id}`.toLowerCase();
+    await this.logAgentOnce(owner, repo, agent, { key: "agentSkip", event: "agent_skipped", effect: { skipped: reason }, reason, same: reason }, today);
+  }
+
+  /** An agent whose pass failed, logged as a skip is. Never throws: a row that can't be written doesn't stop the pass. */
+  private async logAgentFailure(owner: string, repo: string, agent: Agent, error: string, today: string): Promise<void> {
+    const reason = error.slice(0, MAX_ERROR_CHARS);
+    try {
+      await this.logAgentOnce(owner, repo, agent, { key: "agentFail", event: "agent_pass_failed", effect: { error: reason }, reason, same: sameError(reason) }, today);
+    } catch (e) {
+      console.error(`logging ${agent.id}'s failed pass on ${owner}/${repo} failed:`, errorText(e));
+    }
+  }
+
+  /** One row per agent, event, `same` (what makes two reasons one) and date; what was logged today is kept under `key`. */
+  private async logAgentOnce(
+    owner: string,
+    repo: string,
+    agent: Agent,
+    row: { key: string; event: string; effect: object; reason: string; same: string },
+    today: string,
+  ): Promise<void> {
+    const key = `${row.key}:${owner}/${repo}:${agent.id}`.toLowerCase();
     const last = await this.ctx.storage.get<{ date: string; reasons: string[] }>(key);
     const reasons = last?.date === today ? last.reasons : [];
-    if (reasons.includes(reason)) return;
+    if (reasons.includes(row.same)) return;
     await transitions.insert(this.env.DB, {
       deliveryId: null,
       owner,
       repo,
       issueNumber: 0,
       fromState: "-",
-      event: "agent_skipped",
-      toEffect: JSON.stringify({ agent: agent.id, skipped: reason }),
+      event: row.event,
+      toEffect: JSON.stringify({ agent: agent.id, ...row.effect }),
       run: ROUTINES.AGENT,
-      droppedReason: reason,
+      droppedReason: row.reason,
       mode: "enforce",
       actor: "scheduler",
     });
-    await this.ctx.storage.put(key, { date: today, reasons: [...reasons, reason] });
+    await this.ctx.storage.put(key, { date: today, reasons: [...reasons, row.same] });
   }
 }
