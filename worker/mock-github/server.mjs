@@ -187,7 +187,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "POST" && parts[0] === "fire" && parts[1]) {
     const body = await readJsonBody(req);
     console.log(`routine ${parts[1]} fired: ${body.text ?? ""}`);
-    return sendJson(res, 200, { ok: true });
+    // The shape of the API's answer to a fire (routines-fire reference): the Worker records the session.
+    const session = `session_MOCK${Date.now()}`;
+    return sendJson(res, 200, { type: "routine_fire", claude_code_session_id: session, claude_code_session_url: `https://claude.ai/code/${session}` });
   }
 
   if (parts[0] === "repos" && parts[3] === "issues" && parts.length === 4) {

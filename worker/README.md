@@ -588,6 +588,14 @@ is out now, the run's last heartbeat step, and its CI-fix reworks.
   logged as an `agent_setting_changed` row (issue 0). No row means the value
   in `agents.json`. Today: `schedule`, the hour of a daily run
   (`docs/agent-orchestration/23-specialist-agents.md`).
+- **Run sessions:** `runs` in D1 (`migrations/0014_runs.sql`,
+  `src/db/runs.ts`). Each successful fire adds one row: owner, repo, item (0
+  for a run with no issue number), routine, the Claude Code session id and url
+  the routines API answered with (`fireRoutine` returns them; both are empty
+  when the answer has none, and such a 2xx is never retried), and when it fired.
+  Append-only, several rows per item; read by item through `idx_runs_item`. A
+  failed write is logged with `console.error` and never fails the fire. The
+  link is not posted in any comment.
 - **Setting up sign-in:** it goes through the Worker's GitHub App
   (`src/auth.ts`), so there's no second OAuth app. In the App's settings:
   1. General -> Callback URL: `tofu output -raw sign_in_callback_url`.
