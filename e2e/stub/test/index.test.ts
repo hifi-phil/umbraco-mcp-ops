@@ -14,7 +14,7 @@ import {
   type Gh,
   type StubEnv,
 } from "../src/index";
-import { act, agentScript, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, mergeIfGreen, type LogEntry } from "../src/loops";
+import { act, agentScript, BLOCKED_BY_SCRIPT_REASON, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, mergeIfGreen, type LogEntry } from "../src/loops";
 import { LABELS } from "@orchestrator/graph/constants/labels";
 import { dispatchText } from "../../../worker/src/routines-client";
 
@@ -616,5 +616,27 @@ describe("handleWebhook (the stub's own check_suite webhook)", () => {
     expect(await res.json()).toMatchObject({ ignored: expect.any(String) });
     expect(fetch).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("act — blocked_by_script", () => {
+  it("sends one build_blocked outcome signal with a reason and posts no comment", async () => {
+    const gh = vi.fn(async () => ({}));
+    const signal = vi.fn(async () => '{"outcome":"applied"}');
+    expect(await act(gh, fireFor("issue-build-loop"), "blocked_by_script", signal)).toBe("build_blocked");
+    expect(signal).toHaveBeenCalledOnce();
+    expect(signal).toHaveBeenCalledWith({
+      kind: "outcome",
+      routine: "issue-build-loop",
+      issue: 7,
+      outcome: { outcome: "build_blocked", reason: BLOCKED_BY_SCRIPT_REASON },
+    });
+    expect(gh).not.toHaveBeenCalled();
+  });
+  it("does nothing without a signal route, and the old blocked hint still comments", async () => {
+    const gh = vi.fn(async () => ({}));
+    expect(await act(gh, fireFor("issue-build-loop"), "blocked_by_script")).toBe("none");
+    expect(await act(gh, fireFor("issue-build-loop"), "blocked")).toBe("build_blocked");
+    expect(gh).toHaveBeenCalledOnce();
   });
 });

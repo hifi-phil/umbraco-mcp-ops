@@ -65,6 +65,9 @@ export const ENDED_DETAIL = "e2e-ended: the session stopped early";
  * (which can't see the stub's deferred task) can fail on it. */
 export const BLOCKED_MISMATCH = "e2e stub: unexpected blocked-signal answer";
 
+/** The reason the stub's `blocked_by_script` build gives; the Worker's comment on the issue quotes it. */
+export const BLOCKED_BY_SCRIPT_REASON = "e2e stub: blocked by script";
+
 const base = (f: Pick<Fire, "owner" | "repo">) => `/repos/${f.owner}/${f.repo}`;
 
 async function comment(gh: Gh, f: Fire, body: string): Promise<void> {
@@ -160,6 +163,11 @@ async function discuss(gh: Gh, f: Fire, hint: string | null): Promise<Action> {
 async function build(gh: Gh, f: Fire, hint: string | null, log?: LogWriter, signal?: Signal): Promise<Action> {
   if (hint === "blocked") {
     await comment(gh, f, outcomeComment("issue-build-loop", { outcome: "build_blocked", reason: "e2e stub: scripted block" }));
+    return "build_blocked";
+  }
+  // "blocked_by_script": build_blocked by outcome signal alone, as post-outcome.sh does: no comment, the Worker posts the reason.
+  if (hint === "blocked_by_script" && signal) {
+    await signal({ kind: "outcome", routine: f.route, issue: f.number, outcome: { outcome: "build_blocked", reason: BLOCKED_BY_SCRIPT_REASON } });
     return "build_blocked";
   }
   // "success_by_script": reports through the outcome signal alone, as post-outcome.sh does, with no comment.

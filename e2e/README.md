@@ -63,6 +63,7 @@ Latest full run (01-10-2026): all 21 scenarios and the audit pass in about
 | any | `blocked_signal` | the same `blocked` signal twice (a permission prompt, as `report-early-end.sh` sends it), then nothing |
 | any | `ended_signal` | one `ended` signal (the session stopped with no outcome), then nothing |
 | `issue-build-loop` | `success_by_script` | an `outcome` signal alone, as `post-outcome.sh` sends it, with no comment |
+| `issue-build-loop` | `blocked_by_script` | a `build_blocked` `outcome` signal with a reason alone, as `post-outcome.sh` sends it, with no comment |
 | any | `fail_fire` | refuses the fire itself (500): a fire that never got out |
 | any | `silent` | nothing |
 
@@ -111,6 +112,7 @@ re-checks a gate that still reads "CI running".
      `routine-signal`.
 - The outcome signal: a build that reports through `post-outcome.sh`'s signal alone,
   with no comment, still moves to `pr-open` (hint `success_by_script`).
+  A blocked one (hint `blocked_by_script`) ends at `ai-blocked`, and the Worker's comment giving the reason appears exactly once.
 - Phase 7:
   1. A person clears `ai-blocked` by hand → a `manual_override` row, and
      nothing else done.

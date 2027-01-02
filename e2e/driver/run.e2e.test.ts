@@ -5,7 +5,7 @@
 // just the scenarios whose name contains one of them.
 
 import { describe, expect, it } from "vitest";
-import { deliveriesSince, deliveryDetail, redeliver, REPO, sleep, transitions, workerHook, timedOutAtGitHub, type DeliveryDetail } from "./github";
+import { deliveriesSince, deliveryDetail, listedForOtherRepo, RATE_LIMIT_CAP_MS, redeliver, REPO, repoId, sleep, transitions, workerHook, timedOutAtGitHub, type DeliveryDetail } from "./github";
 import { inScenario, progress } from "./progress";
 import { runItems, runLog, scenarios, type Scenario } from "./scenarios";
 
@@ -72,6 +72,7 @@ describe("audit: every answer the orchestrator gave during the run", () => {
     async () => {
       await sleep(15_000); // the last scenarios' echoes
       const hook = await workerHook();
+      const sandboxId = await repoId();
       // The App's hook delivers for every repo it's installed on: keep the
       // sandbox's. And only what's about this run: a delivery only about
       // items it didn't create (another run's leftovers being closed just
@@ -93,9 +94,10 @@ describe("audit: every answer the orchestrator gave during the run", () => {
       const read = async () => {
         const deliveries = await deliveriesSince(hook, runStart);
         progress(`audit: checking the orchestrator's answers to ${deliveries.length} deliveries`);
-        const fresh = deliveries.filter((d) => !known.has(d.id));
+        // Skip what the list shows is another repo's (most of the App's traffic): its detail is never read.
+        const fresh = deliveries.filter((d) => !known.has(d.id) && !listedForOtherRepo(d, sandboxId));
         for (const d of await pool(fresh, 6, async (d) => ({ id: d.id, ...(await deliveryDetail(hook, d.id)) }))) known.set(d.id, d);
-        const details = deliveries.map((d) => known.get(d.id)!).filter((d) => d.repo.toLowerCase() === REPO.toLowerCase() && ours(d));
+        const details = deliveries.filter((d) => known.has(d.id)).map((d) => known.get(d.id)!).filter((d) => d.repo.toLowerCase() === REPO.toLowerCase() && ours(d));
         // The redelivery issue is always read: its label delivery is needed below even if
         // none of its deliveries has reached GitHub's list yet (so the wait covers it).
         const extra = runLog.redeliverIssue !== undefined ? [runLog.redeliverIssue] : [];
@@ -264,6 +266,6 @@ describe("audit: every answer the orchestrator gave during the run", () => {
         expect(answer, "the redelivery's answer").toBe('{"outcome":"deduped"}');
       }
     },
-    8 * 60_000,
+    8 * 60_000 + RATE_LIMIT_CAP_MS, // a rate limit waited out (github.ts) is on top of the audit's own time
   );
 });
