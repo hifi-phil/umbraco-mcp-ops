@@ -264,6 +264,20 @@ OWNER="$(printf '%s' "$CTX" | awk '{print $2}')"
 REPO="$(printf '%s' "$CTX" | awk '{print $3}')"
 ISSUE="$(printf '%s' "$CTX" | awk '{print $4}')"
 AGENT="$(printf '%s' "$CTX" | awk '{print $5}')" # a run with no number (ISSUE is 0): whose it is
+# A raise run's outcome carries its agent: fill it in from the fire text when the JSON has none,
+# and refuse one that names another agent (the Worker would refuse it anyway, with the run lost).
+if [ -n "$AGENT" ]; then
+  case "$OUTCOME" in
+    agent_issue_proposed|agent_noop)
+      said="$(printf '%s' "$JSON" | jq -r '.agent // empty')"
+      if [ -z "$said" ]; then
+        JSON="$(printf '%s' "$JSON" | jq -c --arg a "$AGENT" '. + {agent:$a}')"
+      elif [ "$said" != "$AGENT" ]; then
+        die "the JSON's \"agent\" ($said) isn't this run's agent ($AGENT, from the fire text) — nothing sent"
+      fi
+      ;;
+  esac
+fi
 case "$OUTCOME" in
   review_passed|review_findings)
     # Refuse on a context the session itself vouches for: its explicit transcript, or the run

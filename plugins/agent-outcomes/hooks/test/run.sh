@@ -867,6 +867,13 @@ raise_env "$WORK/raise-noendpoint" AGENT_OUTCOMES_ENDPOINT= AGENT_OUTCOMES_TRANS
 if [ "$rc" -eq 1 ] && [ ! -s "$WORK/raise-out" ] && [ ! -e "$RAISE_SENT" ] && grep -q 'AGENT_OUTCOMES_ENDPOINT is unset' "$WORK/raise-err"; then echo "PASS [agent_raise_no_endpoint]"; pass=$((pass+1)); else echo "FAIL [agent_raise_no_endpoint]: rc=$rc $(cat "$WORK/raise-err")"; fail=$((fail+1)); fi
 NOTOK_T="$WORK/raise-notok.jsonl"; sed 's/log_token=[^ ]*//' "$AGENT_T" >"$NOTOK_T"
 raise_report no_token '' 1 'no log_token found' "$NOTOK_T"
+# The outcome's own `agent` is filled in from the fire text when the JSON has none; a different name is refused, nothing sent.
+rm -f "$RAISE_SENT"; rc=0
+raise_env "$WORK/raise-noagent" AGENT_OUTCOMES_TRANSCRIPT="$AGENT_T" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","reason":"x"}' >"$WORK/raise-out" 2>"$WORK/raise-err" || rc=$?
+if [ "$rc" -eq 0 ] && [ "$(jq -r '.signal.outcome.agent' "$RAISE_SENT")" = "made-up" ]; then echo "PASS [agent_raise_fills_agent]"; pass=$((pass+1)); else echo "FAIL [agent_raise_fills_agent]: rc=$rc $(cat "$RAISE_SENT" 2>&1)"; fail=$((fail+1)); fi
+rm -f "$RAISE_SENT"; rc=0
+raise_env "$WORK/raise-wrongagent" AGENT_OUTCOMES_TRANSCRIPT="$AGENT_T" bash "$POST_OUTCOME" agent_noop '{"outcome":"agent_noop","agent":"other-one","reason":"x"}' >"$WORK/raise-out" 2>"$WORK/raise-err" || rc=$?
+if [ "$rc" -eq 1 ] && [ ! -e "$RAISE_SENT" ] && [ ! -s "$WORK/raise-out" ] && grep -q 'other-one' "$WORK/raise-err" && grep -q 'made-up' "$WORK/raise-err" && ! grep -q 'raise.tok-1' "$WORK/raise-err"; then echo "PASS [agent_raise_other_agent]"; pass=$((pass+1)); else echo "FAIL [agent_raise_other_agent]: rc=$rc $(cat "$WORK/raise-err")"; fail=$((fail+1)); fi
 
 # post-outcome.sh with no run context: an agent_* outcome's routine is agent-<id>, from its `agent` field
 NOCTX_HOME="$WORK/noctx"; mkdir -p "$NOCTX_HOME"

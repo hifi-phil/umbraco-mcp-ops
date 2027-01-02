@@ -579,7 +579,10 @@ describe("a report counts only with its own run's log_token", () => {
     expect(await signal(w, proposal(), { bearer: other })).toEqual(refused);
     expect(await signal(w, proposal(), { bearer: other, agent: "other-one" })).toEqual(refused);
     expect(await signal(w, proposal({ agent: "other-one" }))).toEqual(refused);
-    expect(await signal(w, proposal({ agent: undefined }))).toEqual(refused);
+    expect(await signal(w, proposal({ agent: undefined }))).toEqual({
+      outcome: "agent_token_refused",
+      reason: "the outcome has no `agent` field",
+    });
     nothingHappened(w);
   });
 
