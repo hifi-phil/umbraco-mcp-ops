@@ -110,6 +110,10 @@ a.quiet { font-weight: 400; color: var(--ucp-color-text-alt); }
 .panel-head h2 { margin: 0; font-size: 21px; overflow-wrap: anywhere; }
 .panel-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .panel-facts { padding: 18px 22px; border-bottom: 1px solid var(--ucp-color-divider); }
+.panel-note { margin: 0; padding: 0 22px 9px; }
+.panel-item { margin-bottom: 9px; font-weight: 700; overflow-wrap: anywhere; }
+.unread { color: #a82547; font-weight: 700; }
+tr:target td { background: var(--ucp-palette-dawn-pink); }
 .panel-log-title { padding: 14px 22px 6px; font-weight: 700; }
 table.log { min-width: 560px; }
 pre.entry { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; }

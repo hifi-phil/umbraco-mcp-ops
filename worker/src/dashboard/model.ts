@@ -15,6 +15,8 @@ export type DashboardEnv = AuthEnv &
     REPO_ROUTINES_JSON?: string;
     // The Scheduler: the dashboard asks it which agents agents.json lists and for each switched-on agent's record.
     SCHEDULER?: DurableObjectNamespace;
+    // Each item's DO: an opened record asks it what the item is waiting for.
+    ISSUE_COORDINATOR?: DurableObjectNamespace;
     // The e2e sandbox repos, which the dashboard tags and lists last.
     LOG_READ_REPOS?: string;
     SWEEP_MODE?: string;
@@ -134,6 +136,16 @@ export function listHref(f: Filters, change: Partial<Filters> = {}): string {
   return q ? `/status?${q}` : "/status";
 }
 
+/** Whether an item is open, closed or merged: what GitHub last said, else
+ * (nothing heard from it) what its latest event and status row show. */
+export function githubState(ghState: string | null | undefined, lastEvent: string | null, tracked: boolean): { closed: boolean; merged: boolean; ghOpen: boolean } {
+  return {
+    merged: ghState === "merged" || (!ghState && lastEvent === "merged"),
+    closed: ghState ? ghState !== "open" : !tracked && lastEvent !== null && CLOSING_EVENTS.includes(lastEvent),
+    ghOpen: ghState === "open",
+  };
+}
+
 /** The list's items: the log's issues and PRs, joined with what's live and known. */
 export function buildItems(activity: ActivityRow[], status: StatusRow[], items: ItemRow[], repos: string[]): Item[] {
   const key = (o: string, r: string, n: number) => `${o}/${r}#${n}`.toLowerCase();
@@ -145,9 +157,7 @@ export function buildItems(activity: ActivityRow[], status: StatusRow[], items: 
       const k = key(a.owner, a.repo, a.issue_number);
       const meta = known.get(k);
       const s = live.get(k) ?? null;
-      const merged = meta?.gh_state === "merged" || (!meta?.gh_state && a.event === "merged");
-      const closed = meta?.gh_state ? meta.gh_state !== "open" : !s && CLOSING_EVENTS.includes(a.event);
-      const ghOpen = meta?.gh_state === "open";
+      const { closed, merged, ghOpen } = githubState(meta?.gh_state, a.event, !!s);
       return {
         repo: `${a.owner}/${a.repo}`.toLowerCase(),
         n: a.issue_number,

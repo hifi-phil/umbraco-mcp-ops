@@ -4,6 +4,7 @@
 // needed beyond what Node's global Web Crypto already provides.
 
 import type { WebhookPayload } from "@orchestrator/graph/github/from-github";
+import { closingIssues } from "@orchestrator/graph/github/closing-refs";
 
 export type RoutingInfo = { owner: string; repo: string; issueNumbers: number[] } | null;
 
@@ -57,6 +58,18 @@ export function extractItemMeta(body: Record<string, unknown>): ItemMeta | null 
     thing.merged === true || (typeof thing.merged_at === "string" && thing.merged_at !== "") || (typeof prMergedAt === "string" && prMergedAt !== "");
   const state = merged ? "merged" : thing.state === "open" || thing.state === "closed" ? thing.state : null;
   return { kind, title, state };
+}
+
+/** The issues a PR closes, as its description in this webhook says: a PR
+ * event's `pull_request`, or a PR comment's `issue`. Null when the webhook
+ * isn't about a PR or doesn't carry its description (so nothing is known);
+ * an emptied description closes none. */
+export function extractClosedIssues(body: Record<string, unknown>): number[] | null {
+  type Thing = { body?: unknown; pull_request?: unknown };
+  const issue = body.issue as Thing | undefined;
+  const pr = (body.pull_request as Thing | undefined) ?? (issue?.pull_request ? issue : undefined);
+  if (!pr || (typeof pr.body !== "string" && pr.body !== null)) return null;
+  return closingIssues(pr.body);
 }
 
 export function toWebhookPayload(body: Record<string, unknown>, eventType: string): WebhookPayload {

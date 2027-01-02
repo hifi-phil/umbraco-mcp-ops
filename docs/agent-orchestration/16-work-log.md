@@ -276,8 +276,10 @@ comment.
   action, its journal entries folded underneath, and a *needed the journal
   to judge this* box (*Measuring the journal*, above).
 - **Dashboard:** each row shows its counts (decisions, journal entries,
-  build entries); opening an item shows its log beside `transitions`. Only an opened item reads its log, to stay inside the D1 read
-  budget.
+  build entries). Opening an issue or its PR shows the same record: the
+  decisions, then one timeline of the work log, the label changes and the runs
+  on both (D1 migration `0015_pr_closes` stores which issues a PR closes). Only an
+  opened record reads the logs, to stay inside the D1 read budget.
 
 Then release 2.2.0, re-save the cloud environment, and run the e2e suite.
 

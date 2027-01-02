@@ -24,6 +24,9 @@ export type ItemSummary = {
   builds: number;
 };
 
+/** An item as the opened record reads it; last_event is null if it has no log. */
+export type KnownItem = Pick<ItemSummary, "issue_number" | "kind" | "title" | "gh_state" | "pr_hint"> & { last_event: string | null };
+
 /** Events only a pull request can have: an item that logged one is a PR. */
 export const PR_EVENTS = [
   "labelled_auto_reworking",
@@ -74,5 +77,18 @@ export async function listSummaries(db: D1Database, limit = 5000): Promise<ItemS
     )
     .bind(limit)
     .all<ItemSummary>();
+  return results;
+}
+
+/** What's known of some items in one repo (the primary key), logged or not. */
+export async function forItems(db: D1Database, owner: string, repo: string, items: number[]): Promise<KnownItem[]> {
+  if (items.length === 0) return [];
+  const { results } = await db
+    .prepare(
+      `SELECT issue_number, kind, title, gh_state, last_event, pr_hint FROM items
+        WHERE owner = ? AND repo = ? AND issue_number IN (${items.map(() => "?").join(", ")})`,
+    )
+    .bind(owner.toLowerCase(), repo.toLowerCase(), ...items)
+    .all<KnownItem>();
   return results;
 }

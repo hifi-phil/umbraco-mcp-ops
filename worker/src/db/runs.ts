@@ -34,14 +34,18 @@ export async function add(db: D1Database, r: NewRun): Promise<number> {
 }
 
 /** One item's runs, oldest first. */
-export async function forItem(db: D1Database, owner: string, repo: string, item: number): Promise<Run[]> {
+export const forItem = (db: D1Database, owner: string, repo: string, item: number): Promise<Run[]> => forItems(db, owner, repo, [item]);
+
+/** The runs of some items in one repo, oldest first. */
+export async function forItems(db: D1Database, owner: string, repo: string, items: number[]): Promise<Run[]> {
+  if (items.length === 0) return [];
   const { results } = await db
     .prepare(
       `SELECT id, item, routine, session_id, session_url, fired_at FROM runs
-       WHERE owner = ? AND repo = ? AND item = ?
+       WHERE owner = ? AND repo = ? AND item IN (${items.map(() => "?").join(", ")})
        ORDER BY fired_at, id`,
     )
-    .bind(owner.toLowerCase(), repo.toLowerCase(), item)
+    .bind(owner.toLowerCase(), repo.toLowerCase(), ...items)
     .all<Run>();
   return results;
 }

@@ -87,6 +87,8 @@ src/
   scheduler.ts          the Scheduler DO: the reconciliation sweep's alarm
   dashboard/            the dashboard, on Hono (the Worker's router too):
     app.tsx               its routes, and the sign-in check in front
+    record.ts             one build's record (an issue and its PRs) as
+                          plain data, which the page only renders
     model.ts              filters, building and ordering the list (pure)
     views/*.tsx           the pages, as server-rendered JSX components:
                           Hono escapes every value; no script ships
@@ -98,6 +100,7 @@ src/
     transitions.ts        the log (owner/repo stored lowercase; reads by issue only, via its index)
     issue-status.ts       the live-status row per open issue
     items.ts              kind, title, state, and each item's log summary
+    pr-closes.ts          which issues each PR closes
     controls.ts           per-repo switches
 ```
 
@@ -531,7 +534,7 @@ side): `blocked` comments once and leaves the labels alone, and `ended` moves th
 
 `GET /status` shows every open issue the Worker is tracking: its state, the
 routine last fired for it and which attempt that is, whether a watched run
-is out now, the run's last heartbeat step, and its CI-fix reworks.
+is out now, and the run's last heartbeat step.
 
 - **Open it:** `<worker_url>/status`, and sign in with GitHub. Only a
   GitHub account with a verified `@umbraco.com` or `@umbraco.dk` email gets
@@ -544,17 +547,36 @@ is out now, the run's last heartbeat step, and its CI-fix reworks.
     rest by latest activity. Pills filter it by type (issues, pull
     requests), status (open, running, needs attention, closed) and repo,
     each with its count; a box finds a number. Selecting one opens its
-    whole D1 transition log beside the list (under it on a narrow screen):
-    time, event, from, who caused it (`actor`, migration 0008: the
-    webhook's sender, highlighted when it's a person, or "the watchdog" /
-    "the sweep"), effect, routine, mode, delivery, dropped reason,
-    newest first, under its live status. Every filter and the selection
+    build's record (below) beside the list (under it on a narrow screen).
+    Every filter and the selection
     are in the URL (`?type= &status= &repo= &n= &open=owner/repo/N`), so a
     view can be shared, and survives the 5-minute refresh
   - `/status/repo?repo=…`: the repo's controls (below) and its
     repository-level activity (`control_changed` rows)
   - `/status/agents?repo=…`: the repo's specialist agents, each with its
     switch state, what fires it, and its settings (below)
+- **An opened record** (`src/dashboard/record.ts`'s `buildRecord`, plain
+  data; `views/record.tsx` renders it) covers an issue and its PRs, and is
+  the same whichever of them is opened:
+  - **Which items:** an issue, the PRs that close it, and the other issues
+    those PRs close. It stops there. A PR that closes several issues shows
+    itself and those issues, not their other PRs, and says so. At most 30.
+  - **Per item:** its live status, and from its DO (`POST /live`) what it's
+    waiting for (a rate-limited start and its time, or a run that's out and
+    when its watchdog is due), the approved commit, and its CI fixes and
+    review reworks. CI fixes and review-loop's rounds count since the review
+    last passed or restarted: they're the counts the caps use.
+  - **Decisions**, then **one timeline**, oldest first: work log entries,
+    label changes (the newest 300; who caused each is `actor`, migration
+    0008) and runs, each with the issue or PR it came from. A run links to
+    its session, or says none was recorded.
+  - A part that can't be read says so in its place; the rest still shows.
+- **Which PR closes which issue:** `pr_closes` in D1
+  (`migrations/0015_pr_closes.sql`, `src/db/pr-closes.ts`), from the
+  description in each webhook about a PR, read by `closingIssues`. An edited
+  description replaces its rows. A failed write is logged and never fails the
+  webhook. A PR with no webhook since the table has no rows, so it opens
+  alone.
 - **Kind and title:** `items` in D1 (`migrations/0006_items.sql`), filled
   from every webhook that carries an issue or PR: whether it's an issue or
   a PR, its title, its GitHub state. Display only. An item with no title
@@ -565,8 +587,9 @@ is out now, the run's last heartbeat step, and its CI-fix reworks.
   `items` row per item, never the transition log. Each item's row carries
   a summary of its log (`migrations/0007_items_summary.sql`: newest event
   and time, event count, PR-only flag), which the issue DO updates as it
-  writes each log row. Only the open log panel reads `transitions`, and
-  only that item's rows. Before this the list read the whole log on every
+  writes each log row. Only an opened record reads `transitions`,
+  `log_entries`, `runs` and `pr_closes`, and only its own items' rows,
+  through their indexes. Before this the list read the whole log on every
   load, and a tab left open on the 30-second refresh used three quarters of
   a day's allowance (03-10-2026).
 - **Scripts:** `Authorization: Bearer <tofu output -raw status_secret>`,
