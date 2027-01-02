@@ -10,7 +10,7 @@ import { expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { agentControl, parseAgents } from "@orchestrator/graph/agents";
 import { LABELS } from "@orchestrator/graph/constants/labels";
-import { agentLine, agentScript, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, outcomeComment } from "../stub/src/loops";
+import { agentLine, agentScript, BLOCKED_BY_SCRIPT_REASON, BLOCKED_DETAIL, BLOCKED_MISMATCH, ENDED_DETAIL, outcomeComment } from "../stub/src/loops";
 import { runHook } from "./hook";
 import type { Outcome } from "@orchestrator/graph/outcomes";
 import {
@@ -728,6 +728,24 @@ export const scenarios: Scenario[] = [
           rows.some((r) => r.event === "build_succeeded" && r.delivery_id?.startsWith("routine-signal:")),
           `#${issue}'s build_succeeded came from the outcome signal`,
         ).toBe(true);
+      }),
+  },
+  {
+    name: `outcome signal: a blocked build reported through the script alone -> ${LABELS.AI_BLOCKED}, the Worker posts the reason once`,
+    timeoutMs: 4 * MIN,
+    run: () =>
+      scoped(async (t) => {
+        const issue = t.n(await openIssue("Blocked by script", "The build reports build_blocked through post-outcome.sh's signal alone.", "blocked_by_script"));
+        await addLabel(issue, LABELS.AI_READY);
+        const s = await waitFor(issue, (x) => labelsAre(LABELS.AI_BLOCKED)(x) && x.comments.some((c) => c.includes(BLOCKED_BY_SCRIPT_REASON)), 2 * MIN);
+        expectLabels(s, issue, LABELS.AI_BLOCKED);
+        expect(hasMarker(s, "issue-build-loop", "build_blocked"), `#${issue}: the stub posted no outcome comment of its own`).toBe(false);
+        // The Worker's comment (routine-signal.ts) is the only place the reason appears. Give a duplicate time to
+        // land, then read a fresh snapshot: the one waitFor returned can't show a late second comment.
+        await sleep(20_000);
+        const later = await snapshot(issue);
+        expect(later.comments.filter((c) => c.includes(BLOCKED_BY_SCRIPT_REASON)), `#${issue}'s comments giving the reason`).toHaveLength(1);
+        await expectLogged(issue, { event: "build_blocked", effect: LABELS.AI_BLOCKED });
       }),
   },
   {

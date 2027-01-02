@@ -274,7 +274,33 @@ export async function labelledAt(number: number, label: string): Promise<string 
 // that nothing errored and the table had a rule for everything it saw.
 // Delivery ids overflow a JS number, so they're kept as strings.
 
+/** The longest one request waits out a rate limit in total. The audit's test timeout adds it. */
+export const RATE_LIMIT_CAP_MS = 5 * 60_000;
+/** The wait when a rate-limited answer carries neither `retry-after` nor `x-ratelimit-reset`. */
+const RATE_LIMIT_DEFAULT_MS = 60_000;
+
+/** The ms to wait before retrying a rate-limited answer, or undefined if it isn't one (any other 403 fails at once). */
+function rateLimitWaitMs(res: Response, body: string, now = Date.now()): number | undefined {
+  const limited =
+    res.status === 429 ||
+    (res.status === 403 &&
+      (res.headers.has("retry-after") || res.headers.get("x-ratelimit-remaining") === "0" || /rate limit/i.test(body)));
+  if (!limited) return undefined;
+  const retryAfter = Number(res.headers.get("retry-after"));
+  if (res.headers.get("retry-after") !== null && Number.isFinite(retryAfter)) return Math.max(0, retryAfter) * 1000;
+  const reset = Number(res.headers.get("x-ratelimit-reset"));
+  if (res.headers.get("x-ratelimit-reset") !== null && Number.isFinite(reset)) return Math.max(0, reset * 1000 - now) + 1000;
+  return RATE_LIMIT_DEFAULT_MS;
+}
+
+const rateLimitFacts = (res: Response) => {
+  const reset = res.headers.get("x-ratelimit-reset");
+  const resetAt = reset !== null && Number.isFinite(Number(reset)) ? ` (${new Date(Number(reset) * 1000).toISOString()})` : "";
+  return `limit=${res.headers.get("x-ratelimit-limit") ?? "unknown"} remaining=${res.headers.get("x-ratelimit-remaining") ?? "unknown"} reset=${reset ?? "unknown"}${resetAt}`;
+};
+
 async function ghText(path: string, init: RequestInit = {}, token?: string): Promise<{ text: string; link: string | null }> {
+  let waited = 0;
   for (let attempt = 1; ; attempt++) {
     try {
       const res = await fetch(`https://api.github.com${path}`, {
@@ -282,7 +308,22 @@ async function ghText(path: string, init: RequestInit = {}, token?: string): Pro
         headers: { Authorization: `Bearer ${token ?? authToken()}`, Accept: "application/vnd.github+json", ...init.headers },
       });
       if (res.status >= 500 && attempt < ATTEMPTS) throw new Error(`${res.status}`);
-      if (!res.ok) throw new Error(`GitHub ${init.method ?? "GET"} ${path} failed: ${res.status} ${await res.text()}`);
+      if (!res.ok) {
+        const body = await res.text();
+        const wait = rateLimitWaitMs(res, body);
+        if (wait === undefined) throw new Error(`GitHub ${init.method ?? "GET"} ${path} failed: ${res.status} ${body}`);
+        if (waited + wait > RATE_LIMIT_CAP_MS) {
+          throw new Error(
+            `GitHub ${init.method ?? "GET"} ${path} failed: ${res.status} rate limit not cleared within ${Math.round(RATE_LIMIT_CAP_MS / 1000)}s ` +
+              `(waited ${Math.round(waited / 1000)}s, next wait ${Math.round(wait / 1000)}s): ${rateLimitFacts(res)} ${body}`,
+          );
+        }
+        progress(`GitHub rate limit on ${path}: waiting ${Math.round(wait / 1000)}s (${rateLimitFacts(res)})`);
+        waited += wait;
+        await sleep(wait);
+        attempt--; // a rate-limit wait isn't one of the 5xx / network attempts
+        continue;
+      }
       return { text: await res.text(), link: res.headers.get("link") };
     } catch (e) {
       if (attempt >= ATTEMPTS || (e instanceof Error && e.message.startsWith("GitHub "))) throw e;
@@ -310,7 +351,26 @@ export async function workerHook(): Promise<Hook> {
   };
 }
 
-export type Delivery = { id: string; guid: string; event: string; action: string | null; redelivery: boolean; delivered_at: string };
+export type Delivery = {
+  id: string;
+  guid: string;
+  event: string;
+  action: string | null;
+  redelivery: boolean;
+  delivered_at: string;
+  /** The repo the delivery is for, as the list shows it (GitHub documents it as nullable; a repo hook's list may omit it). */
+  repository_id?: number | null;
+};
+
+/** True only when the list itself shows the delivery is for another repo. If it can't say (no id on the item, or no id for ours), its detail still has to be read. */
+export function listedForOtherRepo(d: Pick<Delivery, "repository_id">, ourRepoId: number | undefined): boolean {
+  return ourRepoId !== undefined && typeof d.repository_id === "number" && d.repository_id !== ourRepoId;
+}
+
+/** The sandbox repo's numeric id, for matching a delivery list's `repository_id`. */
+export async function repoId(): Promise<number> {
+  return (await gh<{ id: number }>("GET", R)).id;
+}
 
 /** Deliveries since `since` (ISO), newest first, following GitHub's cursor pages. */
 export async function deliveriesSince(hook: Hook, since: string): Promise<Delivery[]> {
